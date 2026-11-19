@@ -19,15 +19,17 @@ export function retimeBinPath(dir = join(homedir(), '.reelsmith', 'bin')): strin
   return join(dir, `rs-retime-${hash}`);
 }
 
-const reason = (e: unknown) => String((e as { stderr?: unknown }).stderr || (e instanceof Error ? e.message : e)).trim().split('\n').slice(-3).join(' ');
+/** The last lines of a failed build or run, for the message. */
+export const reason = (e: unknown) => String((e as { stderr?: unknown }).stderr || (e instanceof Error ? e.message : e)).trim().split('\n').slice(-3).join(' ');
 
-async function build(bin: string): Promise<void> {
+/** Builds a Swift helper from its source text into `bin` (shared with RS-1274's matte helper). */
+export async function buildSwiftHelper(bin: string, swift: string): Promise<void> {
   // no developer tools: say so instead of letting swiftc open the "install the tools" dialog
   await run('/usr/bin/xcode-select', ['-p'], { timeout: 10_000 }).catch(() => { throw new Error('the Command Line Tools are not installed (xcode-select --install)'); });
   await mkdir(dirname(bin), { recursive: true });
   const source = `${bin}.swift`;
   const temp = `${bin}.${process.pid}.tmp`;
-  await writeFile(source, RETIME_SWIFT);
+  await writeFile(source, swift);
   try {
     await run('/usr/bin/swiftc', ['-O', '-swift-version', '5', '-o', temp, source], { timeout: 300_000 });
     await rename(temp, bin);
@@ -46,7 +48,7 @@ export function retimeHelper(): Promise<{ bin: string; blur: boolean } | { error
     const bin = override || retimeBinPath();
     if (override && !existsSync(override)) return { error: `OPENCHATCUT_RETIME names a missing file (${override})` };
     if (!existsSync(bin)) {
-      try { await build(bin); } catch (e) { return { error: `smooth slow motion could not be set up: ${reason(e)}` }; }
+      try { await buildSwiftHelper(bin, RETIME_SWIFT); } catch (e) { return { error: `smooth slow motion could not be set up: ${reason(e)}` }; }
     }
     try {
       const { stdout } = await run(bin, ['--probe'], { timeout: 15_000 });

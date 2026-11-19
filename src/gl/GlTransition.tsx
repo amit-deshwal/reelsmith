@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AbsoluteFill, Img, OffthreadVideo, Video, continueRender, delayRender, useCurrentFrame, useRemotionEnvironment, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Img, OffthreadVideo, Video, getRemotionEnvironment, useCurrentFrame, useDelayRender, useRemotionEnvironment, useVideoConfig } from 'remotion';
 import { Video as MediaVideo } from '@remotion/media';
 import { createGlRuntime, type GlRuntime } from './runtime';
 import { cubeSettled, ensureCube } from './fx/cube';
@@ -15,7 +15,9 @@ import { sourceSize, useCapturedFrame, type CapturedFrame } from './capturedFram
 import type { AspectFit, GlslTransitionType, TimelineItem, TransitionDirection } from '../editor/types';
 import { backgroundFillAppearanceFor, backgroundFillFilter } from '../editor/backgroundFill';
 import { clipOpacityAt } from '../editor/clipFade';
-import { fullFrameMask, loadPersonMask, type PersonMaskProvider } from './personMask';
+import { fullFrameMask } from './personMask';
+import { trackMaskFrame, usePersonMattes } from './personMatteTrack';
+import { sourceFrameAt } from '../editor/sourceLimit';
 import { portalUniforms } from '../reelsmith/portalSubject';
 import { offthreadTrimBefore, offthreadVideoTransparent, useRuntimeVideoDecoder, type ServerVideoDecoder } from '../editor/serverVideoDecoder';
 
@@ -138,6 +140,9 @@ export function GlTransition({ type, direction, L, windowStart, outgoing, incomi
   // Reelsmith: the hook, not getRemotionEnvironment(): @remotion/web-renderer (fast export) says it is rendering only
   // through context, and the global read false there, so the inputs fell back to <Html5Video>, which it refuses.
   const rendering = useRemotionEnvironment().isRendering;
+  // Reelsmith RS-1274: the hook's delayRender, which the browser export waits on too (the global one holds only a server
+  // render), so a transition waiting for its mattes or LUTs is not captured half drawn
+  const { delayRender: holdFrame, continueRender: releaseFrame } = useDelayRender();
   const runtimeDecoder = useRuntimeVideoDecoder();
   const inputDecoder = rendering ? runtimeDecoder : null;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -173,13 +178,10 @@ export function GlTransition({ type, direction, L, windowStart, outgoing, incomi
   );
   // Reelsmith (RS-1262): transitions that read the outgoing frame's person matte (the silhouette portal).
   const wantsMask = !!(def && 'needsMask' in def && def.needsMask);
-  const [maskProvider, setMaskProvider] = useState<PersonMaskProvider | null | undefined>(undefined);
-  useEffect(() => {
-    if (!wantsMask) return;
-    let alive = true;
-    void loadPersonMask('selfie').then((provider) => { if (alive) setMaskProvider(provider); });
-    return () => { alive = false; };
-  }, [wantsMask]);
+  // RS-1274: the outgoing clip's saved Apple Vision mattes (a server render reads only carried ones: the global says
+  // whether this is one; the browser export asks like the Player). MediaPipe loads only without them.
+  const mattes = usePersonMattes(outgoing, fps, wantsMask, !outgoingBackgroundFill, getRemotionEnvironment().isRendering, 'selfie', Math.ceil(L / 2));
+  const { track: matteTrack, segmenter: maskProvider } = mattes;
   const outgoingEffects = useMemo(() => glEffects(outgoing), [outgoing]);
   const incomingEffects = useMemo(() => glEffects(incoming), [incoming]);
   const definitionKey = useMemo(
@@ -209,7 +211,7 @@ export function GlTransition({ type, direction, L, windowStart, outgoing, incomi
     if (!canvas || !def) return;
     // Headless export waits for both sources and LUTs. Player preview keeps the
     // effect-aware timeline composition visible until an exact GL frame exists.
-    const handle = rendering ? delayRender(`gl-transition ${type} f${frame}`) : null;
+    const handle = rendering ? holdFrame(`gl-transition ${type} f${frame}`) : null;
     let done = false;
     let raf = 0;
     const report = (phase: 'waiting' | 'ready' | 'fallback', fallbackReason?: SelectedPreviewFallbackReason) => {
@@ -226,7 +228,7 @@ export function GlTransition({ type, direction, L, windowStart, outgoing, incomi
     const finish = () => {
       if (!done && handle != null) {
         done = true;
-        continueRender(handle);
+        releaseFrame(handle);
       }
     };
     const hideCanvas = () => {
@@ -269,7 +271,8 @@ export function GlTransition({ type, direction, L, windowStart, outgoing, incomi
     const tick = () => {
       const outgoingSource = inputSource(outgoing, outRef, outCapturedRef.current);
       const incomingSource = inputSource(incoming, inRef, inCapturedRef.current);
-      if (!outgoingSource || !incomingSource || (wantsMask && maskProvider === undefined)
+      const outgoingSourceSec = sourceFrameAt(outgoing, windowStart + frame - outgoing.startFrame) / fps;
+      if (!outgoingSource || !incomingSource || mattes.waiting([outgoingSourceSec])
         || activeEffects.some(({ def: effect }) => effect.cube && !cubeSettled(effect.cube))) {
         hideCanvas();
         reportWaiting();
@@ -300,7 +303,14 @@ export function GlTransition({ type, direction, L, windowStart, outgoing, incomi
           incomingBackgroundFill,
           incomingOpacity,
         );
-        const maskFrame = wantsMask ? (maskProvider ? maskProvider.frameFor(staging.out) : null) : undefined;
+        const savedFrame = wantsMask && matteTrack
+          ? trackMaskFrame(matteTrack, outgoingSourceSec, width, height, (c, atlas, rect) => {
+            // placed as drawPlaced places the picture (centred, the clip's fit)
+            const scale = fit === 'cover' ? Math.max(c.canvas.width / rect.w, c.canvas.height / rect.h) : Math.min(c.canvas.width / rect.w, c.canvas.height / rect.h);
+            c.drawImage(atlas, rect.x, rect.y, rect.w, rect.h, (c.canvas.width - rect.w * scale) / 2, (c.canvas.height - rect.h * scale) / 2, rect.w * scale, rect.h * scale);
+          })
+          : null;
+        const maskFrame = wantsMask ? (savedFrame && savedFrame !== 'loading' ? savedFrame : maskProvider ? maskProvider.frameFor(staging.out) : null) : undefined;
         const transitionFrame = buildTransitionShaderFrame(def, {
           sequenceFrame: frame,
           durationInFrames: L,
@@ -353,9 +363,9 @@ export function GlTransition({ type, direction, L, windowStart, outgoing, incomi
       finish();
     };
   }, [
-    definitionKey, def, direction, fit, fps, frame, height, incoming, wantsMask, maskProvider, incomingBackgroundFill, inCapturedRef,
+    definitionKey, def, direction, fit, fps, frame, height, incoming, wantsMask, maskProvider, matteTrack, mattes, incomingBackgroundFill, inCapturedRef,
     incomingEffects, L, onPreviewStatus, onReadyChange, outCapturedRef, outgoing, outgoingBackgroundFill, outgoingEffects,
-    previewTargetId, rendering, staging, type, width, windowStart,
+    previewTargetId, rendering, holdFrame, releaseFrame, staging, type, width, windowStart,
   ]);
 
   useEffect(() => () => {

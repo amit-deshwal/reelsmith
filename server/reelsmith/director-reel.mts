@@ -36,6 +36,8 @@ import { reverseSpan } from './reverseClip.ts';
 import { depthMapFor, depthPackInstalled } from './depthMap.ts';
 import { depthTrackFor } from './depthTrack.ts';
 import { withDepthMaps } from '../../src/reelsmith/depthMaps.ts';
+import { withPersonMattes } from '../../src/reelsmith/personMattes.ts';
+import { personMatteFor } from './personMatte.ts';
 import { motionBlurSpan, smoothSlowSpan } from './smoothSlow.ts';
 import { rewindClips } from '../../src/reelsmith/agent/rewindClips.ts';
 import { smoothSlowClips } from '../../src/reelsmith/agent/smoothSlowClips.ts';
@@ -159,8 +161,14 @@ const depthFetcher = async (url: string, init: RequestInit) => {
   const r = url.endsWith('/depth-track') ? await depthTrackFor(source, req.fromSec!, req.toSec!) : await depthMapFor(source, req.atSec);
   return { ok: true, json: async () => ({ available: true, src: `/media/uploads/${encodeURIComponent(r.name)}` }) };
 };
-const exportState = await withDepthMaps({ ...tl, assets: doc.assets }, depthFetcher);
-const exportProject = await withDepthMaps(doc, depthFetcher);
+// RS-1274: and the Apple Vision person mattes of clips with a person effect (MediaPipe draws them without the helper)
+const matteFetcher = async (_url: string, init: RequestInit) => {
+  const req = JSON.parse(String(init.body)) as { src: string; fromSec: number; toSec: number; rate: number };
+  const r = await personMatteFor(join(media, decodeURIComponent(req.src.replace('/media/uploads/', ''))), req.fromSec, req.toSec, req.rate);
+  return { ok: true, json: async () => ('error' in r ? { available: false } : { available: true, src: `/media/uploads/${encodeURIComponent(r.name)}` }) };
+};
+const exportState = await withPersonMattes(await withDepthMaps({ ...tl, assets: doc.assets }, depthFetcher), matteFetcher);
+const exportProject = await withPersonMattes(await withDepthMaps(doc, depthFetcher), matteFetcher);
 const submission = await acceptExportSubmission({ state: exportState, project: exportProject, timelineId: tl.id, format: 'video', codec: 'h264', resolution: '1080p' } as never);
 try {
   const p = submission.plan;

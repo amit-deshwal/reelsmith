@@ -5,6 +5,7 @@ import type { TimelineItem } from '../editor/types';
 import { sourceFrameAt } from '../editor/sourceLimit';
 import { glEffects } from '../gl/clipEffects';
 import { isSkyRegion } from './effectMix';
+import { mapExportItems } from './exportItems';
 
 export const DEPTH_SRC_PROP = 'rsDepthSrc';
 /** RS-1260: the depth track (one map per frame) of the span a video clip shows, made for effects marked `depthTrack`. */
@@ -152,36 +153,6 @@ export async function withDepthMap<T extends DepthItem>(item: T, fps: number, fe
  * A copy of an export's state where every clip with a depth effect carries its depth map (the timeline and any nested
  * sequence timelines). Returns the same object when nothing changed.
  */
-export async function withDepthMaps<S>(state: S, fetcher?: Fetcher): Promise<S> {
-  const fpsOf = (timeline: Record<string, unknown>, fallback: number) => (typeof timeline.fps === 'number' && timeline.fps > 0 ? timeline.fps : fallback);
-  // a list or an id-keyed map of timelines
-  const visitContainer = async (value: unknown, fps: number): Promise<unknown> => {
-    if (Array.isArray(value)) {
-      const out = await Promise.all(value.map((v) => visitTimeline(v, fps)));
-      return out.every((v, i) => v === value[i]) ? value : out;
-    }
-    if (!value || typeof value !== 'object') return value;
-    const entries = await Promise.all(Object.entries(value).map(async ([k, v]) => [k, await visitTimeline(v, fps)] as const));
-    return entries.every(([k, v]) => v === (value as Record<string, unknown>)[k]) ? value : Object.fromEntries(entries);
-  };
-  const visitTimeline = async (value: unknown, fps: number): Promise<unknown> => {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
-    const record = value as Record<string, unknown>;
-    const ownFps = fpsOf(record, fps);
-    let changed = false;
-    const out: Record<string, unknown> = {};
-    for (const [key, child] of Object.entries(record)) {
-      let next: unknown = child;
-      if (key === 'items' && Array.isArray(child)) {
-        const items = await Promise.all(child.map((item) => (item && typeof item === 'object' ? withDepthMap(item as TimelineItem, ownFps, fetcher) : item)));
-        next = items.every((v, i) => v === child[i]) ? child : items;
-      } else if (key === 'timelines' || key === 'sequenceTimelines' || key === 'sequences' || key === 'timelineById') {
-        next = await visitContainer(child, ownFps);
-      }
-      if (next !== child) changed = true;
-      out[key] = next;
-    }
-    return changed ? out : value;
-  };
-  return await visitTimeline(state, 30) as S;
+export function withDepthMaps<S>(state: S, fetcher?: Fetcher): Promise<S> {
+  return mapExportItems(state, (item, fps) => withDepthMap(item, fps, fetcher));
 }

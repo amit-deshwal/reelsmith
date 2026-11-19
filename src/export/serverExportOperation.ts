@@ -6,7 +6,7 @@ import { appQaDeps, runQaReport } from '../reelsmith/qaReport';
 import { deliverCover } from '../reelsmith/exportCover';
 import { deliverNoSoundCopy, withoutSong } from '../reelsmith/exportMusic';
 import { retakeIfStalled } from '../reelsmith/exportRetake';
-import { withDepthMaps } from '../reelsmith/depthMaps';
+import { withRenderMaps } from '../reelsmith/personMattes';
 import type { BackgroundExportJobSetters, ExportJobStore } from './backgroundExportStore';
 import { isAbortError } from './browserExport';
 import { recordExport } from '../persist/exportHistoryStore';
@@ -264,10 +264,10 @@ async function exportMedia(
   signal?: AbortSignal,
 ): Promise<ExportJobResult> {
   if (format === 'video') context.setRenderEngine('server');
-  // Reelsmith RS-1238/1261: clips with a depth or sky effect carry their depth maps (the render page cannot ask for them).
-  // The project too: when it is sent, the render takes the timeline from it and the state is not read.
+  // Reelsmith RS-1238/1261/1274: clips with a depth, sky or person effect carry their depth maps and person mattes (the
+  // render page cannot ask for them). The project too: when it is sent, the render takes the timeline from it.
   if (format === 'video') {
-    const [state, project] = await Promise.all([withDepthMaps(context.options.state), context.options.project ? withDepthMaps(context.options.project) : undefined]);
+    const [state, project] = await Promise.all([withRenderMaps(context.options.state), context.options.project ? withRenderMaps(context.options.project) : undefined]);
     context = { ...context, options: { ...context.options, state, ...(project ? { project } : {}) } };
   }
   const codec = format === 'audio' ? 'mp3' : context.options.codec;

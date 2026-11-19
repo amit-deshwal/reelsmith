@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AbsoluteFill, Img, OffthreadVideo, continueRender, delayRender, getRemotionEnvironment, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Img, OffthreadVideo, continueRender, delayRender, getRemotionEnvironment, useCurrentFrame, useDelayRender, useRemotionEnvironment, useVideoConfig } from 'remotion';
 import { Video as MediaVideo } from '@remotion/media';
 import { createGlRuntime, type GlRuntime } from './runtime';
 import { cubeSettled, ensureCube } from './fx/cube';
@@ -12,8 +12,9 @@ import { sourceFrameAt } from '../editor/sourceLimit';
 import { offthreadTrimBefore, offthreadVideoTransparent, useRuntimeVideoDecoder } from '../editor/serverVideoDecoder';
 import { glEffects } from './clipEffects';
 import { cropPositionFromProps, type CropPosition } from '../reelsmith/cropFocus';
-import { cloneMaskFrame, fullFrameMask, loadPersonMask, subjectUniforms, type PersonMaskFrame, type PersonMaskProvider, type PersonModel } from './personMask';
+import { cloneMaskFrame, subjectUniforms, type PersonMaskFrame, type PersonModel } from './personMask';
 import { HistoryTap } from './HistoryTap';
+import { usePersonMattes } from './personMatteTrack';
 import { LruCache } from './frameCache';
 import { textCellFor } from './textLayer';
 import { fxUniform } from './fx/uniforms';
@@ -119,6 +120,10 @@ export function ClipFx({ item, fit, width: boxWidth, height: boxHeight, frameOff
   const height = Math.max(1, Math.round(boxHeight * detail));
   const view = depthClip ? visibleWindow(item, boxWidth, boxHeight, canvasWidth, canvasHeight) : null;
   const isRendering = getRemotionEnvironment().isRendering;
+  // Reelsmith RS-1274: the browser export says it renders only through context, and waits on the hook's delayRender: frames
+  // are held there too until drawn (mattes, depth, LUT loading). The global stays the server render's flag (what it may ask)
+  const holdsFrames = useRemotionEnvironment().isRendering;
+  const { delayRender: holdFrame, continueRender: releaseFrame } = useDelayRender();
   // Same decoder as the plain layers (RuntimeVideo): a Windows export must not
   // reach the WebCodecs decode through an effect clip either (#162), and one
   // decoder per export keeps effect inputs in lockstep with their neighbours.
@@ -145,14 +150,8 @@ export function ClipFx({ item, fit, width: boxWidth, height: boxHeight, frameOff
   const wantsMask = useMemo(() => active.some(({ def, fx }) => def.needsMask || isPersonRegion(fx.mix?.region)), [active]);
   // the effects' "Find people" slider: 0 = one person, sharp edges (default); 1 = groups and people far away, rougher edges
   const maskModel: PersonModel = active.some(({ def, fx }) => def.needsMask && Number(fx.overrides?.detect) >= 0.5) ? 'deeplab' : 'selfie';
-  const [maskProvider, setMaskProvider] = useState<PersonMaskProvider | null | undefined>(undefined);
-  useEffect(() => {
-    if (!wantsMask) return;
-    let alive = true;
-    setMaskProvider(undefined);
-    void loadPersonMask(maskModel).then((provider) => { if (alive) setMaskProvider(provider); });
-    return () => { alive = false; };
-  }, [wantsMask, maskModel]);
+  const mattes = usePersonMattes(item, fps, wantsMask, true, isRendering, maskModel); // RS-1274: saved mattes, else MediaPipe
+  const { track: matteTrack, segmenter: maskProvider } = mattes;
   // Reelsmith RS-1238: depth effects read the clip's depth map; the preview asks for one the clip does not carry yet,
   // an export always carries it (withDepthMaps). undefined = still loading, null = none (flat depth)
   const wantsDepth = useMemo(() => active.some(({ def }) => def.needsDepth), [active]);
@@ -308,7 +307,7 @@ export function ClipFx({ item, fit, width: boxWidth, height: boxHeight, frameOff
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || active.length === 0) return;
-    const handle = isRendering ? delayRender(`clip-fx ${active.map(({ def }) => def.id).join(',')}`) : null;
+    const handle = holdsFrames ? holdFrame(`clip-fx ${active.map(({ def }) => def.id).join(',')}`) : null;
     let done = false;
     let raf = 0;
     const report = (phase: 'waiting' | 'ready' | 'fallback', fallbackReason?: SelectedPreviewFallbackReason) => {
@@ -323,7 +322,7 @@ export function ClipFx({ item, fit, width: boxWidth, height: boxHeight, frameOff
     const finish = () => {
       if (!done && handle != null) {
         done = true;
-        continueRender(handle);
+        releaseFrame(handle);
       }
     };
     const priorFailure = failedAdapterRef.current?.definitionKey === definitionKey
@@ -350,7 +349,9 @@ export function ClipFx({ item, fit, width: boxWidth, height: boxHeight, frameOff
         : !!imageRef.current?.complete;
       if (!mediaReady) { reportWaiting(); raf = requestAnimationFrame(tick); return; }
       if (active.some(({ def }) => def.cube && !cubeSettled(def.cube))) { reportWaiting(); raf = requestAnimationFrame(tick); return; }
-      if (wantsMask && maskProvider === undefined) { reportWaiting(); raf = requestAnimationFrame(tick); return; }
+      // RS-1274: the saved mattes of this frame and the echo trails' frames (their chunks load first)
+      const historySourceFrames = Array.from({ length: tapStaging.length }, (_, i) => sourceFrameAt(item, frameOffset + Math.max(0, frame - frameOffset - (i + 1) * tapLag)));
+      if (mattes.waiting([sourceFrameAt(item, frame), ...historySourceFrames].map((f) => f / fps))) { reportWaiting(); raf = requestAnimationFrame(tick); return; }
       if (!depthReady || !trackReady) { reportWaiting(); raf = requestAnimationFrame(tick); return; }
       if (decodedVideo && tapStaging.some((_, i) => tapKeysRef.current[i] !== renderKey)) { reportWaiting(); raf = requestAnimationFrame(tick); return; }
       try {
@@ -360,12 +361,12 @@ export function ClipFx({ item, fit, width: boxWidth, height: boxHeight, frameOff
         if (!decodedVideo && imageRef.current) drawFit(ctx, imageRef.current, fit, cropPosition);
         // a matte per source frame; with echo trails it is remembered so each frame is segmented once, not once per afterimage
         const matteAt = (canvas: HTMLCanvasElement, sourceFrame: number): PersonMaskFrame => {
-          if (!maskProvider) return fullFrameMask();
-          if (!historyDef) return maskProvider.frameFor(canvas);
-          const key = [item.src, Math.round(sourceFrame), maskModel, width, height, fit, cropPosition.x, cropPosition.y].join('|');
+          const segment = () => mattes.frameAt(sourceFrame / fps, canvas, width, height, (c, atlas, rect) => drawFitTile(c, atlas, rect, fit, cropPosition, 1));
+          if (!historyDef) return segment();
+          const key = [item.src, Math.round(sourceFrame), matteTrack ? matteTrack.src : maskModel, width, height, fit, cropPosition.x, cropPosition.y].join('|');
           const cached = historyMasks.get(key);
           if (cached) return cached;
-          const fresh = cloneMaskFrame(maskProvider.frameFor(canvas));
+          const fresh = cloneMaskFrame(segment());
           historyMasks.set(key, fresh);
           return fresh;
         };
@@ -418,7 +419,7 @@ export function ClipFx({ item, fit, width: boxWidth, height: boxHeight, frameOff
         const skyU = skyModelUniforms(hasSky ? skyModel : null);
         tapStaging.forEach((canvas, i) => {
           extras[`u_hist${i}`] = canvas;
-          extras[`u_histMask${i}`] = matteAt(canvas, sourceFrameAt(item, frameOffset + Math.max(0, frame - frameOffset - (i + 1) * tapLag))).mask;
+          extras[`u_histMask${i}`] = matteAt(canvas, historySourceFrames[i]!).mask;
         });
         const local = frame / fps; // seconds into the clip, for the effect envelopes
         const shaderFrame = buildEffectShaderFrame(
@@ -427,7 +428,7 @@ export function ClipFx({ item, fit, width: boxWidth, height: boxHeight, frameOff
             return {
             def,
             overrides: env.overrides,
-            ...(env.mix ? { mix: { ...env.mix, hasMask: maskFrame && maskProvider ? 1 : 0, hasSky, sky: skyU } } : {}),
+            ...(env.mix ? { mix: { ...env.mix, hasMask: maskFrame && (maskProvider || matteTrack) ? 1 : 0, hasSky, sky: skyU } } : {}),
             ...((def.needsMask && maskFrame) || (def.needsText && textCell) || def.needsDepth || def.needsSky
               ? { extraUniforms: {
                 ...(def.needsMask && maskFrame ? subjectUniforms(maskFrame.subject) : {}),
@@ -462,7 +463,7 @@ export function ClipFx({ item, fit, width: boxWidth, height: boxHeight, frameOff
     };
     tick();
     return () => { cancelAnimationFrame(raf); finish(); };
-  }, [active, definitionKey, fit, cropPosition.x, cropPosition.y, staging, item.id, item.kind, frame, fps, isRendering, renderKey, onPreviewStatus, wantsMask, maskProvider, maskModel, tapStaging, tapLag, historyDef, frameOffset, width, height, wantsDepth, wantsSkyMap, depthReady, depthKey, depthImage, depthStaging, skyStaging, item.durationInFrames, view?.join(','), wantsTrack, skyFromTrack, wantsStill, trackReady, trackKey, depthTrack]);
+  }, [active, definitionKey, fit, cropPosition.x, cropPosition.y, staging, item.id, item.kind, frame, fps, isRendering, holdsFrames, holdFrame, releaseFrame, renderKey, onPreviewStatus, wantsMask, maskProvider, maskModel, matteTrack, mattes, tapStaging, tapLag, historyDef, frameOffset, width, height, wantsDepth, wantsSkyMap, depthReady, depthKey, depthImage, depthStaging, skyStaging, item.durationInFrames, view?.join(','), wantsTrack, skyFromTrack, wantsStill, trackReady, trackKey, depthTrack]);
 
   useEffect(() => () => {
     disposeRuntimeSlot(runtimeRef);

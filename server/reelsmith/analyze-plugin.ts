@@ -14,6 +14,7 @@
 //   POST /api/reelsmith/smooth-cut     { src, fromSec, toSec, frames, fps } -> frames morphing across a jump cut (silent)
 //   POST /api/reelsmith/depth-map      { src, atSec? } -> the photo's depth map saved next to it (`{ available:false }` without the depth-lite pack)
 //   POST /api/reelsmith/depth-track    { src, fromSec, toSec } -> RS-1260: a depth map per frame of a video span (an atlas and its index)
+//   POST /api/reelsmith/person-matte   { src, fromSec, toSec, rate } -> RS-1274: Apple Vision person mattes of that span, saved in chunks (`{ available:false }` without the helper)
 //   POST /api/reelsmith/no-sound-copy  { src, audioSrc? } -> RS-1241/1264: <name>.no-song.mp4 next to the export (picture copied; audioSrc = the song-free sound)
 //   POST /api/reelsmith/speech-share   { src } -> RS-1251: { share } of seconds that are speech (narration vs song)
 //   POST /api/reelsmith/qa-scan        { src, seams } -> RS-1266: the export's sha256 and a click measure at each audio seam (seconds)
@@ -38,6 +39,7 @@ import { motionBlurSpan, smoothSlowSpan } from './smoothSlow.ts';
 import { smoothCutSpan } from './smoothCut.ts';
 import { depthMapFor, depthPackInstalled } from './depthMap.ts';
 import { depthTrackFor } from './depthTrack.ts';
+import { personMatteFor } from './personMatte.ts';
 import { exportParity } from './exportParity.ts';
 import { fetchBrandKit } from './brandFetch.ts';
 import { noSoundCopy } from './noSoundCopy.ts';
@@ -196,6 +198,16 @@ export function reelsmithAnalyzePlugin(): Plugin {
         if (!(fromSec >= 0) || !(toSec >= fromSec)) throw new Error('fromSec and toSec must be seconds, toSec not before fromSec');
         const r = await depthTrackFor(file, fromSec, toSec, uploadDir(), uploadNameOfSource(String(body.src))!);
         return { available: true, src: `/media/uploads/${encodeURIComponent(r.name)}`, count: r.meta.count, cached: r.cached, ms: r.ms };
+      });
+      route('/api/reelsmith/person-matte', async (body) => {
+        const file = localFile(body.src);
+        if (typeof file !== 'string') throw new Error(file.error);
+        const fromSec = Number(body.fromSec), toSec = Number(body.toSec), rate = Number(body.rate ?? 30);
+        if (!(fromSec >= 0) || !(toSec >= fromSec)) throw new Error('fromSec and toSec must be seconds, toSec not before fromSec');
+        if (!(rate > 0)) throw new Error('rate must be mattes per second');
+        const r = await personMatteFor(file, fromSec, toSec, rate, uploadDir(), uploadNameOfSource(String(body.src))!);
+        if ('error' in r) return { available: false, reason: r.error };
+        return { available: true, src: `/media/uploads/${encodeURIComponent(r.name)}`, rate: r.meta.rate, made: r.made.length, ms: r.ms };
       });
       route('/api/reelsmith/upscale', async (body) => {
         if (!upscaleAvailable()) return { available: false };
