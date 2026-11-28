@@ -91,6 +91,7 @@ MODEL-OPT-PLAN.md
 # Reelsmith: modules of the verify runners (import graph, timings).
 !/scripts/import-graph.mjs
 !/scripts/verify-timings.mjs
+!/scripts/verify-cache.mjs
 # Stable regressions are *.verify.* by convention (see the *.check.* rule
 # above), so they are never local-only.
 !/scripts/*.verify.mjs
