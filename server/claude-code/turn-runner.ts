@@ -320,6 +320,9 @@ export async function runClaudeCodeTurn(
       windowsVerbatimArguments: command.windowsVerbatimArguments,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
+    // Reelsmith: listen for exit from spawn on. Attached after stdout ended, it missed a CLI that had
+    // already exited (seen under load) and the turn never settled.
+    const exited = new Promise<number | null>((resolve) => { child.once('exit', (code) => resolve(code)); });
     const pendingTools = new Map<string, PendingToolUse>();
     let sawResult = false;
     let stderrTail = '';
@@ -344,9 +347,7 @@ export async function runClaudeCodeTurn(
         if (record_.type === 'result') sawResult = true;
         for (const event of translateClaudeCodeLine(record_, pendingTools)) emit(event);
       }
-      const { promise, resolve } = Promise.withResolvers<number | null>();
-      child.once('exit', (code) => resolve(code));
-      const exitCode = await promise;
+      const exitCode = await exited;
       if (!sawResult) {
         if (signal.aborted) {
           // Aborted before completion — no terminal event needed, the caller already knows.

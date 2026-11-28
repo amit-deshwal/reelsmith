@@ -64,6 +64,8 @@ function deferRunExecution(run: ServerRun, input: ServerRunInput): void {
     if (!deferredRuns.delete(run.id)) return;
     void cancelRun(run);
   }, SERVER_RUN_ADMISSION_TIMEOUT_MS);
+  // Reelsmith: never the only thing keeping a process alive (a finished verify idled 60 s on it).
+  timeout.unref();
   deferredRuns.set(run.id, { input, timeout });
 }
 

@@ -41,7 +41,7 @@ jobs:
             exit 1
           fi
       - run: npm run lint
-      - run: npm test
+      - run: npm run test:all
       - run: npm run verify:agent-skill
       - run: npm run build
 

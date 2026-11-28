@@ -131,7 +131,7 @@ try {
   ]);
 
   // Execute only tiny fixture suites, never the real expensive selected suite.
-  for (const runner of ['run-tests.mjs', 'run-affected-verifies.mjs', 'verify-discovery.mjs', 'import-graph.mjs', 'verify-timings.mjs']) {
+  for (const runner of ['run-tests.mjs', 'run-affected-verifies.mjs', 'verify-discovery.mjs', 'import-graph.mjs', 'verify-timings.mjs', 'verify-cache.mjs']) {
     copyFileSync(new URL(runner, import.meta.url), join(temporary, 'scripts', runner));
   }
   writeFileSync(join(temporary, 'src/example.verify.cjs'), `console.log('fixture passed');`);

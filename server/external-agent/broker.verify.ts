@@ -274,6 +274,5 @@ await reuseDraft('reconnected-owner');
 assert.equal(editSessionOwnerMatches('reconnected-owner', currentBinding, 'persisted-ownerless-draft'), true,
   'a disconnected owner can be replaced without losing its unchanged draft');
 
-await import('./mcp.verify.ts');
-await import('./broker-poll-refresh.verify.ts');
+// Reelsmith: mcp.verify.ts and broker-poll-refresh.verify.ts are discovered and run on their own.
 console.log('external-agent broker check passed');

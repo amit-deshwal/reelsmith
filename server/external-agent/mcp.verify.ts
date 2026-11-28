@@ -173,7 +173,7 @@ try {
   await registerEditor(projectA, editorA, revisionA, editorTools);
   await Promise.race([
     changed,
-    new Promise((_, reject) => setTimeout(() => reject(new Error('tools/list_changed timeout')), 30_000)),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('tools/list_changed timeout')), 30_000).unref()),
   ]);
   assert.ok((await boundA.client.listTools()).tools.some((tool) => tool.name === extraTool.name));
   const exposureHeaders = { 'x-openchatcut-tool-exposure': 'progressive' };
@@ -218,7 +218,7 @@ try {
     new Promise((_, reject) => setTimeout(
       () => reject(new Error('progressive tools/list_changed timeout')),
       30_000,
-    )),
+    ).unref()),
   ]);
   assert.equal(
     (await progressiveA.client.listTools()).tools.some((tool) => tool.name === dynamicTool.name),
@@ -353,7 +353,7 @@ try {
   await rawSessionRequest(mcpUrl, closeClientConnection.sessionId, 'DELETE');
   const closeOutcome = await Promise.race([
     closeTerminal,
-    new Promise<'pending'>((resolve) => setTimeout(() => resolve('pending'), 1_000)),
+    new Promise<'pending'>((resolve) => setTimeout(() => resolve('pending'), 1_000).unref()),
   ]);
   assert.equal(closeOutcome, 'settled', 'transport close settles its queued editor call');
   assert.equal(pendingEditorCallsForTest(closeClientConnection.sessionId).length, 0);
@@ -408,7 +408,7 @@ try {
   clients.push(...cappedClients);
   const cappedOutcome = await Promise.race([
     cappedTerminal,
-    new Promise<'pending'>((resolve) => setTimeout(() => resolve('pending'), 1_000)),
+    new Promise<'pending'>((resolve) => setTimeout(() => resolve('pending'), 1_000).unref()),
   ]);
   assert.equal(cappedOutcome, 'settled', 'cap eviction settles queued calls owned by the evicted transport');
   assert.equal(pendingEditorCallsForTest(cappedClients[1].sessionId).length, 0);

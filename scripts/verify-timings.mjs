@@ -7,6 +7,7 @@
 // is treated as slow, so unknowns never end up as the tail.
 import { exec } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -43,7 +44,10 @@ export function longestFirst(commands, timings = loadTimings()) {
     .map(({ command }) => command);
 }
 
-export const concurrency = () => Math.max(1, Math.min(8, Math.floor(Number(process.env.TEST_CONCURRENCY)) || 4));
+/** TEST_CONCURRENCY, else one worker per core; never above the core count (most suites are CPU-bound). */
+export const concurrency = (env = process.env, cores = availableParallelism()) => (
+  Math.max(1, Math.min(cores, Math.floor(Number(env.TEST_CONCURRENCY)) || cores))
+);
 
 /** Run commands in a bounded pool, printing one line per finished command. */
 export async function runPool(commands, { parallel = concurrency(), label = (command) => command.slice(0, 90) } = {}) {
