@@ -644,3 +644,7 @@ The Apex fine-tune emits no timestamp tokens, so whisper.cpp spread the words ev
 - `shared/claude-code-agent.ts`: `ClaudeCodeTurnRequest.images`.
 - `server/claude-code/turn-runner.ts`: with images, `-p --input-format stream-json` and the prompt plus images on stdin (`streamJsonUserLine`, `server/reelsmith/pointStills.ts`); stdin is now always a pipe, closed at once when there are none.
 - `server/agent-runs/claude-code-turn.ts`: the run's first turn loads the stills its references name (`pointStillImages`).
+
+## The export plays on Apple's player (RS-1292, 2026-11-29)
+
+- `assets/agent/openchatcut-tool-schemas.json`: regenerated (`reels_qa_report` says V1-V11).

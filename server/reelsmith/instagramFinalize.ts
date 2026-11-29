@@ -1,4 +1,4 @@
-// RS-301/RS-302: after an export renders, check it against the Instagram rules (V1-V7, V9, V10). If it fails,
+// RS-301/RS-302: after an export renders, check it against the Instagram rules (V1-V7, V9, V10, V11). If it fails,
 // re-encode once with the safe ffmpeg encoder and check again. A good result replaces the rendered file
 // (so delivery copies the fixed one); a still-bad result is kept beside it as <name>.failed.mp4.
 import { existsSync } from 'node:fs';

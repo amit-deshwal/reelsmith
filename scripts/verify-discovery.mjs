@@ -46,6 +46,7 @@ export const SLOW_VERIFIES = [
   'server/reelsmith/depthTrack.verify.ts',
   'server/reelsmith/skyTrackRender.verify.ts',
   'server/reelsmith/depthMap.verify.ts',
+  'server/reelsmith/appleDecode.verify.ts',
 ];
 export const isSlowSegment = (segment) => SLOW_VERIFIES.some((slow) => segment === slow || segment.endsWith(` ${slow}`));
 

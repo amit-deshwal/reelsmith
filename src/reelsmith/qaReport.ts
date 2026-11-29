@@ -1,5 +1,5 @@
 // RS-1266: one QA call after export. While the rendered file is still on the server (next to the contact sheet of
-// RS-1232) the app checks it four ways beyond the export checks (V1-V10): a click scan at each audio seam (RS-1265),
+// RS-1232) the app checks it four ways beyond the export checks (V1-V11): a click scan at each audio seam (RS-1265),
 // a local re-transcription of the file against the words the timeline deleted (a deleted word that is still heard),
 // the caption and title boxes against faces found in the exported frames, and those boxes against Instagram's covered
 // bands. `reels_qa_report` returns it as under 2 KB of JSON with the file's SHA-256; the director gets one review and at

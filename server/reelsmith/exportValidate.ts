@@ -1,9 +1,10 @@
 // RS-302: automatic export validation (spec §12.7, V1-V9 minus the preview-parity sample, V8, which needs the renderer),
-// and V10, frozen or stuttering picture (RS-1231).
+// V10, frozen or stuttering picture (RS-1231), and V11, the file plays on Apple's player (RS-1292).
 import { execFile } from 'node:child_process';
 import { open, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import type { ReelPreset } from '../../shared/reelsmith/instagramPreset.ts';
+import { appleDecodeCheck } from './appleDecode.ts';
 
 const run = promisify(execFile);
 const BIG = { maxBuffer: 64 * 1024 * 1024 };
@@ -93,7 +94,8 @@ export async function validateReel(file: string, opts: ValidateOptions): Promise
   const frames = num(v.nb_read_frames);
   const vdur = num(v.duration) || num(probe.format?.duration);
   const expected = opts.expectedFrames ?? Math.round(vdur * p.fps);
-  if (Math.abs(frames - expected) > 0) problems.push(`frames ${frames} (expected ${expected})`);
+  if (!Number.isFinite(frames)) problems.push('ffmpeg could not count the frames');
+  else if (Math.abs(frames - expected) > 0) problems.push(`frames ${frames} (expected ${expected})`);
   if (!cs) add('V2', problems.length ? 'FAIL' : 'WARN', problems.length ? problems.join('; ') : 'ok, but colour tags (bt709) are missing');
   else add('V2', problems.length ? 'FAIL' : 'PASS', problems.join('; ') || `h264 High ${v.width}x${v.height} ${p.fps} fps CFR, ${frames} frames`);
 
@@ -124,6 +126,13 @@ export async function validateReel(file: string, opts: ValidateOptions): Promise
   const dec = await run('ffmpeg', ['-v', 'error', '-i', file, '-f', 'null', '-'], BIG).catch((e) => ({ stderr: String(e.stderr ?? e) }));
   const decErr = String((dec as { stderr?: string }).stderr ?? '').trim();
   add('V5', decErr ? 'FAIL' : 'PASS', decErr ? decErr.split('\n')[0]!.slice(0, 160) : 'decodes cleanly');
+
+  // V11 the same file through AVFoundation, which reads its parameter sets from the MP4 where ffmpeg reads the stream's
+  // (RS-1292); left out on another system
+  if (!opts.quick) {
+    const apple = await appleDecodeCheck(file, p.fps, { frames: Number.isFinite(frames) ? frames : expected, ...(a ? { audioSeconds: num(a.duration) } : {}) });
+    if (apple) checks.push(apple);
+  }
 
   if (!opts.quick) {
     // V6 loudness
