@@ -144,7 +144,7 @@ const api = { clipFeatures: async () => null, mediaFps: async (s: string[]) => s
   const treatment = {
     story: 'two days on the trek', concepts: [{ name: 'Earned', idea: 'a royal climb' }, { name: 'Rain', idea: 'a moody slog' }], chosen: 0, tone: 'epic', heroes: ['#1@2', '#2@4', '#3@1'],
     parts: [
-      { role: 'hook', beats: 4, move: 'zoom-punch', clips: ['#1', '#2'], line: 'two days', purpose: 'where we are' },
+      { role: 'hook', beats: 4, move: 'zoom-punch', clips: ['#1', '#2'], line: 'bro said two days?', purpose: 'where we are' },
       { role: 'build', beats: 4, move: 'cut', clips: ['#2', '#1'], purpose: 'how hard it was' },
       { role: 'ending', beats: 8, move: 'hold', clips: ['#3'], purpose: 'we made it' },
     ],
@@ -154,7 +154,7 @@ const api = { clipFeatures: async () => null, mediaFps: async (s: string[]) => s
   assert.equal(t.ok, true, JSON.stringify(t));
   let critiques = 0;
   const critique = async () => { critiques += 1; return { images: [{ frame: 0, base64: 'AAAA' }], body: { frames: ['image 1: [1] 0.0s first frame'], checklist: 'Stage 4: critique.' } }; };
-  const plan = { ratio: '9:16', sections: [{ move: 'zoom-punch', beats: 4, clips: ['#1', '#2'], text: 'two days', textStyle: 'rise-lines', params: { every: 1 } }, { move: 'cut', beats: 4, clips: ['#2', '#1'] }, { move: 'hold', beats: 8, clips: ['#3'] }] };
+  const plan = { ratio: '9:16', sections: [{ move: 'zoom-punch', beats: 4, clips: ['#1', '#2'], text: 'bro said two days?', textStyle: 'rise-lines', params: { every: 1 } }, { move: 'cut', beats: 4, clips: ['#2', '#1'] }, { move: 'hold', beats: 8, clips: ['#3'] }] };
   const first = await directorBuild({ plan }, ctx, { api } as never, critique) as Record<string, any>;
   assert.equal(first.ok, true, JSON.stringify(first).slice(0, 400));
   assert.equal(critiques, 1);

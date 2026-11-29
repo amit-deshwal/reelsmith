@@ -1,7 +1,10 @@
 // RS-1289: the hook's words, scored on five tests (from viral-video-edit-skills' `hooks-and-text.md`, a review of 158
 // hooks): read in one glance, sounds like something a person would text (not a poster's aphorism), someone specific feels
 // addressed, it leaves a question the reel answers, and it has one tension word or a specific number. Under 4 the
-// treatment check asks for a rewrite. Code only: no model turn, and the agent fixes it while it writes the plan.
+// treatment check asks for a rewrite, and the build refuses a plan once whose hook scores under 4 (the plan may shorten it). Code only: no model turn, and the agent fixes it while it writes the plan.
+
+import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
+import type { PlanViolation } from './validatePlan';
 
 export const HOOK_TESTS = ['glance', 'texted', 'addressed', 'question', 'tension'] as const;
 export type HookTest = (typeof HOOK_TESTS)[number];
@@ -70,4 +73,32 @@ export function baitFinding(lines: readonly (string | undefined)[]): { issue: st
   const bad = lines.map((l, i) => (l && BAIT.test(l) ? `part ${i} "${l}"` : '')).filter(Boolean);
   if (!bad.length) return undefined;
   return { issue: `engagement bait (Instagram demotes it): ${bad.join(', ')}`, fix: 'ask for something real instead: "dates in bio", "WhatsApp link in bio", or end on the payoff with no ask' };
+}
+
+/** How long section 0 may run for a second line to still count as the hook (the second-line drop). */
+export const HOOK_LINE2_BY_SEC = 1.5;
+
+/** The words on screen in the hook: section 0's line, a second line dropped by 1.5 s, and overlays from section 0. */
+export function hookWords(plan: ReelPlan, firstSectionSec: number): string {
+  const lines = [plan.sections[0]?.text];
+  if (plan.sections.length > 1 && firstSectionSec <= HOOK_LINE2_BY_SEC) lines.push(plan.sections[1]!.text);
+  for (const o of plan.overlays ?? []) if (o.from === 0) lines.push(o.text);
+  return lines.filter((l): l is string => !!l?.trim()).map((l) => l.replace(/\*/g, '').replace(/\//g, ' ').replace(/\s+/g, ' ').trim()).join(' ');
+}
+
+/**
+ * The plan rules 'hook-words' (the hook scored again: the real Goa run's treatment hook "GOA. THE BOYS. NO PLAN." passed
+ * and the plan shortened it to "GOA WITH THE BOYS", 3 of 5, after a words-per-second finding) and 'bait'.
+ */
+export function planHookViolations(plan: ReelPlan, firstSectionSec: number, input: { hookContext?: string; quoteUser?: boolean }): PlanViolation[] {
+  const out: PlanViolation[] = [];
+  if (!plan.shotList && !input.quoteUser && input.hookContext !== undefined && plan.sections.length) {
+    const words = hookWords(plan, firstSectionSec);
+    const f = words ? hookFinding(words, input.hookContext) : undefined;
+    if (f) out.push({ rule: 'hook-words', sections: [0], issue: f.issue, fix: `${f.fix}. Out of time for more words: give section 0 more beats, or drop a second line at 0.8-1.3 s (a 2-beat section 0 with line 1, line 2 on section 1)` });
+  }
+  const lines = [...plan.sections.map((s, k) => ({ text: s.text, k })), ...(plan.overlays ?? []).map((o) => ({ text: o.text, k: o.from }))];
+  const bad = lines.filter((l) => l.text && BAIT.test(l.text.replace(/[*/]/g, ' ')));
+  if (bad.length) out.push({ rule: 'bait', sections: [...new Set(bad.map((l) => l.k))].sort((a, b) => a - b), issue: `engagement bait (Instagram demotes it): ${bad.slice(0, 3).map((l) => `"${l.text}" (section ${l.k})`).join(', ')}`, fix: 'ask for something real instead ("dates in bio", "WhatsApp link in bio"), or end on the payoff with no ask' });
+  return out;
 }

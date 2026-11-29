@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { parseBrief, reelPhraseBeats, sectionTimes, validatePlan, violationText, type ValidateInput } from './validatePlan';
+import { hookWords } from './hookCheck';
 
 // eight clips of 10 s; #7 and #8 are the same picture (one bit apart), the rest far apart
 const hashes = ['0000000000000000', 'ffffffffffffffff', '0f0f0f0f0f0f0f0f', 'f0f0f0f0f0f0f0f0', '00ff00ff00ff00ff', 'ff00ff00ff00ff00', '3333333333333333', '3333333333333332'];
@@ -238,6 +239,39 @@ assert.deepEqual(rulesOf(cropPlan({ move: 'hold', beats: 4, clips: ['#1@2'] }, '
   assert.deepEqual(rulesOf(gp('#7@0'), { clips: grouped, story: 'Goa trip with the boys' }), []);
   assert.deepEqual(rulesOf(gp('#4@0'), { clips: grouped, story: 'a solo trek' }), []);
   assert.deepEqual(rulesOf(gp('#4@0'), { story: 'Goa trip with the boys' }), [], 'untagged clips: nothing to ask for');
+}
+
+// RS-1289: the hook's words are scored again on the plan, and bait is refused in any line
+{
+  const story = 'Goa trip with the boys: the red Thar road trip, beach cafes and the sea, pool jumps, and partying all night';
+  const hp = (s0: Record<string, unknown>, s1: Record<string, unknown> = {}, extra: Record<string, unknown> = {}): any => ({ version: 1, ratio: '9:16', ...extra, sections: [
+    { move: 'zoom-punch', beats: 2, clips: ['#1', '#2'], ...s0 }, { move: 'velocity', beats: 4, clips: ['#3@0'], ...s1 }, { move: 'speed-ramp', beats: 4, clips: ['#4@0'] }] });
+  const hw0 = (plan: any) => hookWords(plan, sectionTimes(plan, 0.5)[0]!.sec);
+  const hw = (plan: any, extra: Partial<ValidateInput> = {}) => validatePlan({ ...base, plan, hookContext: story, ...extra }).filter((x) => x.rule === 'hook-words' || x.rule === 'bait');
+  // the line the real run shipped (the treatment's "GOA. THE BOYS. NO PLAN." shortened in the plan) is refused
+  const weak = hw(hp({ text: 'GOA WITH THE *BOYS*' }));
+  assert.equal(weak.length, 1);
+  assert.match(weak[0]!.issue, /the hook "GOA WITH THE BOYS" scores 3\/5/);
+  assert.match(weak[0]!.fix, /drop a second line/);
+  assert.deepEqual(weak[0]!.sections, [0]);
+  // the treatment's hook passes, also as a second-line drop (section 0 is 1 s at 120 BPM)
+  assert.deepEqual(hw(hp({ text: 'GOA. THE BOYS. NO PLAN.' })), []);
+  assert.equal(hw0(hp({ text: 'GOA. THE *BOYS*.' }, { text: 'NO PLAN.' })), 'GOA. THE BOYS. NO PLAN.');
+  assert.deepEqual(hw(hp({ text: 'GOA. THE *BOYS*.' }, { text: 'NO PLAN.' })), []);
+  // a second line that comes after 1.5 s is not the hook: section 0 alone is scored
+  assert.equal(hw0(hp({ text: 'GOA. THE BOYS.', beats: 4 }, { text: 'NO PLAN.' })), 'GOA. THE BOYS.');
+  // an overlay from section 0 is part of the hook
+  assert.equal(hw0(hp({}, {}, { overlays: [{ text: 'bro said easy hike', style: 'punch-caps', from: 0, to: 1 }] })), 'bro said easy hike');
+  // the user's own words, a shot list, no story context and a Devanagari hook are not scored
+  assert.deepEqual(hw(hp({ text: 'Collecting memories' }), { quoteUser: true }), []);
+  assert.deepEqual(hw(hp({ text: 'Collecting memories' }, {}, { shotList: true })), []);
+  assert.deepEqual(validatePlan({ ...base, plan: hp({ text: 'Collecting memories' }) }).filter((x) => x.rule === 'hook-words'), []);
+  assert.deepEqual(hw(hp({ text: 'भाई ने बोला आसान है' })), []);
+  // bait anywhere is refused, even with no story
+  const bait = validatePlan({ ...base, plan: hp({ text: 'bro said easy hike' }, {}, { overlays: [{ text: 'TAG A FRIEND WHO NEEDS THIS', style: 'punch-caps', from: 2, to: 2 }] }) }).filter((x) => x.rule === 'bait');
+  assert.equal(bait.length, 1);
+  assert.deepEqual(bait[0]!.sections, [2]);
+  assert.match(bait[0]!.fix, /dates in bio/);
 }
 
 console.log('validatePlan.verify: ok');

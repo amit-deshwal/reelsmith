@@ -308,6 +308,8 @@ async function checkPlan(plan: ReelPlan, ctx: AgentContext, deps: ReelsDeps, ass
     ...(t?.story && !session?.brand ? { story: t.story } : {}), ...(t?.quoteUser ? { quoteUser: true } : {}),
     ...(session?.history?.length ? { history: session.history } : {}),
     ...(t?.parts.length ? { treatmentParts: t.parts } : {}),
+    // RS-1289: the hook's words are scored again on the plan (a promo's brand counts as someone the hook speaks to)
+    ...(t ? { hookContext: `${t.story}\n${session?.brand ? `${session.brand.name}\n${brandWords(session.brand)}` : ''}` } : {}),
   });
 }
 

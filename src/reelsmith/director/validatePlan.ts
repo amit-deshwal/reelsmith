@@ -12,6 +12,7 @@ import { UNSEEN_EXPOSURE, betterStretch, nightClip, stretchOf } from './pickAudi
 import { LONG_SHOT_SEC, LIVELY_MOTION, STILL_MOTION, STILL_TONES, liveliestStart, meanMotion } from './stillShots';
 import { COPY_FIX, copiedRun } from './copyLines';
 import { freshMoves, repeatsLast } from './moveVariety';
+import { planHookViolations } from './hookCheck';
 
 export { UNSEEN_EXPOSURE };
 
@@ -31,7 +32,7 @@ export interface PlanBrief {
   useAll?: boolean;
 }
 
-export const PLAN_RULES = ['length', 'beats', 'must-use', 'short-shot', 'safe-zone', 'duplicate', 'phrase', 'plain', 'dark', 'bar', 'crop', 'still', 'copy', 'repeat', 'transition', 'hook', 'group'] as const;
+export const PLAN_RULES = ['length', 'beats', 'must-use', 'short-shot', 'safe-zone', 'duplicate', 'phrase', 'plain', 'dark', 'bar', 'crop', 'still', 'copy', 'repeat', 'transition', 'hook', 'group', 'hook-words', 'bait'] as const;
 export type PlanRule = (typeof PLAN_RULES)[number];
 
 export interface PlanViolation { rule: PlanRule; sections?: number[]; issue: string; fix: string }
@@ -56,6 +57,8 @@ export interface ValidateInput {
   history?: ReadonlyArray<readonly string[]>;
   /** RS-1271 (4): the treatment's parts (their clips), for the hook rule */
   treatmentParts?: ReadonlyArray<{ clips?: readonly string[] }>;
+  /** RS-1289: names the hook may speak to (the story, and a promo's brand name and words); set to score the hook's words */
+  hookContext?: string;
 }
 
 /** RS-1271 (5): a story that names a group of people ("the boys", "my gang", "with friends"). */
@@ -449,6 +452,8 @@ export function validatePlan(input: ValidateInput): PlanViolation[] {
       }
     }
   }
+  // RS-1289: the hook's words scored again, and bait in any line (hookCheck.ts)
+  out.push(...planHookViolations(plan, times[0]?.sec ?? Infinity, input));
   // group: the story names a group of people and neither the hook nor the ending shows one
   if (!plan.shotList && input.story && NAMES_A_GROUP.test(input.story) && plan.sections.length > 1) {
     const groups = clips.filter((c) => c.group).map((c) => c.n);

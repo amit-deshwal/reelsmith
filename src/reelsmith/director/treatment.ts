@@ -396,7 +396,7 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
   // reading speed
   t.parts.forEach((p, i) => {
     const n = p.line ? words(p.line).length : 0;
-    if (n && n / (p.beats * beatSec) > 3) out.push({ issue: `part ${i}: "${p.line}" is ${n} words in ${(p.beats * beatSec).toFixed(1)} s`, fix: 'fewer words or more beats (about 3 words a second at most)' });
+    if (n && n / (p.beats * beatSec) > 3) out.push({ issue: `part ${i}: "${p.line}" is ${n} words in ${(p.beats * beatSec).toFixed(1)} s`, fix: i === 0 ? 'give the hook more beats, or drop a second line at 0.8-1.3 s (a 2-beat first section with line 1, line 2 on the next); keep what makes it a hook (a question it leaves, someone it speaks to, a tension word or number): the plan is scored again' : 'fewer words or more beats (about 3 words a second at most)' });
   });
   // the user's words
   // RS-1243: a promo reel is copywriting: lines of the director's own, but every number and claim from the page or the user

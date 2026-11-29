@@ -44,13 +44,13 @@ const deps = { api } as never;
 const treatment = {
   story: 'two days on the trek', concepts: [{ name: 'Earned', idea: 'a royal climb' }, { name: 'Rain', idea: 'a moody slog' }], chosen: 0, tone: 'epic', heroes: ['#1@2', '#2@4', '#3@1'],
   parts: [
-    { role: 'hook', beats: 4, move: 'zoom-punch', clips: ['#1', '#2'], line: 'two days', purpose: 'where we are' },
+    { role: 'hook', beats: 4, move: 'zoom-punch', clips: ['#1', '#2'], line: 'bro said two days?', purpose: 'where we are' },
     { role: 'build', beats: 4, move: 'cut', clips: ['#2', '#1'], purpose: 'how hard it was' },
     { role: 'ending', beats: 8, move: 'hold', clips: ['#3'], purpose: 'we made it' },
   ],
   signature: 'the hold', textStyles: ['rise-lines'], transitions: [], effects: [], graphics: [],
 };
-const plan = { ratio: '9:16', sections: [{ move: 'zoom-punch', beats: 4, clips: ['#1', '#2'], text: 'two days', textStyle: 'rise-lines', params: { every: 1 } }, { move: 'cut', beats: 4, clips: ['#2', '#1'] }, { move: 'hold', beats: 8, clips: ['#3'] }] };
+const plan = { ratio: '9:16', sections: [{ move: 'zoom-punch', beats: 4, clips: ['#1', '#2'], text: 'bro said two days?', textStyle: 'rise-lines', params: { every: 1 } }, { move: 'cut', beats: 4, clips: ['#2', '#1'] }, { move: 'hold', beats: 8, clips: ['#3'] }] };
 
 try {
   assert.ok(REELS_TOOL_NAMES.has('reels_remember') && (REELS_READ_TOOL_NAMES as readonly string[]).includes('reels_remember') && ALWAYS_LOAD_TOOL_NAMES.has('reels_remember'));
