@@ -10,7 +10,7 @@ A promo reel (about 27 s: `beatsFor18s` x 1.5; 35-40 s when the log has 16+ vide
   5. the payoff on the hero view: "THEN YOU GET *THIS* VIEW.";
   6. the proof from the page's facts and lines: "NO AGENCY. NO *MARKUP*. NO PROFIT." (kicker "100% volunteer-run"), "*2,300+* STRANGERS. ONE TREK GANG.";
   7. the price or the catch: "AND IT'S *FREE* TO JOIN.";
-  8. a `cta-card` held about 3 s, `solid` with the dark brand colour as `background` and a light `accent`: kicker "Your next weekend is sorted.", name, `tagline` from the page, the one action, "link in bio · <site>", `ask` "save-tag".
+  8. a `cta-card` held about 3 s, `solid` with the dark brand colour as `background` and a light `accent`: kicker "Your next weekend is sorted.", name, `tagline` from the page, the one action, "link in bio · <site>", `ask` "dates-bio" (or "whatsapp" when the page's action is a WhatsApp group; never a tag or comment ask).
   A `handle-tag` from part 2 to the card. Lines are 2-6 words; plain cuts with `zoom-punch` and short `flash` transitions carry it; hype or epic tone unless the page is calm (a cafe, a spa).
 
 Rhythm and picture (from comparing our cut with Kino's, frame by frame and motion per second):

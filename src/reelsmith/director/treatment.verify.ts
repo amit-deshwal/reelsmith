@@ -301,3 +301,16 @@ PART 1 – HOOK + BUILD-UP (0–8s, slow and cinematic)
   assert.ok(!checkTreatment({ ...ex, parts: four, shotList: true }, { clips, fps, song: trek }).some((x) => x.issue === f.issue));
   console.log('treatment phrase titles: ok');
 }
+
+// RS-1289: the hook's five tests and engagement bait
+{
+  const withHook = (line: string, extra: Partial<Treatment> = {}) => checkTreatment({ ...ex, ...extra, parts: ex.parts.map((p, i) => (i === 0 ? { ...p, line } : p)) }, { clips, fps, song });
+  const aphorism = withHook('Collecting memories, not things').find((x) => /^the hook ".*" scores/.test(x.issue));
+  assert.ok(aphorism && /scores [0-3]\/5/.test(aphorism.issue) && /rewrite it in the plan/.test(aphorism.fix), 'an aphorism hook is sent back');
+  assert.ok(!withHook('bro said easy hike').some((x) => /scores \d\/5/.test(x.issue)), 'a concrete hook passes');
+  assert.ok(!withHook('Collecting memories, not things', { quoteUser: true }).some((x) => /scores \d\/5/.test(x.issue)), "the user's own words are kept");
+  assert.ok(!withHook('Collecting memories, not things', { shotList: true }).some((x) => /scores \d\/5/.test(x.issue)), 'a shot list is built as written');
+  const bait = checkTreatment({ ...ex, parts: ex.parts.map((p, i) => (i === ex.parts.length - 1 ? { ...p, line: 'TAG A FRIEND WHO NEEDS THIS' } : p)) }, { clips, fps, song });
+  assert.ok(bait.some((x) => /engagement bait.*TAG A FRIEND/.test(x.issue) && /dates in bio/.test(x.fix)), bait.map((x) => x.issue).join(' | '));
+  console.log('treatment hook check: ok');
+}

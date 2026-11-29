@@ -12,6 +12,7 @@ import type { ReferenceProfile } from './reference';
 import { NAMES_A_GROUP, PLAIN_MOVES, parseBrief, type PlanBrief } from './validatePlan';
 import { COPY_FIX, copiedRun } from './copyLines';
 import { varietyFinding } from './moveVariety';
+import { baitFinding, hookFinding } from './hookCheck';
 import { UNSEEN_EXPOSURE, betterStretch, nightClip, stretchOf } from './pickAudit';
 
 export { PLAIN_MOVES };
@@ -330,6 +331,11 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
     const shotsN = Math.max(1, hook.clips?.length ?? 1);
     out.push({ issue: `the hook is ${shotsN} shot${shotsN === 1 ? '' : 's'} of ${hook.move} for ${hookSec.toFixed(1)} s in a ${ctx.brand ? 'promo' : t.tone} reel`, fix: 'open on a burst: flash-cuts or zoom-punch through 4-5 of the best moving shots (every 0.5-1 beat) under the hook line for about 2 s, then let the build breathe' });
   }
+  // RS-1289: five tests on the hook's words (the user's own words are theirs to keep)
+  const hookScore = t.quoteUser ? undefined : hookFinding(hook.line, `${t.story}\n${ctx.brand ? `${ctx.brand.name}\n${ctx.brand.words}` : ''}`);
+  if (hookScore && hookWords <= 7) out.push(hookScore);
+  const bait = baitFinding(t.parts.map((p) => p.line));
+  if (bait) out.push(bait);
   if (hookWords > 7) out.push({ issue: `the hook line is ${hookWords} words`, fix: 'open on 2-5 words (the sharpest part of their sentence); put the rest of it in the next part' });
   const first = hook.clips?.[0] ? clipOf(hook.clips[0], ctx.clips) : undefined;
   if (first && hook.move === 'hold' && motionAt(first.clip, first.at, ctx.fps, ctx.clips) === 'still') {

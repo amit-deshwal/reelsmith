@@ -1,0 +1,73 @@
+// RS-1289: the hook's words, scored on five tests (from viral-video-edit-skills' `hooks-and-text.md`, a review of 158
+// hooks): read in one glance, sounds like something a person would text (not a poster's aphorism), someone specific feels
+// addressed, it leaves a question the reel answers, and it has one tension word or a specific number. Under 4 the
+// treatment check asks for a rewrite. Code only: no model turn, and the agent fixes it while it writes the plan.
+
+export const HOOK_TESTS = ['glance', 'texted', 'addressed', 'question', 'tension'] as const;
+export type HookTest = (typeof HOOK_TESTS)[number];
+
+export interface HookScore { score: number; passed: HookTest[]; missed: HookTest[] }
+
+const tokens = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').split(/[^\p{L}\p{N}':,.]+/u).map((w) => w.replace(/^[,.:']+|[,.:']+$/g, '')).filter(Boolean);
+
+// poster words: the line could sit on any reel (Kino's bar: "collecting memories" says nothing about this trip)
+const ABSTRACT = new Set(['life', 'journey', 'journeys', 'memories', 'memory', 'soul', 'souls', 'adventure', 'adventures', 'wanderlust', 'moments', 'beauty', 'happiness', 'dreams', 'dream', 'freedom', 'paradise', 'magic', 'magical', 'escape', 'vibes', 'serenity', 'bliss', 'peace', 'nature', 'wonder', 'heaven', 'eternity', 'destiny', 'cherish', 'unforgettable', 'wanderer', 'explore', 'stories']);
+const APHORISM = /^(not all|life is|the best (things|views|memories)|where (the )?\w+ meets?|collect(ing)? |good times|happiness is|take only|live (life|your)|lost in|chasing |find(ing)? (yourself|peace))/i;
+const ADDRESS = new Set(['you', 'your', "you're", 'youre', 'u', 'ur', 'yall', "y'all", 'bro', 'bhai', 'yaar', 'dost', 'guys', 'gang', 'squad', 'boys', 'girls', 'friends', 'mom', 'mum', 'dad', 'mummy', 'papa', 'trekkers', 'travellers', 'travelers', 'beginners', 'anyone', 'everyone', 'pov']);
+const OPEN = new Set(['said', 'says', 'told', 'promised', 'lied', 'thought', 'expected', 'supposed', 'but', 'until', 'then', 'turns', 'instead', 'almost', 'nearly', 'why', 'how', 'what', 'who', 'guess', 'wait', 'pov', 'nobody', 'before', 'after', 'this', 'here', 'bola', 'kaha', 'socha']);
+const TENSION = new Set(['easy', 'easiest', 'hard', 'hardest', 'toughest', 'tough', 'worst', 'never', 'nobody', 'almost', 'nearly', 'lied', 'wrong', 'mistake', 'lost', 'secret', 'last', 'only', 'scared', 'regret', 'broke', 'stop', 'quit', 'crazy', 'insane', 'ruined', 'actually', 'dare', 'banned', 'warning', "don't", 'dont', "can't", 'cant', "didn't", 'didnt', 'shouldnt', "shouldn't", 'gave', 'zero', 'no', 'too', 'strangers', 'sorry', 'cheapest', 'free', 'hidden', 'skip']);
+const NUMBER_WORDS = new Set(['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'twenty', 'hundred', 'thousand', 'lakh', 'crore']);
+const CLOCK = /\b\d{1,2}[:.]\d{2}\s*(am|pm)?\b|\b\d{1,2}\s*(am|pm)\b/i;
+
+/** Words capitalised in the story or brand (places, people, the club): a hook that names one speaks to someone. */
+const namesIn = (text: string) => new Set([...text.matchAll(/(?:^|[^.!?]\s)([A-Z][\p{L}']{2,})/gu)].map((m) => m[1]!.toLowerCase().replace(/'s$/, '')));
+
+/** Scores a hook line on the five tests; undefined for a line it cannot judge (no Latin letters, e.g. Devanagari). */
+export function scoreHook(line: string, context = ''): HookScore | undefined {
+  const text = line.trim();
+  if (!/[a-z]/i.test(text)) return undefined;
+  const ws = tokens(text);
+  if (!ws.length) return undefined;
+  const bare = ws.map((w) => w.replace(/[:,.]/g, '').replace(/'s$/, ''));
+  const names = namesIn(context);
+  const hasNumber = /\d/.test(text) || bare.some((w) => NUMBER_WORDS.has(w));
+  // one shouted word in a lower-case line ("then you get THIS view") is the tension the voice puts on it
+  const shout = /[a-z]/.test(text) && /\b[A-Z]{3,}\b/.test(text);
+  const pass: Record<HookTest, boolean> = {
+    glance: ws.length <= 6 && text.length <= 34,
+    texted: !APHORISM.test(text) && !bare.some((w) => ABSTRACT.has(w)),
+    addressed: bare.some((w) => ADDRESS.has(w) || names.has(w)),
+    question: /[?…]|\.\.\.|:\s*$/.test(text) || CLOCK.test(text) || bare.some((w) => OPEN.has(w)) || /\w[.:]\s+\w/.test(text),
+    tension: hasNumber || shout || bare.some((w) => TENSION.has(w)),
+  };
+  const passed = HOOK_TESTS.filter((k) => pass[k]);
+  return { score: passed.length, passed, missed: HOOK_TESTS.filter((k) => !pass[k]) };
+}
+
+const HOW: Record<HookTest, string> = {
+  glance: '6 words at most, read in one glance',
+  texted: 'words a friend would text, not a poster (no "memories", "journey", "adventure", "life is")',
+  addressed: 'speak to someone: "you", "bro", the gang, or a place or name from their story',
+  question: 'leave a question the reel answers: a contrast ("bro said easy hike"), a promise ("then you get THIS view"), a filmed time, or a "?"',
+  tension: 'one tension word (hardest, never, almost, lied) or a specific number they gave',
+};
+
+/** The treatment finding for a hook under 4 of 5, or undefined. */
+export function hookFinding(line: string | undefined, context: string): { issue: string; fix: string } | undefined {
+  const s = line ? scoreHook(line, context) : undefined;
+  if (!s || s.score >= 4) return undefined;
+  return {
+    issue: `the hook "${line!.trim()}" scores ${s.score}/5 (misses: ${s.missed.join(', ')})`,
+    fix: `rewrite it in the plan: ${s.missed.map((k) => HOW[k]).join('; ')}. Never bait (tag a friend, comment below)`,
+  };
+}
+
+// Meta demotes engagement bait (asking for tags, comments, likes, votes or shares in so many words)
+export const BAIT = /\b(tag (a|your|someone|that)\b|comment (below|if|yes|['"]?\w+['"]? (below|for))|drop a comment|like if|like this if|vote (for|with)|share (this )?with \d|type ['"]?\w+['"]? (below|in the comments))/i;
+
+/** Lines of the arc that ask for engagement in so many words. */
+export function baitFinding(lines: readonly (string | undefined)[]): { issue: string; fix: string } | undefined {
+  const bad = lines.map((l, i) => (l && BAIT.test(l) ? `part ${i} "${l}"` : '')).filter(Boolean);
+  if (!bad.length) return undefined;
+  return { issue: `engagement bait (Instagram demotes it): ${bad.join(', ')}`, fix: 'ask for something real instead: "dates in bio", "WhatsApp link in bio", or end on the payoff with no ask' };
+}
