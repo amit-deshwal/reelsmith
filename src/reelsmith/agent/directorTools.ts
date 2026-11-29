@@ -217,7 +217,7 @@ export async function runBuild(args: Record<string, unknown>, ctx: AgentContext,
   const fps = state.fps;
   const spans = sectionSpans(out.action.actions, plan.sections.length, fps);
   const songAsset = plan.music ? assets.find((a) => a.id === plan.music) : undefined;
-  const song = songAsset ? { seconds: songAsset.durationInFrames / fps, ...(await tempo(songAsset, deps)) } : undefined;
+  const song = songAsset ? { seconds: songAsset.durationInFrames / fps, ...(await tempo(songAsset, deps, undefined, { seconds: report.totalFrames / fps, ...(plan.loop ? { loop: true } : {}) })) } : undefined;
   const grid = songAsset ? await deps.api.musicGrid(songAsset).catch(() => null) : null;
   // RS-1224: the song bar by bar from where the reel starts it, for the pace check
   const startIdx = grid ? grid.beatTimesSec.findIndex((t) => t >= report.musicStartSec - 0.05) : -1;

@@ -30,6 +30,7 @@ import { lineEntryBeats, reelVocalStarts } from './vocalEntry';
 import { traceShots } from './shotTrace';
 import { FLASHING_MOVES, markBehind, outlineOnFlash, tagLine } from './lineMarks';
 import { effectAsset, resolveParams, resolvePlanSections } from './planSections';
+import { songStart } from './songWindow';
 
 export { tagLine };
 export { resolveParams, resolvePlanSections };
@@ -66,12 +67,6 @@ export function beatClock(music: AssemblyMusic | undefined, startSec: number): (
   const period = (grid[grid.length - 1]! - grid[0]!) / (grid.length - 1);
   const at = (i: number) => (i < grid.length ? grid[i]! : grid[grid.length - 1]! + (i - grid.length + 1) * period);
   return (b) => { const i = Math.floor(b); return at(i) + (b - i) * (at(i + 1) - at(i)); };
-}
-
-function songStart(plan: ReelPlan, music: AssemblyMusic): number {
-  if (typeof plan.musicStart === 'number') return Math.min(plan.musicStart, Math.max(0, music.durationSec - 1));
-  if (plan.musicStart === 'fromStart') return 0;
-  return music.beatTimesSec[music.downbeatIndex] ?? music.beatTimesSec[0] ?? 0;
 }
 
 /** RS-1249: a section's footage at its own speed ("slow motion 50%"): video plays at speed x its rate; slowed sound is muted. */

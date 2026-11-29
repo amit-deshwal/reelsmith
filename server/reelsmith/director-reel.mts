@@ -19,7 +19,8 @@ import { acceptExportSubmission } from '../plugins/export-submission.ts';
 import { h264RenderOptions, renderTimeline, setUploadsDirProvider } from '../plugins/export-rendering.ts';
 import { withExportPermit } from '../plugins/export-runtime.ts';
 import { seedKeystore } from '../keystore.ts';
-import { analyzeBeatsFile } from './beatDetect.ts';
+import { analyzeBeats, decodeMono } from './beatDetect.ts';
+import { CHROMA_HOP_SEC, chromaFrames } from './songChroma.ts';
 import { extractClipFeatures } from './clipFeatures.ts';
 import { detectDropBeat } from '../../src/reelsmith/assembler/drop.ts';
 import { runRecipe, type AnalyzeApi } from '../../src/reelsmith/runRecipe.ts';
@@ -82,10 +83,11 @@ const analysed = new Map<string, ClipFeatures>();
 const api: AnalyzeApi = {
   clipFeatures: async (a, fps) => { const f = await extractClipFeatures(byFile(a), a.id, fps, { maxSec: 10 }); if (f) analysed.set(a.id, f); return f; },
   musicGrid: async (a) => {
-    const g = await analyzeBeatsFile(byFile(a));
+    const pcm = await decodeMono(byFile(a));
+    const g = analyzeBeats(pcm);
     if (!g) return null;
     const drop = detectDropBeat(g.energyPerBeat, 4, 2, g.downbeatIndex);
-    return { durationSec: g.durationSec, beatTimesSec: g.beatTimesSec, beatsPerBar: 4, downbeatIndex: g.downbeatIndex, loudestStartSec: g.loudestStartSec, dropSec: drop === null ? undefined : g.beatTimesSec[drop], energyPerBeat: g.energyPerBeat };
+    return { durationSec: g.durationSec, beatTimesSec: g.beatTimesSec, beatsPerBar: 4, downbeatIndex: g.downbeatIndex, loudestStartSec: g.loudestStartSec, dropSec: drop === null ? undefined : g.beatTimesSec[drop], energyPerBeat: g.energyPerBeat, chroma: { hopSec: CHROMA_HOP_SEC, frames: chromaFrames(pcm) } };
   },
   // the copies the app's build makes after the compile (finishBuild.ts): rewinds reversed, slow motion smoothed (RS-1259)
   reverseClip: async (src, startSec, frames, fps) => {
@@ -110,6 +112,14 @@ if (rawPlan.musicStart === 'suggest' && grid) {
   const sug = songSuggestion(grid, bpm, grid.durationSec);
   console.log(`song: ${bpm} bpm, ${sug.note}${sug.energy ? `\n${sug.energy}` : ''}`);
   rawPlan.musicStart = sug.musicStart;
+}
+// RS-1278: a plan without musicStart starts at the song's best part for its length; show the three the agent would see
+if (rawPlan.musicStart === undefined && grid?.chroma) {
+  const gaps = grid.beatTimesSec.slice(1).map((t, i) => t - grid.beatTimesSec[i]!).sort((a, b) => a - b);
+  const beat = gaps[Math.floor(gaps.length / 2)]!;
+  const seconds = (rawPlan.sections ?? []).reduce((n: number, x: { seconds?: number; beats?: number }) => n + (x.seconds ?? (x.beats ?? 4) * beat), 0);
+  const sug = songSuggestion(grid, Math.round(60 / beat), grid.durationSec, undefined, [], { seconds, ...(rawPlan.loop ? { loop: true } : {}) });
+  for (const [i, p] of (sug.bestParts ?? []).entries()) console.log(`best part ${i + 1} for ${seconds.toFixed(1)} s: ${p.musicStart}-${p.to} s: ${p.why}`);
 }
 const visual = assets;
 for (const s of rawPlan.sections ?? []) if (s.clips) s.clips = s.clips.map((r: string) => resolveClipRef(r, visual) ?? r);

@@ -14,6 +14,7 @@ import { filmedLabels, shotLogLines, type ShotLogClip } from '../director/shotLo
 import { directorSession, updateDirectorSession } from '../director/directorSession';
 import { referenceLine, referenceProfile } from '../director/reference';
 import { songMap, songMapText } from '../director/songMap';
+import { songWindows, type SongWindowSong } from '../director/songWindow';
 import { beatThisSongGrid, phraseGrid } from '../director/phraseGrid';
 import { beatClock } from '../director/assembleDirector';
 import { reelVocalStarts, vocalBeats } from '../director/vocalEntry';
@@ -40,17 +41,27 @@ export async function songGrid(asset: MediaAsset, deps: ReelsDeps) {
   return modelGrid ? { grid: modelGrid, source: 'beat_this' as const } : { grid: await deps.api.musicGrid(asset), source: 'local' as const };
 }
 
-export async function tempo(asset: MediaAsset, deps: ReelsDeps, requestedStartSec?: number): Promise<{ beat: 'steady' | 'none' | 'unknown'; beatSource?: 'beat_this' | 'local'; bpm?: number; firstBeatSec?: number; dropSec?: number; loudestSec?: number }> {
+/** RS-1278: the reel the song is chosen for: its length (the brief's, else about 18 s) and whether it loops. */
+export interface SongFor { seconds?: number; loop?: boolean }
+
+export async function tempo(asset: MediaAsset, deps: ReelsDeps, requestedStartSec?: number, reel: SongFor = {}): Promise<{ beat: 'steady' | 'none' | 'unknown'; beatSource?: 'beat_this' | 'local'; bpm?: number; firstBeatSec?: number; dropSec?: number; loudestSec?: number }> {
   try {
-    const { grid: g, source } = await songGrid(asset, deps);
+    const found = await songGrid(asset, deps);
+    const source = found.source;
+    let g = found.grid;
     if (!g || g.beatTimesSec.length < 2) return { beat: 'none' };
+    // the chroma comes with the local analysis; on the Beat This grid it is fetched from it (fixed hop, any grid)
+    if (!('chroma' in g) || !g.chroma) {
+      const local = source === 'beat_this' ? await deps.api.musicGrid(asset).catch(() => null) : null;
+      if (local?.chroma) g = { ...g, chroma: local.chroma };
+    }
     const gaps = g.beatTimesSec.slice(1).map((t, i) => t - g.beatTimesSec[i]!).filter((x) => x > 0.15 && x < 2).sort((a, b) => a - b);
     const r = (x: number) => Math.round(x * 10) / 10;
     const bpm = gaps.length ? Math.round(60 / gaps[Math.floor(gaps.length / 2)]!) : undefined;
     return {
       beat: 'steady', ...(bpm ? { bpm } : {}), beatSource: source, firstBeatSec: Math.round((g.beatTimesSec[g.downbeatIndex] ?? 0) * 100) / 100,
       ...(g.dropSec ? { dropSec: r(g.dropSec) } : {}), ...(g.loudestStartSec ? { loudestSec: r(g.loudestStartSec) } : {}),
-      ...(bpm ? { suggest: songSuggestion(g, bpm, g.durationSec ?? asset.durationInFrames / 30, requestedStartSec, songVocalStarts(asset)) } : {}),
+      ...(bpm ? { suggest: songSuggestion(g, bpm, g.durationSec ?? asset.durationInFrames / 30, requestedStartSec, songVocalStarts(asset), reel) } : {}),
     };
   } catch { return { beat: 'unknown' }; }
 }
@@ -59,13 +70,17 @@ export async function tempo(asset: MediaAsset, deps: ReelsDeps, requestedStartSe
  * RS-1212: the timing arithmetic done for the agent (it was a large share of its planning time): where to start the
  * song, how many beats make about 18 s, and which beat of the reel the drop lands on.
  */
-export function songSuggestion(g: { beatTimesSec: number[]; downbeatIndex: number; dropSec?: number; loudestStartSec?: number; energyPerBeat?: number[]; beatsPerBar?: number }, bpm: number, seconds: number, requestedStartSec?: number, vocalStartsSec: readonly number[] = []) {
+export function songSuggestion(g: { beatTimesSec: number[]; downbeatIndex: number; dropSec?: number; loudestStartSec?: number; energyPerBeat?: number[]; beatsPerBar?: number; chroma?: SongWindowSong['chroma'] }, bpm: number, seconds: number, requestedStartSec?: number, vocalStartsSec: readonly number[] = [], reel: SongFor = {}) {
   const beats = g.beatTimesSec;
   const first = g.downbeatIndex;
   const nearest = (t: number) => { let k = first; for (let i = first; i < beats.length; i += 1) if (Math.abs(beats[i]! - t) < Math.abs(beats[k]! - t)) k = i; return k; };
-  // a short song from its first downbeat; a long one 8 beats before the drop (or at its loudest part) so the reel rises into it
+  // RS-1278: the best parts of the song for a reel this long, scored across the whole song (chorus, drop, peak soon after
+  // the start, a sung line, a loopable end); without the chroma, a long song 8 beats before the drop or at its loudest
+  const reelSec = reel.seconds && reel.seconds > 0 ? reel.seconds : 18;
+  const windows = seconds > reelSec + 4 ? songWindows({ ...g, durationSec: seconds, vocalStartsSec }, { seconds: reelSec, ...(reel.loop ? { loop: true } : {}) }) : [];
   let startIdx = first;
-  if (seconds > 40) {
+  if (windows.length && g.chroma) startIdx = nearest(windows[0]!.startSec);
+  else if (seconds > 40) {
     if (g.dropSec !== undefined) startIdx = Math.max(first, nearest(g.dropSec) - 8);
     else if (g.loudestStartSec !== undefined) startIdx = nearest(g.loudestStartSec);
   }
@@ -84,6 +99,8 @@ export function songSuggestion(g: { beatTimesSec: number[]; downbeatIndex: numbe
     ...(map ? { energy: songMapText(map) } : {}),
     ...(phrases ? { phrases } : {}),
     ...(vocals.length ? { vocalsAtBeat: vocals.slice(0, 24) } : {}),
+    // the top three, the first is musicStart unless the user named a start
+    ...(windows.length && g.chroma ? { bestParts: windows.map((w) => ({ musicStart: w.startSec, to: w.endSec, why: w.why.join('; ') })) } : {}),
     note: `musicStart ${musicStart}; about ${beatsFor18s} beats for 18 s${dropAtBeat !== undefined && dropAtBeat > 0 && dropAtBeat < beatsFor18s ? `; the drop is beat ${dropAtBeat} of the reel: start the peak section there` : ''}`,
   };
 }
@@ -260,7 +277,9 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   const { importedSongs, narrations } = await narrationOptions(assets.filter((a) => a.kind === 'audio').slice(0, 4), deps);
   const songs = [...importedSongs, ...libraryMusic(ctx)];
   const requestedStartSec = typeof args.songFrom === 'number' && Number.isFinite(args.songFrom) && args.songFrom >= 0 ? args.songFrom : undefined;
-  const beats = new Map(await Promise.all([...songs, ...narrations.map((n) => n.asset)].map(async (a) => [a.id, await tempo(a, deps, requestedStartSec)] as const)));
+  // RS-1278: the reel the song's best parts are chosen for
+  const reel: SongFor = { ...(typeof args.seconds === 'number' && args.seconds >= 3 && args.seconds <= 180 ? { seconds: args.seconds } : {}), ...(args.loop === true ? { loop: true } : {}) };
+  const beats = new Map(await Promise.all([...songs, ...narrations.map((n) => n.asset)].map(async (a) => [a.id, await tempo(a, deps, requestedStartSec, reel)] as const)));
   const voiceovers = await Promise.all(narrations.map((n) => n.describe(ctx, deps, fps, (beats.get(n.asset.id) as { bpm?: number } | undefined)?.bpm)));
   // stage 1: watch the footage, then log it and take the sheet cells at each clip's best moments
   const watched = await watch;
@@ -343,7 +362,7 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
     ...(findQueries.length ? { shots: found && typeof found === 'object' && 'results' in found ? found : { unavailable: (found as { error?: string } | null)?.error ?? 'the visual model is not available: cast from the log and the sheets' } } : {}),
     songs: importedSongs.map(song),
     libraryMusic: libraryMusic(ctx).map(song),
-    songHint: 'Use each song\'s suggest: musicStart as given (it follows songFrom, snapped to a beat); sections adding up to beatsFor18s (adjust for their length), and the peak at dropAtBeat. Phrases give 4-bar and 8-bar boundaries from musicStart; for any other start, use songFourBarSec. energyByBeat is 1 quiet to 5 loud from musicStart. Place scene, title and drop changes on phrase boundaries where the story and song allow. vocalsAtBeat: beats where the singer starts a phrase; a line\'s section starting there (or a beat or two before: the line waits for the voice) lands its words with the singer.',
+    songHint: 'Use each song\'s suggest: musicStart as given (it follows songFrom, snapped to a beat; without one it is the first of bestParts, the song\'s best part for this reel, scored on its chorus, a drop and how soon it peaks; take another of bestParts only when the story needs it, and set musicStart to it); sections adding up to beatsFor18s (adjust for their length), and the peak at dropAtBeat. Phrases give 4-bar and 8-bar boundaries from musicStart; for any other start, use songFourBarSec. energyByBeat is 1 quiet to 5 loud from musicStart. Place scene, title and drop changes on phrase boundaries where the story and song allow. vocalsAtBeat: beats where the singer starts a phrase; a line\'s section starting there (or a beat or two before: the line waits for the voice) lands its words with the singer.',
     ...(custom.length ? { customShaders: custom } : {}),
     ...(reference ? { reference: { measured: reference.line, sheet: reference.image ? `the last image: the reference, one cell a shot (cells "r·seconds")` : 'no sheet of the reference (frames unavailable)', use: 'Study it for its pace, colour, type, composition and motion; write the treatment\'s styleGuide from it. Never copy its subjects, words or logos, and never cast it.' } } : {}),
     ...(brand ? { brand: brandKitText(brand) } : {}),

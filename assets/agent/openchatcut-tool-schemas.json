@@ -5681,6 +5681,14 @@
             "type": "number",
             "description": "Song start in seconds when the user named one (e.g. 54 for 0:54). The phrase grid and per-beat energy then align with that window."
           },
+          "seconds": {
+            "type": "number",
+            "description": "The reel length the user asked for (\"a 15 s reel\" 15); default about 18. Each song's bestParts are chosen for this length."
+          },
+          "loop": {
+            "type": "boolean",
+            "description": "True for a reel made to replay: bestParts then favour a part whose end flows back into its start."
+          },
           "find": {
             "type": "array",
             "items": {
@@ -7530,6 +7538,14 @@
           "songFrom": {
             "type": "number",
             "description": "Song start in seconds when the user named one (e.g. 54 for 0:54). The phrase grid and per-beat energy then align with that window."
+          },
+          "seconds": {
+            "type": "number",
+            "description": "The reel length the user asked for (\"a 15 s reel\" 15); default about 18. Each song's bestParts are chosen for this length."
+          },
+          "loop": {
+            "type": "boolean",
+            "description": "True for a reel made to replay: bestParts then favour a part whose end flows back into its start."
           },
           "find": {
             "type": "array",

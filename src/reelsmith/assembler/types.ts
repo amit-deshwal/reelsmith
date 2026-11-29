@@ -78,6 +78,8 @@ export interface AssemblyMusic {
   vocalStarts?: number[];
   /** RS-1224: loudness of each beat (any positive scale), for the director's song map */
   energyPerBeat?: number[];
+  /** RS-1278: chroma frames (12 pitch classes) every hopSec of the song, for where its chorus repeats */
+  chroma?: { hopSec: number; frames: number[][] };
 }
 
 export interface AssembleInput {

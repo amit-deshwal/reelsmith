@@ -13,7 +13,7 @@ export interface ReviewInput {
   spans: Array<{ from: number; to: number }>;
   /** where the song starts in its own seconds, and its analysis */
   musicStartSec?: number;
-  song?: { seconds: number; dropSec?: number; loudestSec?: number; bpm?: number; suggest?: { musicStart: number } };
+  song?: { seconds: number; dropSec?: number; loudestSec?: number; bpm?: number; suggest?: { musicStart: number; bestParts?: Array<{ musicStart: number }> } };
   /** RS-1224: the song's loudness bar by bar from the reel start */
   songMap?: SongMap;
   /** RS-1228: how far the subject jumps across the frame at each fast cut (0 = same place, 1 = the frame's width) */
@@ -39,7 +39,9 @@ export function reviewDirectorPlan(r: ReviewInput): ReviewFinding[] {
   // the song: a long song started in its intro misses its energy; the drop should meet a peak
   // (judged against the same suggestion the options gave, so the review never contradicts it)
   const suggested = r.song?.suggest?.musicStart;
-  if (r.song && r.song.seconds > 40 && suggested !== undefined && start + 4 < suggested) {
+  // RS-1278: a start on any of the song's best parts is a choice, not a miss
+  const onBestPart = (r.song?.suggest?.bestParts ?? []).some((p) => Math.abs(p.musicStart - start) <= 0.5);
+  if (r.song && r.song.seconds > 40 && suggested !== undefined && start + 4 < suggested && !onBestPart) {
     out.push({ issue: `the song plays from ${start.toFixed(1)} s, before where it lifts`, fix: `set musicStart to ${suggested} (the song's suggest) unless the story wants the quiet intro` });
   }
   if (r.song?.dropSec !== undefined) {

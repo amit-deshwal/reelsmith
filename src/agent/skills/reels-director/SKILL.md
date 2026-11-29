@@ -21,10 +21,10 @@ Work in four stages, each with its own tool. Do the thinking each stage asks for
 
 ## Stage 1: watch the footage (`reels_director_options`)
 
-Call it once, with `find`: a short phrase for each thing the story names to see ("climbing a rock face", "the view from the top"), `songFrom` in seconds when the user named a start (0:54 → 54), and `reference` when the user gave a reel to match. It returns:
+Call it once, with `find`: a phrase per thing the story names to see ("climbing a rock face", "the view from the top"), `songFrom` when the user named a start (0:54 → 54), `seconds` their length, `loop` for a replay reel, `reference`: a reel to match. It returns:
 - **the shot log**: each clip as `#n`, its length and shape, what it shows, its **best moments** (`best @12 @3`: sharp, lit, a subject, some life; best first), where it **moves**, where someone **talks**, the **soft/dark** seconds to avoid, and cuts inside it;
-- **contact sheets** taken at those best moments (cells "n·seconds");
-- **songs** with bpm and `suggest`: start, length, drop, phrase boundaries (song seconds, reel beats), per-beat energy (1-5) and `vocalsAtBeat` (the singer starts a phrase). No music: a beat is 0.5 s, clips keep their sound.
+- **contact sheets** at those moments (cells "n·seconds");
+- **songs** with bpm and `suggest`: start (the reel's best part; 3 in `bestParts`), length, drop, phrase boundaries (song seconds, reel beats), energy by beat (1-5), `vocalsAtBeat` (the singer starts a phrase). No music: a beat is 0.5 s.
 
 - **"filmed"** on a log line: the true clock time the clip was shot ("filmed 4:12 am").
 - **the brand kit**, with `brandUrl`: what the page says and asks, and its colours (`brandError` when the page could not be read: ask for the name, action and handle).

@@ -29,7 +29,8 @@ import type { Plugin } from 'vite';
 import { resolveUploadFile, uploadDir, uploadNameOfSource } from '../media-dir.ts';
 import { readJsonBody, sendJson } from '../plugins/export-http.ts';
 import { detectDropBeat } from '../../src/reelsmith/assembler/drop.ts';
-import { analyzeBeatsFile } from './beatDetect.ts';
+import { analyzeBeats, decodeMono } from './beatDetect.ts';
+import { CHROMA_HOP_SEC, chromaFrames } from './songChroma.ts';
 import { extractClipFeatures, extractReferenceCuts, speechShareOf } from './clipFeatures.ts';
 import { readFrameRate } from './mediaFps.ts';
 import { finalizeForInstagram } from './instagramFinalize.ts';
@@ -264,7 +265,8 @@ export function reelsmithAnalyzePlugin(): Plugin {
       route('/api/reelsmith/music-grid', async (body) => {
         const file = localFile(body.src);
         if (typeof file !== 'string') throw new Error(file.error);
-        const a = await analyzeBeatsFile(file);
+        const pcm = await decodeMono(file);
+        const a = analyzeBeats(pcm);
         if (!a) return { grid: null };
         const dropBeat = detectDropBeat(a.energyPerBeat, 4, 2, a.downbeatIndex);
         return {
@@ -274,6 +276,8 @@ export function reelsmithAnalyzePlugin(): Plugin {
             dropSec: dropBeat === null ? undefined : a.beatTimesSec[dropBeat],
             // RS-1224: loudness per beat, for the director's song map (quiet and loud bars)
             energyPerBeat: a.energyPerBeat.map((x) => Number(x.toPrecision(4))),
+            // RS-1278: harmony over time, for where the chorus repeats (the best part of the song)
+            chroma: { hopSec: CHROMA_HOP_SEC, frames: chromaFrames(pcm) },
           },
         };
       });
