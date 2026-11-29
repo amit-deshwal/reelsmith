@@ -648,3 +648,7 @@ The Apex fine-tune emits no timestamp tokens, so whisper.cpp spread the words ev
 ## The export plays on Apple's player (RS-1292, 2026-11-29)
 
 - `assets/agent/openchatcut-tool-schemas.json`: regenerated (`reels_qa_report` says V1-V11).
+
+## Import copies keep the camera's tags (RS-1240 fix, 2026-11-29)
+
+- `server/media-normalization.ts`: both normalize outputs add `use_metadata_tags` to `-movflags`, so the import copy keeps the camera's QuickTime tags (`com.apple.quicktime.creationdate`, `...location.ISO6709`). Without it the copy had no capture date or location.

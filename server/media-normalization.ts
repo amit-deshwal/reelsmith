@@ -458,14 +458,15 @@ export async function encodeNormalized(
   const audioArgs = !meta.hasAudio ? [] : streamPlan.transcodeAudio
     ? ['-c:a', 'aac', '-b:a', VIDEO_AUDIO_BITRATE]
     : ['-c:a', 'copy'];
-  const outputArgs = ['-avoid_negative_ts', 'make_zero', '-movflags', '+faststart', outputPath];
+  // Reelsmith RS-1240: keep the camera's QuickTime tags (capture date, location); the mp4 muxer drops them otherwise
+  const outputArgs = ['-avoid_negative_ts', 'make_zero', '-movflags', '+faststart+use_metadata_tags', outputPath];
   if (!streamPlan.transcodeVideo) {
     await run(ffmpeg, [...commonArgs, '-c:v', 'copy', ...audioArgs, ...outputArgs], FFMPEG_TIMEOUT_MS, signal);
     return;
   }
   // Reelsmith RS-304: with a re-encoded video track, make_zero shifts the video by the encoder's B-frame delay but not
   // the copied audio's priming, putting them 20-45 ms apart. Leaving the flag out keeps both streams on the source clock.
-  const transcodeOutputArgs = ['-movflags', '+faststart', outputPath];
+  const transcodeOutputArgs = ['-movflags', '+faststart+use_metadata_tags', outputPath];
   await encodeTranscodedVideo(
     ffmpeg,
     commonArgs,
