@@ -18,6 +18,8 @@ export interface ShotLogClip {
   tags?: ClipShotTags;
   /** RS-1240: when it was filmed, on the local clock ("4:12 am", "day 2 · 6:05 am" over several days) */
   filmedAt?: string;
+  /** RS-1282: who is in it ("with Rohan (close), P2 (small)") */
+  who?: string;
 }
 
 /**
@@ -130,7 +132,7 @@ export function shotLogLines(clips: readonly ShotLogClip[], fps: number, k: numb
   const moments = new Map<number, number[]>();
   const lines = clips.map((c) => {
     const head = `#${c.n} ${r1(c.seconds)}s ${c.kind === 'image' ? 'photo' : 'video'}${c.shape ? ` ${c.shape}` : ''}`;
-    const tags = [tagWords(c.tags), c.filmedAt ? `filmed ${c.filmedAt}` : ''].filter(Boolean).join(' · ');
+    const tags = [tagWords(c.tags), c.who ?? '', c.filmedAt ? `filmed ${c.filmedAt}` : ''].filter(Boolean).join(' · ');
     if (c.kind === 'image') { moments.set(c.n, [0]); return [head, tags].filter(Boolean).join(' · '); }
     const best = bestMoments(c, k, fps, scale);
     moments.set(c.n, best);
@@ -151,7 +153,7 @@ export function shotLogLines(clips: readonly ShotLogClip[], fps: number, k: numb
     return [
       head, tags, `best @${ranked.join(' @')}`,
       still ? 'still throughout (a long shot of it looks frozen)' : moving.length ? `moving ${moving.slice(0, 3).join(' ')}` : '',
-      face ? 'face' : '', talking.length ? `talking ${talking.slice(0, 2).join(' ')}` : '',
+      face && !c.who ? 'face' : '', talking.length ? `talking ${talking.slice(0, 2).join(' ')}` : '',
       soft.length ? `soft/dark ${soft.slice(0, 2).join(' ')}` : '', cuts.length ? `cuts at ${cuts.slice(0, 3).join(' ')}` : '',
     ].filter(Boolean).join(' · ');
   });

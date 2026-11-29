@@ -231,6 +231,11 @@ export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
             sfx: { type: 'string', enum: ['auto', 'subtle', 'off'], description: 'Sound effects on transitions, flash cuts, drops and builds: auto (default), subtle (quieter) or off.' },
             shotList: { type: 'boolean', description: 'The user\'s own shot list: no motion of ours on cuts and holds, the critique checks against their list. Filled from the treatment.' },
             loop: { type: 'boolean', description: 'Made to replay: the song runs to the last frame (no fade) and the last shot should hand back to the first. End on a bar, never on black or a dip.' },
+            people: {
+              type: 'object', additionalProperties: false,
+              description: 'Who should be in the reel, by the shot log\'s people (P1.. or their names): everyone = each at least once (a friends trip); hero = one person leads; more = people to show more. Open sections are cast by it; the review names anyone left out.',
+              properties: { everyone: { type: 'boolean' }, hero: { type: 'string' }, more: { type: 'array', items: { type: 'string' } } },
+            },
             sections: {
               type: 'array',
               items: {

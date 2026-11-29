@@ -7,6 +7,7 @@ import type { BrandKit } from '../../shared/reelsmith/brandKit';
 import type { TasteResponse } from '../../shared/reelsmith/taste';
 import type { SongModelStatus } from '../../shared/reelsmith/songStructure';
 import { transcribePath } from '../transcript/provider';
+import type { PeopleOf } from './director/people';
 
 export function createAnalyzeApi(fetcher: typeof fetch = fetch, subjects: typeof analyzeSubjects = analyzeSubjects, tags?: AnalyzeApi['shotTags']): AnalyzeApi {
   async function post<T>(path: string, body: unknown): Promise<T | null> {
@@ -78,6 +79,11 @@ export function createAnalyzeApi(fetcher: typeof fetch = fetch, subjects: typeof
       const response = await fetcher('/api/reelsmith/taste', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const r = await response.json().catch(() => ({})) as TasteResponse & { error?: string };
       return response.ok && Array.isArray(r.rules) ? r : { error: r.error ?? `the taste rules could not be read (${response.status})` };
+    },
+    // RS-1282: faces are read on the server (Apple Vision + a local face model); the first read of a clip takes a few seconds
+    people: async (assets) => {
+      const r = await post<{ available?: boolean; people?: PeopleOf['people']; byClip?: PeopleOf['byClip'] }>('/api/reelsmith/people', { op: 'find', clips: assets.filter((a) => a.kind === 'video').map((a) => ({ id: a.id, src: a.src })) });
+      return r?.available && r.people && r.byClip ? { people: r.people.map(({ id, name, clips, seen }) => ({ id, ...(name ? { name } : {}), clips, seen })), byClip: r.byClip } : null;
     },
     speechShare: async (asset) => (await post<{ share: number | null }>('/api/reelsmith/speech-share', { src: asset.src }))?.share ?? null,
     transcribe: async (asset, onProgress, opts) => {

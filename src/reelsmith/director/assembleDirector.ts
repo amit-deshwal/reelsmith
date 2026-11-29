@@ -1,6 +1,7 @@
 // director@1 (RS-1201): compiles the agent's ReelPlan into one timeline batch. Sections run back to back on the song's
 // beat clock (0.5 s a beat without a song). Each section's move builds its items on its own lanes: lane numbers restart
 // per section, which is safe because sections never overlap in time. Overlay lines span several sections on lanes above.
+import { peopleCasting } from './people';
 import type { AtomicAction } from '../../editor/reducerActions';
 import { livelyFor } from './stillShots';
 import type { Recipe } from '../../../shared/reelsmith/recipe';
@@ -81,8 +82,7 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
   const { recipe, seed } = input;
   const plan = input.plan;
   const fps = fpsOf(recipe);
-  const W = recipe.canvas.width;
-  const H = recipe.canvas.height;
+  const W = recipe.canvas.width, H = recipe.canvas.height;
   const warnings: string[] = [];
   const run = { recipeId: recipe.id, recipeVersion: recipe.version, assembler: recipe.assembler.strategy, seed, params: input.params, texts: input.texts, assetIds: input.clips.map((c) => c.assetId).sort() };
   const fail = (msg: string): AssembleResult => ({ action: null, run, report: { shots: 0, usedAssetIds: [], musicStartSec: 0, totalFrames: 0, warnings: [...warnings, msg] } });
@@ -140,19 +140,19 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
     const f = Math.min(Math.round(sec * fps), Math.max(0, c.durationInFrames - 1));
     return { ...c, pinnedStartFrame: f, bestStartFrame: f };
   };
-  const uses = new Map<string, number>();
-  const used = new Map<string, Array<[number, number]>>();
+  const uses = new Map<string, number>(), used = new Map<string, Array<[number, number]>>();
   const tagScore = (c: AssemblyClip, wants: string[] = []) => (c.shot && wants.includes(c.shot.top) ? (wants.length - wants.indexOf(c.shot.top)) / wants.length : 0);
+  const casting = peopleCasting(plan.people, input.clips, input.people?.people ?? [], () => momentUse, fps); // RS-1282: the plan's people
   const cast = (move: MoveDef, count: number, avoid: Set<string>): AssemblyClip[] => {
     const out: AssemblyClip[] = [];
     for (let i = 0; i < count; i += 1) {
-      const pool = input.clips.filter((c) => !out.includes(c));
-      const pick = [...(pool.length ? pool : input.clips)].sort((x, y) =>
-        (uses.get(x.baseAssetId ?? x.assetId) ?? 0) - (uses.get(y.baseAssetId ?? y.assetId) ?? 0)
-        || Number(avoid.has(x.assetId)) - Number(avoid.has(y.assetId))
+      const pool = input.clips.filter((c) => !out.some((o) => o.assetId === c.assetId)), { unseen, who, start } = casting.round(out);
+      const pick = [...(pool.length ? pool : input.clips)].sort((x, y) => unseen(y) - unseen(x)
+        || (uses.get(x.baseAssetId ?? x.assetId) ?? 0) - (uses.get(y.baseAssetId ?? y.assetId) ?? 0)
+        || Number(avoid.has(x.assetId)) - Number(avoid.has(y.assetId)) || who(y) - who(x)
         || tagScore(y, move.wants) - tagScore(x, move.wants) || y.score - x.score || x.assetId.localeCompare(y.assetId))[0];
       if (!pick) break;
-      out.push(pick);
+      out.push(start(pick));
       uses.set(pick.baseAssetId ?? pick.assetId, (uses.get(pick.baseAssetId ?? pick.assetId) ?? 0) + 1);
     }
     return out;

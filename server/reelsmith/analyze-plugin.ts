@@ -22,6 +22,7 @@
 //   POST /api/reelsmith/point-still    { id, jpegBase64 } -> RS-1277: the still of the frame the user circled
 //   POST /api/reelsmith/song-model     { op: status|install|analyze, src?, wait? } -> RS-1294: the local song model and a song's sections
 //   POST /api/reelsmith/taste          { op: list|remember|edit|delete, ... } -> RS-1275: the user's taste rules (<profile>/taste.json)
+//   POST /api/reelsmith/people         { op: find|name, clips?: [{ id, src }], thumbs?, name?, centroid?, was? } -> RS-1282: the people across the clips (`{ available:false }` without the helper)
 import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -49,6 +50,8 @@ import { personMatteFor } from './personMatte.ts';
 import { exportParity } from './exportParity.ts';
 import { fetchBrandKit } from './brandFetch.ts';
 import { tasteFile, tasteOp } from './tasteStore.ts';
+import { faceThumb, nameFace, peopleFile, peopleOf } from './facePeople.ts';
+import { facesHelper } from './facePeopleHelper.ts';
 import { pointStillDir, savePointStill } from './pointStills.ts';
 import { runtimeProfile } from '../runtime-profile.ts';
 import { noSoundCopy } from './noSoundCopy.ts';
@@ -247,6 +250,28 @@ export function reelsmithAnalyzePlugin(): Plugin {
       });
       route('/api/reelsmith/brand-kit', async (body) => ({ kit: await fetchBrandKit(body.url) }));
       route('/api/reelsmith/taste', (body) => tasteOp(tasteFile(runtimeProfile().rootDir), body));
+      route('/api/reelsmith/people', async (body) => {
+        const named = peopleFile(runtimeProfile().rootDir);
+        if (body.op === 'name') {
+          const centroid = Array.isArray(body.centroid) ? (body.centroid as unknown[]).map(Number) : [];
+          if (typeof body.name !== 'string' || centroid.length < 64 || centroid.some((v) => !Number.isFinite(v))) throw new Error('name and the person\'s centroid are required');
+          return { named: (await nameFace(named, body.name, centroid, typeof body.was === 'string' ? body.was : undefined)).map((p) => p.name) };
+        }
+        const helper = await facesHelper();
+        if ('error' in helper) return { available: false, reason: helper.error };
+        const clips: Array<{ id: string; file: string }> = [];
+        for (const c of Array.isArray(body.clips) ? body.clips as Array<{ id?: unknown; src?: unknown }> : []) {
+          const file = localFile(c.src);
+          if (typeof c.id === 'string' && typeof file === 'string') clips.push({ id: c.id, file });
+        }
+        const found = await peopleOf(clips, named);
+        const fileOf = new Map(clips.map((c) => [c.id, c.file]));
+        const people = await Promise.all(found.people.map(async (p) => ({
+          ...p, centroid: p.centroid.map((v) => Math.round(v * 1e4) / 1e4),
+          ...(body.thumbs === true && fileOf.get(p.best.clip) ? { thumb: await faceThumb(fileOf.get(p.best.clip)!, p.best.t, p.best.box) } : {}),
+        })));
+        return { available: true, people, byClip: found.byClip, ms: found.ms };
+      });
       route('/api/reelsmith/point-still', (body) => savePointStill(pointStillDir(), body));
       route('/api/reelsmith/export-parity', async (body) => {
         const file = localFile(body.src);

@@ -9,6 +9,7 @@ import { assemble, type AssembleInput, type AssembleResult, type AssemblyClip, t
 import type { AssemblyVoiceover } from './assembler/types';
 import { toAssemblyClips, type ClipFeatures } from './assembler/scoring';
 import type { ClipShotTags } from './shotTags';
+import type { PeopleOf } from './director/people';
 import { validateSetup, type SetupValues } from './setupForm';
 import { fillTransformForFocus } from './cropFocus';
 import type { TimelineItem } from '../editor/types';
@@ -27,6 +28,8 @@ export interface AnalyzeApi {
   clipMeasure?(asset: MediaAsset, fps: number): Promise<ClipFeatures | null>;
   /** RS-109: what each clip shows, when the visual model has indexed them (empty otherwise) */
   shotTags?(assets: MediaAsset[], onProgress?: (text: string) => void): Promise<Map<string, ClipShotTags>>;
+  /** RS-1282: the people across these clips and where each shows (null when faces cannot be read here) */
+  people?(assets: MediaAsset[]): Promise<PeopleOf | null>;
   /** 2x enhanced copy of a small photo (null when enhancement is not installed or fails); the original is left alone */
   upscale?(asset: MediaAsset): Promise<{ src: string; width: number; height: number } | null>;
   musicGrid(asset: MediaAsset): Promise<Omit<AssemblyMusic, 'assetId' | 'name' | 'src'> | null>;
@@ -150,6 +153,8 @@ export async function prepareAssembly(api: AnalyzeApi, o: RunOptions): Promise<P
   });
   const minShot = Math.max(1, Math.round(o.fps * (clipInputs[0]?.kind === 'media' ? clipInputs[0].constraints?.minClipSec ?? 0.3 : 0.3)));
   const tags = await (api.shotTags?.(base.map((b) => byId.get(b.assetId)!), o.onProgress) ?? Promise.resolve(new Map<string, ClipShotTags>())).catch(() => new Map<string, ClipShotTags>());
+  // RS-1282: who is in each clip, only when the plan asks for people (reading faces the first time takes about a minute)
+  const people = o.plan?.people && api.people ? await api.people(base.map((b) => byId.get(b.assetId)!)).catch(() => null) : null;
   const scored = toAssemblyClips(base.map(({ input: _i, ...rest }) => rest), features, minShot, undefined, recipe.canvas.width / recipe.canvas.height);
   // optional: enhance photos that would be enlarged a lot, so they stay full-bleed and sharper instead of soft or blurred-fit
   if (o.values.params[ENHANCE_PHOTOS_PARAM] === true && api.upscale) {
@@ -167,7 +172,9 @@ export async function prepareAssembly(api: AnalyzeApi, o: RunOptions): Promise<P
   const clips = scored.map((c) => {
     const t = tags.get(c.assetId);
     const color = features.find((f) => f.assetId === c.assetId)?.color;
-    const withTag = { ...c, ...(color ? { color } : {}), ...(t ? { shot: { top: t.top, confidence: t.confidence, scores: t.scores } } : {}) };
+    const inClip = people?.byClip[c.baseAssetId ?? c.assetId] ?? [];
+    const peopleAt = Object.fromEntries(inClip.map((p) => [p.id, p.spans]));
+    const withTag = { ...c, ...(color ? { color } : {}), ...(t ? { shot: { top: t.top, confidence: t.confidence, scores: t.scores } } : {}), ...(inClip.length ? { people: inClip.map((p) => p.id), peopleAt } : {}) };
     return features.some((f) => f.assetId === c.assetId) ? withTag : { ...withTag, score: 0.5 };
   });
   const primary = clips.filter((c) => base.find((b) => b.assetId === c.assetId)?.input === clipInputs[0]?.id);
@@ -189,6 +196,7 @@ export async function prepareAssembly(api: AnalyzeApi, o: RunOptions): Promise<P
       recipe, clips: primary, broll: secondary, music,
       texts: o.values.texts, params: o.values.params, seed: o.seed ?? 1,
       ...(o.plan ? { plan: o.plan } : {}),
+      ...(people ? { people } : {}),
       ...(o.voiceover ? { voiceover: o.voiceover } : {}),
     },
   };

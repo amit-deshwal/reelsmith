@@ -22,7 +22,7 @@ Work in four stages, each with its own tool. Do the thinking each stage asks for
 ## Stage 1: watch the footage (`reels_director_options`)
 
 Call it once, with `find`: a phrase per thing the story names to see ("climbing a rock face", "the view from the top"), `songFrom` when the user named a start (0:54 → 54), `seconds` their length, `loop` for a replay reel, `reference`: a reel to match. It returns:
-- **the shot log**: each clip as `#n`, its length and shape, what it shows, its **best moments** (`best @12 @3`: sharp, lit, a subject, some life; best first), where it **moves**, where someone **talks**, the **soft/dark** seconds to avoid, and cuts inside it;
+- **the shot log**: each clip as `#n`, length, shape, what it shows, **who** (`with P1`: plan `people`), its **best moments** (`best @12 @3`: sharp, lit, a subject, some life; best first), where it **moves**, where someone **talks**, the **soft/dark** seconds to avoid, and cuts inside it;
 - **contact sheets** at those moments (cells "n·seconds");
 - **songs** with bpm and `suggest`: start (the reel's best part; 3 in `bestParts`), length, drop, phrase boundaries (song seconds, reel beats), energy by beat (1-5), `vocalsAtBeat` (the singer starts a phrase). No music: a beat is 0.5 s.
 
@@ -32,7 +32,7 @@ Call it once, with `find`: a phrase per thing the story names to see ("climbing 
 
 **The shots** (`shots`, for `find`): the best moments across all clips as `#n@s` refs, one per clip; cast those. `shows: sure` is a match; check a `maybe` on its sheet; `none`: no clip shows it, so leave the line out, use a graphic, or ask. `reels_find_shots` searches more phrases later. Without the visual model, use the log and sheets.
 
-Read the sheets with the log: who is in each shot (and where in the frame), which shots are wide views with open sky, which are selfies or people sitting, which have real action. `view_asset_frames` only when two clips are impossible to tell apart.
+Read the sheets with the log: where people sit in the frame, which shots are wide views with open sky, which are selfies or people sitting, which have real action. `view_asset_frames` only when two clips look alike.
 
 ## Stage 2: the treatment (`reels_director_treatment`)
 

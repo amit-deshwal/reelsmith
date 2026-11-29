@@ -31,6 +31,11 @@ export interface AssemblyClip {
   bestStartFrame?: number;
   /** RS-1201: the director chose where this clip starts (frames); every use starts here */
   pinnedStartFrame?: number;
+  /** RS-1282: the people in this clip (P1..), most seen first, and the stretches each shows (source seconds) */
+  people?: string[];
+  peopleAt?: Record<string, Array<[number, number]>>;
+  /** set by the director's casting: the person this use of the clip was cast for (it starts where they show) */
+  castFor?: string;
   /** Scored source windows and hard cuts, retained for duration-aware placement. */
   sourceAnalysis?: {
     minShotFrames: number;
@@ -100,6 +105,8 @@ export interface AssembleInput {
   seed: number;
   /** RS-1201: the agent's plan, for director@1 */
   plan?: ReelPlan;
+  /** RS-1282: the people across the clips (read when the plan has `people`) */
+  people?: { people: Array<{ id: string; name?: string }> };
 }
 
 export interface PlannedShot {

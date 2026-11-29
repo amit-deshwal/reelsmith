@@ -144,11 +144,19 @@ export interface ReelPlan {
    */
   shotList?: boolean;
   /**
+   * RS-1282: who should be in the reel, by the people the shot log names (P1, P2... or the names the user gave).
+   * everyone: every person of the footage at least once; hero: one person leads (seen most); more: people to show more.
+   * The build casts open sections by it and the review flags a person left out.
+   */
+  people?: PlanPeople;
+  /**
    * Set by reels_director_fix, never parsed from the agent (RS-1216): sections to rebuild exactly as last time, with the
    * clips they were cast and the source frame each shot started at, in order. null = build that section afresh.
    */
   keep?: Array<{ clips: string[]; moments: number[] } | null>;
 }
+
+export interface PlanPeople { everyone?: boolean; hero?: string; more?: string[] }
 
 export const MAX_SECTIONS = 24;
 export const MAX_TEXT = 140;
@@ -186,6 +194,21 @@ export function parsePlan(raw: unknown): { ok: true; plan: ReelPlan } | { ok: fa
   if (raw.tone !== undefined && !(TONES as readonly unknown[]).includes(raw.tone)) errors.push(`tone must be one of ${TONES.join(', ')}`);
   if (raw.loop !== undefined && typeof raw.loop !== 'boolean') errors.push('loop must be true or false');
   if (raw.shotList !== undefined && typeof raw.shotList !== 'boolean') errors.push('shotList must be true or false');
+  let people: PlanPeople | undefined;
+  if (raw.people !== undefined) {
+    const p = raw.people;
+    if (!obj(p)) errors.push('people must be { everyone?, hero?, more? }');
+    else {
+      if (p.everyone !== undefined && typeof p.everyone !== 'boolean') errors.push('people.everyone must be true or false');
+      if (p.hero !== undefined && (typeof p.hero !== 'string' || !p.hero.trim())) errors.push('people.hero must be a person (P1 or a name)');
+      if (p.more !== undefined && !(Array.isArray(p.more) && p.more.every((x) => typeof x === 'string' && x.trim()))) errors.push('people.more must be a list of people (P1 or names)');
+      people = {
+        ...(p.everyone === true ? { everyone: true } : {}), ...(typeof p.hero === 'string' && p.hero.trim() ? { hero: p.hero.trim() } : {}),
+        ...(Array.isArray(p.more) && p.more.length ? { more: (p.more as unknown[]).filter((x): x is string => typeof x === 'string' && !!x.trim()).map((x) => x.trim()).slice(0, 8) } : {}),
+      };
+      if (!Object.keys(people).length) people = undefined;
+    }
+  }
   const params = (v: unknown, where: string) => {
     if (v === undefined) return undefined;
     if (!obj(v)) { errors.push(`${where}.params must be an object`); return undefined; }
@@ -300,6 +323,7 @@ export function parsePlan(raw: unknown): { ok: true; plan: ReelPlan } | { ok: fa
       ...((TONES as readonly unknown[]).includes(raw.tone) ? { tone: raw.tone as Tone } : {}),
       ...(raw.loop === true ? { loop: true } : {}),
       ...(raw.shotList === true ? { shotList: true } : {}),
+      ...(people ? { people } : {}),
     },
   };
 }

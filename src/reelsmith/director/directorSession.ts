@@ -8,6 +8,7 @@ import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
 import type { Defect } from './critique';
 import type { ReferenceProfile } from './reference';
 import type { ShotLogClip } from './shotLog';
+import type { PeopleOf } from './people';
 import type { SoundFinding } from './soundCheck';
 import type { Treatment } from './treatment';
 import type { BrandKit } from '../../../shared/reelsmith/brandKit';
@@ -65,6 +66,8 @@ export interface DirectorSession {
   history?: string[][];
   /** RS-1275: the user's taste rules (the profile's, read at stage 1; never saved with the reel) */
   taste?: TasteRule[];
+  /** RS-1282: the people across the clips (stage 1), for the build's review */
+  people?: PeopleOf;
 }
 
 const sessions = new Map<string, DirectorSession>();

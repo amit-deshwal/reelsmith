@@ -1,4 +1,5 @@
-// A director plan built and exported headlessly, through the same steps as the app (real clip analysis (no face finding: that needs a browser),
+// A director plan built and exported headlessly, through the same steps as the app (real clip analysis (no in-page face finding: that needs a
+// browser; RS-1282's people are read on the server as in the app),
 // beat detection, the director compiler, track binding, the export renderer). For checking director features (RS-1213
 // graphics) on real footage without the agent in the loop.
 //   node --import tsx server/reelsmith/director-reel.mts <clips folder> <song file> <plan.json> <out.mp4> [song-words.json]
@@ -54,6 +55,9 @@ import { frameScores } from './frameScore.ts';
 import { buildSelectionSheets } from './selectionSheet.ts';
 import { sectionSpans, stampDirector } from '../../src/reelsmith/director/finishBuild.ts';
 import { frameJpeg } from './stillFrame.ts';
+import { peopleOf } from './facePeople.ts';
+import { clipPeopleText, peopleFindings, peopleSummary, screenSeconds, type PeopleOf } from '../../src/reelsmith/director/people.ts';
+import { homedir } from 'node:os';
 
 const FPS = 30;
 const [folderArg, songArg, planArg, outArg, wordsArg] = process.argv.slice(2);
@@ -98,6 +102,12 @@ const api: AnalyzeApi = {
     return { durationSec: g.durationSec, beatTimesSec: g.beatTimesSec, beatsPerBar: 4, downbeatIndex, loudestStartSec: g.loudestStartSec, dropSec: drop === null ? undefined : g.beatTimesSec[drop], energyPerBeat: g.energyPerBeat, chroma: { hopSec: CHROMA_HOP_SEC, frames: chromaFrames(pcm) }, onsets: songOnsets(pcm),
       ...(structure ? { structure } : {}) };
   },
+  // RS-1282: who is in each clip (Apple Vision faces and the local face model; names from the default profile's people.json)
+  people: async (list) => {
+    const vids = list.filter((a) => a.kind === 'video');
+    const r = await peopleOf(vids.map((a) => ({ id: a.id, file: byFile(a) })), join(homedir(), '.reelsmith', 'people.json'));
+    return { people: r.people.map(({ id, name, clips, seen }) => ({ id, ...(name ? { name } : {}), clips, seen })), byClip: r.byClip };
+  },
   // the copies the app's build makes after the compile (finishBuild.ts): rewinds reversed, slow motion smoothed (RS-1259)
   reverseClip: async (src, startSec, frames, fps) => {
     const r = await reverseSpan(byFile({ src }), startSec, frames, fps);
@@ -132,6 +142,12 @@ if (rawPlan.musicStart === undefined && grid?.chroma) {
   // RS-1279: the song's sections, and the ones the reel plays
   if (sug.sections) console.log(`sections (${sug.sectionsBy}): ${sug.sections}`);
   if (sug.reelSections) console.log(`in the reel: ${sug.reelSections}${sug.payoffAtBeat !== undefined ? `; payoff at beat ${sug.payoffAtBeat}` : ''}`);
+}
+// RS-1282: the people the agent's shot log would show
+const people: PeopleOf | null = await api.people!(assets).catch((e: unknown) => { console.log(`people: not read (${(e as Error).message})`); return null; });
+if (people) {
+  console.log(`people: ${peopleSummary(people, (id) => assets.findIndex((a) => a.id === id) + 1) || 'nobody seen clearly'}`);
+  for (const [i, a] of assets.entries()) { const t = clipPeopleText(people.byClip[a.id], people.people); if (t) console.log(`  #${i + 1} ${a.name}: ${t}`); }
 }
 const visual = assets;
 for (const s of rawPlan.sections ?? []) if (s.clips) s.clips = s.clips.map((r: string) => resolveClipRef(r, visual) ?? r);
@@ -178,6 +194,13 @@ if (grid) {
     const found = reviewDirectorPlan({ plan, spans, musicStartSec: out.result.report.musicStartSec, song: { seconds: grid.durationSec, bpm: Math.round(60 / gaps[Math.floor(gaps.length / 2)]!) }, payoff }).filter((f) => /misses it/.test(f.issue));
     console.log(`payoff: the song's ${payoff.name} comes in at ${payoff.at} s of the reel; sections start at ${spans.map((x) => x.from.toFixed(2)).join(', ')} s${found.length ? `\npayoff: ${found.map((f) => `${f.issue} -> ${f.fix}`).join('; ')}` : ' (the peak is on it)'}`);
   }
+}
+// RS-1282: the build review's people check
+if (people) {
+  const found = peopleFindings({ plan: plan.people, of: people, used: out.result.report.momentUse ?? [], fps: FPS, label: (id) => `#${assets.findIndex((a) => a.id === id) + 1}` });
+  const secs = screenSeconds(out.result.report.momentUse ?? [], people.byClip, FPS);
+  const seen = people.people.filter((p) => secs.get(p.id)).map((p) => `${p.name ?? p.id} ${secs.get(p.id)!.toFixed(1)} s`);
+  console.log(`people on screen: ${seen.join(', ') || 'none'} (of ${people.people.length})${found.length ? `\npeople: ${found.map((f) => `${f.issue} -> ${f.fix}`).join('; ')}` : ''}`);
 }
 let h: History = { past: [], present: emptyProjectDoc(), future: [] };
 h = historyReduce(h, { type: 'batch', label: 'pool', actions: [...assets, song].map((asset) => ({ type: 'addAsset', asset })) } as never);

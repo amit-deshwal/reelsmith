@@ -12,6 +12,7 @@ import { directorRecipe, resolvePlanSections } from '../director/assembleDirecto
 import { adoptCustomGraphics } from '../director/customGraphics';
 import { commit, projectId, type ReelsDeps } from './reelsTools';
 import { reviewDirectorPlan } from '../director/review';
+import { peopleFindings } from '../director/people';
 import { pickFindings } from '../director/pickAudit';
 import { finishDirectorActions, sectionSpans, stampDirector } from '../director/finishBuild';
 import { lintReel } from '../reelLint';
@@ -239,6 +240,11 @@ export async function runBuild(args: Record<string, unknown>, ctx: AgentContext,
       used: report.momentUse ?? [], features, fps, usedIds: new Set(report.usedAssetIds), clipCount: visual.length,
       label: (assetId) => `#${visual.findIndex((a) => a.id === assetId) + 1}`, isImage: (assetId) => visual.find((a) => a.id === assetId)?.kind === 'image',
     }));
+  }
+  // RS-1282: everyone the plan wanted on screen, and the hero seen most
+  {
+    const of = session?.people ?? (plan.people && deps.api.people ? await deps.api.people(visual).catch(() => null) : null);
+    if (of) findings.push(...peopleFindings({ plan: plan.people, of, used: report.momentUse ?? [], fps, label: (assetId) => `#${visual.findIndex((a) => a.id === assetId) + 1}` }));
   }
   // RS-1220: the reel with eyes closed, against the song's beat grid
   const beatFrames = (grid?.beatTimesSec ?? []).map((t) => Math.round((t - report.musicStartSec) * fps)).filter((f) => f >= 0 && f <= report.totalFrames + fps);
