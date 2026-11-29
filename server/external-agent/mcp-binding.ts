@@ -18,6 +18,8 @@ export interface McpBindingSession {
   binding: EditorBinding | null;
   offline: OfflineExternalEditRuntime | null;
   staleReason: string | null;
+  /** Reelsmith: this session's own edit was just applied, so the next revision change is its own, not another writer's. */
+  appliedOwnEdit?: boolean;
 }
 
 export type McpTargetBinding = EditorBinding | OfflineEditorBinding;
@@ -76,10 +78,11 @@ export function validateBrowserBinding(
   if (adoptSameIdentity
     && current
     && sameEditorIdentity(current, session.binding)
-    && (!requireSameRevisionForAdopt || current.baseRevision === session.binding.baseRevision)
+    && (!requireSameRevisionForAdopt || current.baseRevision === session.binding.baseRevision || session.appliedOwnEdit)
     && editorBindingMatches(current)) {
     if (session.id) orphanStaleEditorSessions(session.id, current);
     session.binding = current;
+    session.appliedOwnEdit = false;
     return current;
   }
   const message = `MCP session binding for project ${session.binding.projectId} is stale. Call target_project with the same project id to reconnect; old edit sessions still require explicit recovery.`;

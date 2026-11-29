@@ -652,3 +652,8 @@ The Apex fine-tune emits no timestamp tokens, so whisper.cpp spread the words ev
 ## Import copies keep the camera's tags (RS-1240 fix, 2026-11-29)
 
 - `server/media-normalization.ts`: both normalize outputs add `use_metadata_tags` to `-movflags`, so the import copy keeps the camera's QuickTime tags (`com.apple.quicktime.creationdate`, `...location.ISO6709`). Without it the copy had no capture date or location.
+
+## The agent's own apply no longer makes its binding stale (2026-11-30)
+
+- `server/external-agent/mcp-binding.ts`: `McpBindingSession.appliedOwnEdit` (optional). `validateBrowserBinding` lets a call that carries an edit session adopt the editor's new revision when that flag is set, then clears it. Other revision changes under a draft still go stale.
+- `server/external-agent/mcp.ts`: after `review_edit_session` returns `applied`, the call sets `appliedOwnEdit`. Before, the agent's next call after its own apply (here `reels_remember`) came back "MCP session binding ... is stale" and needed `target_project` and recovery. Check: `server/reelsmith/mcpApplyRebind.verify.ts`.

@@ -164,7 +164,10 @@ async function callTool(
     const requested = Number(args.timeoutSeconds);
     args.timeoutSeconds = Math.min(45, requested > 0 ? requested : 45);
   }
-  return invokeEditorTool(session.id, binding, name, args);
+  const result = await invokeEditorTool(session.id, binding, name, args);
+  // Reelsmith: applying its own draft moves the project's revision; the agent's next call must not find its binding stale
+  if (name === 'review_edit_session' && (result as { status?: unknown } | null)?.status === 'applied') session.appliedOwnEdit = true;
+  return result;
 }
 function ensureMcpToolExposed(session: McpSession, name: string): void {
   if (mcpTools(session).some((tool) => tool.name === name)) return;
