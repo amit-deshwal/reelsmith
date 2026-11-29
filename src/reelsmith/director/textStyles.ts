@@ -55,6 +55,11 @@ export function slamStarts(ctx: Pick<TextContext, 'start' | 'end' | 'fps' | 'bea
   return Array.from({ length: words }, (_, i) => (words > 1 ? (latest * i) / (words - 1) : 0));
 }
 
+/** A line without punch-caps' *accent* marks, for the styles that have no accent box. */
+export const plainLine = (text: string): string => text.replace(/\*/g, '').replace(/[ \t]{2,}/g, ' ').trim();
+/** The line as a style draws it: punch-caps boxes its *accent* words; every other style shows the words plain. */
+export const styleText = (styleId: string, text: string): string => (styleId === 'punch-caps' ? text : plainLine(text));
+
 /** The engine graphic for one line of text, sized to fit and placed for the frame's shape. */
 function engine(ctx: TextContext, look: Look, extra: Partial<TextGraphicProps> = {}, key = 'text', lane = 0): void {
   const tall = ctx.H > ctx.W;
@@ -63,7 +68,9 @@ function engine(ctx: TextContext, look: Look, extra: Partial<TextGraphicProps> =
   const em = (EM[look.fontFamily] ?? 0.6) * (look.uppercase ? 1.2 : 1) + (look.spacing ?? 0) + (look.preset === 'tracking-in' ? 0.12 : 0);
   const maxWidth = look.maxWidth ?? 0.84;
   // a long line wraps into balanced lines before it shrinks: a 41-letter typewriter hook on one line came out 37px
-  const { text, fontSize } = wrapToFit(ctx.text.replace(/\s*\/\s*/g, '\n'), Math.round(base), ctx.W, maxWidth, em);
+  // the *accent* marks are punch-caps' own syntax: every other style printed the asterisks ("*DANCING LIKE MAD*." in a
+  // slam, run of 2026-11-30), and they widened the line so its big word ran off the frame
+  const { text, fontSize } = wrapToFit(plainLine(ctx.text).replace(/\s*\/\s*/g, '\n'), Math.round(base), ctx.W, maxWidth, em);
   const [x, y] = tall ? look.tall : look.wide;
   const total = (ctx.end - ctx.start) / ctx.fps;
   const props: TextGraphicProps = {
@@ -79,7 +86,7 @@ function engine(ctx: TextContext, look: Look, extra: Partial<TextGraphicProps> =
   if (props.stagger === undefined) delete (props as Partial<TextGraphicProps>).stagger;
   ctx.emit({
     type: 'add', startFrame: ctx.start,
-    item: { id: ctx.id(key), track: ctx.lane(lane), kind: 'motion-graphic', name: ctx.text.slice(0, 24), code: TEXT_GRAPHIC_CODE, durationInFrames: Math.max(1, ctx.end - ctx.start), width: ctx.W, height: ctx.H, props } as never,
+    item: { id: ctx.id(key), track: ctx.lane(lane), kind: 'motion-graphic', name: plainLine(ctx.text).slice(0, 24), code: TEXT_GRAPHIC_CODE, durationInFrames: Math.max(1, ctx.end - ctx.start), width: ctx.W, height: ctx.H, props } as never,
   } as AtomicAction);
 }
 
@@ -115,7 +122,7 @@ export const ENGINE_STYLES: readonly TextStyleDef[] = [
   style('slam', 'Word slam', 'Huge condensed words slam in one per beat with a small shake.', 'The drop of the song, hype, a three-word punchline.', 40,
     { preset: 'slam', fontFamily: 'Anton', fontWeight: 400, size: 0.2, color: '#ffffff', accent: '#ffffff', uppercase: true, tall: [0.5, 0.48], wide: [0.5, 0.5], enter: 0.28, shadow: true },
     [{ id: 'every', type: 'number', label: 'Beats per word', default: 1, min: 0.25, max: 4 }],
-    (ctx) => ({ beats: slamStarts(ctx, ctx.text.split(/\s+/).filter(Boolean).length, num(ctx.params.every, 1)) })),
+    (ctx) => ({ beats: slamStarts(ctx, plainLine(ctx.text).split(/\s+/).filter(Boolean).length, num(ctx.params.every, 1)) })),
   style('count-up', 'Count-up', 'Numbers in the line roll up from zero; a small label can sit under it.', 'Stats: "6000 calories", "1,424 m", "18 km". Put the label in params.sub.', 30,
     { preset: 'count-up', fontFamily: 'Bebas Neue', fontWeight: 400, size: 0.22, color: '#ffffff', accent: '#ffffff', tall: [0.5, 0.45], wide: [0.5, 0.45], enter: 1.2, shadow: true },
     [{ id: 'sub', type: 'text', label: 'Label under it', default: '' }], (ctx) => ({ sub: str(ctx.params.sub, '').toUpperCase() })),

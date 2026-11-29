@@ -7,6 +7,7 @@ import { lookById } from '../looks';
 import { directorEffectById, directorTransitionById } from './catalog';
 import { checkGraphics } from './graphics';
 import { moveById, textStyleById, type MoveParam } from './moves';
+import { styleText } from './textStyles';
 import { isLibrarySound } from './sfx';
 
 /** A section effect's asset: a catalogue effect, or a custom one the agent registered this session (custom:fx-*). */
@@ -122,7 +123,7 @@ export function resolvePlanSections(plan: ReelPlan, warnings: string[], errors: 
       }
     }
     for (const snd of s.sounds ?? []) if (!isLibrarySound(snd.id)) errors.push(`${where}: unknown sound "${snd.id}" (use a sound id from reels_director_options sounds)`);
-    if (s.text && style && s.text.length > style.maxChars) errors.push(`${where}.text is longer than ${style.maxChars} characters for ${style.id}`);
+    if (s.text && style && styleText(style.id, s.text).length > style.maxChars) errors.push(`${where}.text is longer than ${style.maxChars} characters for ${style.id}`);
     return { s, move, params, beats, style, textParams: style ? resolveParams(style.params, forStyle, where, errors, warnings) : {} };
   });
   // one custom effect and one custom transition per reel: a signature, not a different shader in every section
@@ -133,7 +134,7 @@ export function resolvePlanSections(plan: ReelPlan, warnings: string[], errors: 
   for (const o of plan.overlays ?? []) {
     const style = textStyleById(o.style);
     if (!style) errors.push(`overlay "${o.text}": unknown style "${o.style}"`);
-    else if (o.text.length > style.maxChars) errors.push(`overlay "${o.text}" is longer than ${style.maxChars} characters for ${style.id}`);
+    else if (styleText(style.id, o.text).length > style.maxChars) errors.push(`overlay "${o.text}" is longer than ${style.maxChars} characters for ${style.id}`);
   }
   checkGraphics(plan, errors, resolveParams);
   return { sections: resolved, customFx };

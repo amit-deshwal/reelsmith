@@ -107,6 +107,12 @@ assert.match(loud.energy ?? '', /lifts on beat 8/);
 const namedStart = songSuggestion({ ...grid, energyPerBeat: grid.beatTimesSec.map(() => 1) }, 107, 446, 54);
 assert.ok(Math.abs(namedStart.musicStart - 54) < 60 / 107 / 2 + 0.01 && grid.beatTimesSec.some((t) => Math.abs(t - namedStart.musicStart) < 0.01), 'a named start snaps to its nearest beat');
 assert.ok(namedStart.phrases?.energyByBeat.length === namedStart.beatsFor18s);
+// a reel the user asked to be 30 s: the energy and phrases cover its 52 beats, not the first 18 s (run of 2026-11-30)
+const thirty = songSuggestion({ ...grid, energyPerBeat: grid.beatTimesSec.map(() => 3) }, 107, 446, 54, [], { seconds: 30 }) as any;
+assert.equal(thirty.beatsForReel, 52);
+assert.equal(thirty.phrases.energyByBeat.length, 52);
+assert.match(thirty.note, /about 52 beats for the 30 s asked/);
+assert.equal((namedStart as any).beatsForReel, undefined, 'no length asked: no beatsForReel');
 assert.equal((loud as any).phrases.fourBar[1].reelBeat - (loud as any).phrases.fourBar[0].reelBeat, 16, 'phrase boundaries keep the source-song phase when a reel starts before the drop');
 assert.equal((loud as any).phrases.energyByBeat.length, 32);
 // every clip fits on the contact sheets: four moments each while they fit, fewer for long lists

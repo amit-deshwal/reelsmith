@@ -6068,7 +6068,7 @@
           },
           "request": {
             "type": "string",
-            "description": "For a change the user asked for: their words."
+            "description": "For a change the user asked for: their words (always pass them: a user's request starts a new count of fix rounds)."
           },
           "sections": {
             "type": "object",

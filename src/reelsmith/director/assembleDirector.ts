@@ -14,7 +14,7 @@ import { stableId } from '../assembler/rng';
 import type { AssembleInput, AssembleReport, AssembleResult, AssemblyClip, AssemblyMusic } from '../assembler/types';
 import { textStyleById, type MoveDef } from './moves';
 import { BAND_STYLE_ID, underBand } from './bandText';
-import { isClipTextStyle } from './textStyles';
+import { isClipTextStyle, styleText } from './textStyles';
 import { effectMixFor, momentParamsFor } from './effectTiming';
 import { isSfxCue, sfxActions, TRANSITION_CUES, type SfxEvent } from './sfx';
 import { serializableDefsFor } from '../../gl/fx/effects';
@@ -276,7 +276,7 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
       const lineStart = wait > 0 ? Math.min(end - 1, frame(b0 + wait)) : start;
       if (lineStart > start) lineEntries.push({ section: i, afterSec: Math.round(((lineStart - start) / fps) * 100) / 100 });
       r!.style.build({
-        W, H, fps, start: lineStart, end, beats: b1 - b0 - (lineStart > start ? wait : 0), text: s.text, params: r!.textParams, seed: seed + i,
+        W, H, fps, start: lineStart, end, beats: b1 - b0 - (lineStart > start ? wait : 0), text: styleText(r!.style.id, s.text), params: r!.textParams, seed: seed + i,
         beatFrame: (b) => Math.min(end, Math.max(lineStart, frame(b0 + (lineStart > start ? wait : 0) + b))), id: (...p) => id('text', ...p), lane: (n) => `T${1 + n}`,
         emit: (a) => {
           const flashes = FLASHING_MOVES.has(move.id) && s.params?.flash !== false;
@@ -299,7 +299,7 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
       // look effect ids keep their look_ prefix so the Looks panel can replace them later
       ...lookList.map((e) => ({ ...e, overrides: { ...e.overrides } })),
     ] }));
-    if (s.text && r!.style && isClipTextStyle(r!.style)) clipText(i, r!.style.clipEffect({ W, H, fps, start, end, beats: b1 - b0, text: s.text, params: r!.textParams, seed: seed + i, beatFrame: frame, id, lane: () => 'T1', emit: () => {}, warn: () => {} }), s.text, id('textfx'));
+    if (s.text && r!.style && isClipTextStyle(r!.style)) clipText(i, r!.style.clipEffect({ W, H, fps, start, end, beats: b1 - b0, text: styleText(r!.style.id, s.text), params: r!.textParams, seed: seed + i, beatFrame: frame, id, lane: () => 'T1', emit: () => {}, warn: () => {} }), s.text, id('textfx'));
     // the way in from the section before
     if (s.transition && i > 0) {
       const lastPrev = lastBase(i - 1);
@@ -307,7 +307,14 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
       const custom = getCustomTransition(s.transition);
       const spec = RECIPE_TRANSITIONS[s.transition] ?? { type: 'custom-shader' as const, seconds: 0.5 };
       if (lastPrev && firstHere && lastPrev.startFrame + lastPrev.item.durationInFrames === firstHere.startFrame) {
-        const length = Math.max(2, Math.min(Math.round(spec.seconds * (rule?.transition ?? 1) * fps), Math.floor(Math.min(lastPrev.item.durationInFrames, firstHere.item.durationInFrames) / 2)));
+        const wanted = Math.round(spec.seconds * (rule?.transition ?? 1) * fps);
+        const length = Math.max(2, Math.min(wanted, Math.floor(Math.min(lastPrev.item.durationInFrames, firstHere.item.durationInFrames) / 2)));
+        // a transition gets at most half the shorter shot beside it: next to a flash cut or a velocity piece it shrank to
+        // 2-7 frames and played as a plain cut (kaleido-spin 7, colour-burn 3, paint-drip 2 at 60 fps, run of 2026-11-30)
+        if (length < wanted * 0.6 && length < fps * 0.25) {
+          const short = lastPrev.item.durationInFrames <= firstHere.item.durationInFrames ? `the last shot of section ${i - 1} (${previous?.move ?? '?'})` : `the first shot of section ${i} (${move.id})`;
+          warnings.push(`sections[${i}]: the ${s.transition} transition plays only ${length} frames (${(length / fps).toFixed(2)} s, it wants ${(wanted / fps).toFixed(2)} s) because ${short} lasts ${((Math.min(lastPrev.item.durationInFrames, firstHere.item.durationInFrames)) / fps).toFixed(2)} s; it will look like a plain cut. Put it between shots of at least ${((wanted * 2) / fps).toFixed(1)} s (a cut, hold or speed-ramp), or let the move's own entrance be the change.`);
+        }
         actions.push(...addRecipeTransition(spec, {
           type: 'addTransition', id: id('tr-in'), incomingItemId: firstHere.item.id, transType: spec.type, durationInFrames: length,
           ...(custom ? { custom: { frag: custom.frag, uniforms: customTransitionUniforms(custom), label: custom.label } } : {}),
@@ -339,7 +346,7 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
     const b = frame(spans[o.to]!.b1);
     const params = resolveParams(style.params, o.params, `overlays[${k}]`, warnings);
     if (isClipTextStyle(style)) {
-      for (let sct = o.from; sct <= o.to; sct += 1) clipText(sct, style.clipEffect({ W, H, fps, start: a, end: b, beats: 0, text: o.text, params, seed, beatFrame: frame, id: (...p) => stableId('rs-dir', tag, seed, 'overlay', k, ...p), lane: () => 'T1', emit: () => {}, warn: () => {} }), o.text, stableId('rs-dir', tag, seed, 'overlay', k, sct));
+      for (let sct = o.from; sct <= o.to; sct += 1) clipText(sct, style.clipEffect({ W, H, fps, start: a, end: b, beats: 0, text: styleText(style.id, o.text), params, seed, beatFrame: frame, id: (...p) => stableId('rs-dir', tag, seed, 'overlay', k, ...p), lane: () => 'T1', emit: () => {}, warn: () => {} }), o.text, stableId('rs-dir', tag, seed, 'overlay', k, sct));
       return;
     }
     if (style.id === BAND_STYLE_ID) {
@@ -350,7 +357,7 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
       }
     }
     style.build({
-      W, H, fps, start: a, end: b, beats: spans[o.to]!.b1 - spans[o.from]!.b0, text: o.text, params, seed: seed + 100 + k,
+      W, H, fps, start: a, end: b, beats: spans[o.to]!.b1 - spans[o.from]!.b0, text: styleText(style.id, o.text), params, seed: seed + 100 + k,
       beatFrame: (x) => Math.min(b, Math.max(a, frame(spans[o.from]!.b0 + x))), id: (...p) => stableId('rs-dir', tag, seed, 'overlay', k, ...p),
       lane: (n) => `T${1 + SECTION_TEXT_LANES * (k + 1) + n}`, emit: (x) => actions.push(tagLine(o.behind ? markBehind(x) : x, `o${k + 1}`, o.text, style.id)), warn: (m) => warnings.push(`overlays[${k}]: ${m}`),
     });

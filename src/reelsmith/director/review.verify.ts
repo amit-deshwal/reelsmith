@@ -39,7 +39,19 @@ assert.deepEqual(repeats.map((x) => x.section), [5], 'only the section starting 
 const calm: any = { ...plain, sections: [{ move: 'cut', clips: ['a', 'b'] }, { move: 'hold', clips: ['d'], text: 'sat on the edge and took in the view' }, { move: 'hold', clips: ['e'] }] };
 assert.ok(!reviewDirectorPlan({ plan: calm, spans: spans([4, 5.6, 3]), musicStartSec: 0, song: { seconds: 20, bpm: 107 } }).some((x) => /one shot/.test(x.issue)), 'a calm hold may last as long as its line needs');
 const tooLong = reviewDirectorPlan({ plan: calm, spans: spans([4, 8, 3]), musicStartSec: 0, song: { seconds: 20, bpm: 107 } }).find((x) => /one shot/.test(x.issue));
-assert.match(tooLong!.fix, /no shorter than 2\.8 s/, 'the fix never asks for a hold too short to read');
+assert.match(tooLong!.fix, /no shorter than 3\.4 s/, 'the fix never asks for a hold too short to read');
+// run of 2026-11-30: the hook "3 DAYS. *5 CLOSE FRIENDS*." with its kicker "GOA · AFTER 2 YEARS" was up 1.9 s
+{
+  const hook: any = { ...plain, sections: [{ move: 'zoom-punch', clips: ['a', 'b'], text: '3 DAYS. *5 CLOSE FRIENDS*.', textStyle: 'punch-caps', params: { kicker: 'GOA · AFTER 2 YEARS' } }, { move: 'cut', clips: ['c', 'd'] }, { move: 'velocity', clips: ['e'] }] };
+  const short = reviewDirectorPlan({ plan: hook, spans: spans([1.9, 1.9, 4]), song: { seconds: 20, bpm: 125 } }).find((x) => /too fast to read/.test(x.issue));
+  assert.equal(short?.section, 0);
+  assert.match(short!.issue, /9 words on screen for 1\.9 s.*about 3\.4 s/);
+  assert.ok(!/\*/.test(short!.issue), 'the accent marks are not quoted back');
+  // the same words as an overlay across both sections (3.8 s) read fine; over one section they do not
+  const overlay = (to: number): any => ({ ...plain, sections: hook.sections.map((x: any) => ({ move: x.move, clips: x.clips })), overlays: [{ text: '3 DAYS. *5 CLOSE FRIENDS*.', style: 'punch-caps', from: 0, to, params: { kicker: 'GOA · AFTER 2 YEARS' } }] });
+  assert.ok(!reviewDirectorPlan({ plan: overlay(1), spans: spans([1.9, 1.9, 4]), song: { seconds: 20, bpm: 125 } }).some((x) => /too fast to read/.test(x.issue)));
+  assert.ok(reviewDirectorPlan({ plan: overlay(0), spans: spans([1.9, 1.9, 4]), song: { seconds: 20, bpm: 125 } }).some((x) => x.section === 0 && /too fast to read/.test(x.issue)));
+}
 // graphics: two at once, and a chat over a burst of cuts
 {
   const sections = [{ move: 'hold', beats: 8 }, { move: 'flash-cuts', beats: 4 }, { move: 'hold', beats: 8 }] as ReelPlan['sections'];

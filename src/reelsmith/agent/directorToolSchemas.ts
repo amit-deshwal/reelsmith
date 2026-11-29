@@ -167,7 +167,7 @@ export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
           type: 'array', description: 'The defects this round fixes, worst first (at most three).',
           items: { type: 'object', properties: { section: { type: 'number' }, at: { type: 'number', description: 'Reel second where it shows.' }, evidence: { type: 'string', description: 'The image and what it shows, or the finding.' }, fix: { type: 'string' } }, required: ['section', 'at', 'evidence', 'fix'] },
         },
-        request: { type: 'string', description: 'For a change the user asked for: their words.' },
+        request: { type: 'string', description: 'For a change the user asked for: their words (always pass them: a user\'s request starts a new count of fix rounds).' },
         sections: { type: 'object', additionalProperties: { type: 'object' }, description: 'Section index ("2") to the whole new section, in the build\'s section shape (move, beats, clips "#n@t", text, textStyle, params, transition, effects...).' },
         plan: { type: 'object', description: 'Reel-wide changes: look, sfx, musicStart, overlays, graphics or tone (each replaces the old value).' },
       },

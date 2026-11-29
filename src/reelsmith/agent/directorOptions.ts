@@ -90,23 +90,27 @@ export function songSuggestion(g: { beatTimesSec: number[]; downbeatIndex: numbe
   if (requestedStartSec !== undefined && Number.isFinite(requestedStartSec) && requestedStartSec >= 0) startIdx = nearest(requestedStartSec);
   const musicStart = Math.round((beats[startIdx] ?? 0) * 100) / 100;
   const beatsFor18s = Math.max(16, Math.round((18 * bpm) / 60 / 4) * 4);
+  // the reel the user asked for (30 s): the energy, phrases and vocals cover all of it, not the first 18 s (a 30 s reel
+  // was cut with the song mapped to beat 36 of 64, so its last 12 s were planned blind, run of 2026-11-30)
+  const beatsForReel = reel.seconds && reel.seconds > 0 ? Math.max(8, Math.round((reel.seconds * bpm) / 60 / 4) * 4) : beatsFor18s;
+  const span = reel.seconds && reel.seconds > 0 ? beatsForReel + 8 : Math.round(beatsFor18s * 1.5);
   const dropAtBeat = g.dropSec !== undefined ? nearest(g.dropSec) - startIdx : undefined;
   // RS-1224: quiet and loud bars over the reel and a little past it, so the pace can follow the song
-  const map = songMap(g.energyPerBeat, startIdx, g.beatsPerBar ?? 4, Math.min(16, Math.ceil((beatsFor18s * 1.5) / (g.beatsPerBar ?? 4))));
-  const phrases = phraseGrid(beats, first, g.energyPerBeat, startIdx, beatsFor18s, g.beatsPerBar ?? 4);
+  const map = songMap(g.energyPerBeat, startIdx, g.beatsPerBar ?? 4, Math.min(24, Math.ceil(span / (g.beatsPerBar ?? 4))));
+  const phrases = phraseGrid(beats, first, g.energyPerBeat, startIdx, beatsForReel, g.beatsPerBar ?? 4);
   // M12: the beats of the reel where the singer starts a phrase (from the song's transcript)
   const clock = beatClock({ beatTimesSec: beats } as never, musicStart);
-  const vocals = vocalStartsSec.length ? vocalBeats(reelVocalStarts(vocalStartsSec, musicStart, clock(beatsFor18s * 1.5)), clock, Math.round(beatsFor18s * 1.5)) : [];
+  const vocals = vocalStartsSec.length ? vocalBeats(reelVocalStarts(vocalStartsSec, musicStart, clock(span)), clock, span) : [];
   // RS-1279: the song's sections named (intro, verse, build, chorus, bridge, outro; drops marked), and the ones this
   // reel plays from musicStart in reel beats, with where its payoff belongs (the first chorus or drop after the start)
   // RS-1294: the song model's sections when it has analysed the song, else the rule's (they need the chroma)
   const found = g.structure || g.chroma ? namedSections({ ...g, durationSec: seconds }) : null;
   const sections = found?.sections ?? null;
   const reelBeats = Math.round(((reel.seconds && reel.seconds > 0 ? reel.seconds : 18) * bpm) / 60);
-  const inReel = sections ? reelSections(sections, beats, musicStart, Math.max(reelBeats, beatsFor18s)) : [];
+  const inReel = sections ? reelSections(sections, beats, musicStart, Math.max(reelBeats, reel.seconds ? 0 : beatsFor18s)) : [];
   const payoff = heroSection(inReel);
   return {
-    musicStart, beatsFor18s, ...(dropAtBeat !== undefined && dropAtBeat > 0 && dropAtBeat < beatsFor18s ? { dropAtBeat } : {}),
+    musicStart, beatsFor18s, ...(reel.seconds && reel.seconds > 0 ? { beatsForReel } : {}), ...(dropAtBeat !== undefined && dropAtBeat > 0 && dropAtBeat < beatsForReel ? { dropAtBeat } : {}),
     ...(map ? { energy: songMapText(map) } : {}),
     ...(phrases ? { phrases } : {}),
     ...(vocals.length ? { vocalsAtBeat: vocals.slice(0, 24) } : {}),
@@ -115,7 +119,7 @@ export function songSuggestion(g: { beatTimesSec: number[]; downbeatIndex: numbe
     ...(sections ? { sections: songSectionsText(sections.slice(0, 24)), sectionsBy: found!.source === 'model' ? 'song model' : 'repetition rule (the song model has not analysed this song)' } : {}),
     ...(inReel.length ? { reelSections: reelSectionsText(inReel) } : {}),
     ...(payoff ? { payoffAtBeat: payoff.beat } : {}),
-    note: `musicStart ${musicStart}; about ${beatsFor18s} beats for 18 s${dropAtBeat !== undefined && dropAtBeat > 0 && dropAtBeat < beatsFor18s ? `; the drop is beat ${dropAtBeat} of the reel: start the peak section there` : ''}${payoff ? `; the ${payoff.drop ? 'drop' : 'chorus'} comes in on reel beat ${payoff.beat}: the payoff part starts there` : ''}`,
+    note: `musicStart ${musicStart}; ${reel.seconds && reel.seconds > 0 ? `about ${beatsForReel} beats for the ${reel.seconds} s asked` : `about ${beatsFor18s} beats for 18 s`}${dropAtBeat !== undefined && dropAtBeat > 0 && dropAtBeat < beatsForReel ? `; the drop is beat ${dropAtBeat} of the reel: start the peak section there` : ''}${payoff ? `; the ${payoff.drop ? 'drop' : 'chorus'} comes in on reel beat ${payoff.beat}: the payoff part starts there` : ''}`,
   };
 }
 
@@ -386,7 +390,7 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
     } : {}),
     songs: importedSongs.map(song),
     libraryMusic: libraryMusic(ctx).map(song),
-    songHint: 'Use each song\'s suggest: musicStart as given (it follows songFrom, snapped to a beat; without one it is the first of bestParts, the song\'s best part for this reel, scored on its chorus, a drop and how soon it peaks; take another of bestParts only when the story needs it, and set musicStart to it); sections adding up to beatsFor18s (adjust for their length), and the peak at dropAtBeat. Phrases give 4-bar and 8-bar boundaries from musicStart; for any other start, use songFourBarSec. energyByBeat is 1 quiet to 5 loud from musicStart. Place scene, title and drop changes on phrase boundaries where the story and song allow. sections names the song\'s parts (intro, verse, build, chorus, bridge, outro; "(drop)" where the song jumps in); reelSections gives the ones this reel plays in reel beats, and payoffAtBeat the beat its chorus or drop comes in: start the drop or payoff part there, and let the build run into it. vocalsAtBeat: beats where the singer starts a phrase; a line\'s section starting there (or a beat or two before: the line waits for the voice) lands its words with the singer.',
+    songHint: 'Use each song\'s suggest: musicStart as given (it follows songFrom, snapped to a beat; without one it is the first of bestParts, the song\'s best part for this reel, scored on its chorus, a drop and how soon it peaks; take another of bestParts only when the story needs it, and set musicStart to it); sections adding up to beatsForReel when the user named a length (else about beatsFor18s), and the peak at dropAtBeat. Phrases give 4-bar and 8-bar boundaries from musicStart; for any other start, use songFourBarSec. energyByBeat is 1 quiet to 5 loud from musicStart. Place scene, title and drop changes on phrase boundaries where the story and song allow. sections names the song\'s parts (intro, verse, build, chorus, bridge, outro; "(drop)" where the song jumps in); reelSections gives the ones this reel plays in reel beats, and payoffAtBeat the beat its chorus or drop comes in: start the drop or payoff part there, and let the build run into it. vocalsAtBeat: beats where the singer starts a phrase; a line\'s section starting there (or a beat or two before: the line waits for the voice) lands its words with the singer.',
     ...(custom.length ? { customShaders: custom } : {}),
     ...(reference ? { reference: { measured: reference.line, sheet: reference.image ? `the last image: the reference, one cell a shot (cells "r·seconds")` : 'no sheet of the reference (frames unavailable)', use: 'Study it for its pace, colour, type, composition and motion; write the treatment\'s styleGuide from it. Never copy its subjects, words or logos, and never cast it.' } } : {}),
     ...(brand ? { brand: brandKitText(brand) } : {}),

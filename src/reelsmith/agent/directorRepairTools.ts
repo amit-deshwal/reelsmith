@@ -139,6 +139,17 @@ export function needsRebuild(request: string): boolean {
   return clips || length;
 }
 
+/**
+ * The round this fix is. A change the user asks for starts a new count: the rounds after a critique are the agent's own,
+ * and a later chat message ("the clip at 0:04 is just the car's handle") is the user's. Counted across messages, one
+ * reel's fourth request came back "round 5 of 3" and told the agent to stop before it checked its fix (run of 2026-11-30).
+ * The user's words come as `request`, or as a defect whose evidence quotes them ("user: ...").
+ */
+export function fixRound(previous: number | undefined, request: unknown, defects: ReadonlyArray<{ evidence: string }>): number {
+  const asked = (typeof request === 'string' && request.trim() !== '') || defects.some((d) => /^\s*(the\s+)?user\b/i.test(d.evidence));
+  return asked ? 1 : (previous ?? 0) + 1;
+}
+
 export async function directorFix(args: Record<string, unknown>, ctx: AgentContext, deps: ReelsDeps): Promise<unknown> {
   const id = projectId(ctx);
   const session = restoreDirectorSession(id, ctx.getState().items as never);
@@ -163,13 +174,13 @@ export async function directorFix(args: Record<string, unknown>, ctx: AgentConte
   if (typeof args.request === 'string' && needsRebuild(args.request)) {
     return { error: `"${args.request.slice(0, 120)}" needs a rebuild, not a fix: a fix only swaps shots inside the sections there are. Call reels_director_options again (cached: it returns at once when the media did not change), then reels_director_build with replaceTimeline true, the length in brief, and brief.useAll true when they want all their clips (add flash-cuts or zoom-punch sections so every clip fits).` };
   }
-  const rounds = (built.fixes ?? 0) + 1;
   if (args.defects === undefined && typeof args.request !== 'string') return { error: 'Say why: `defects` (from the critique: section, at, evidence, fix) or `request` (the user\'s words for this change).' };
   let defects: ReturnType<typeof parseDefects> | undefined;
   if (args.defects !== undefined) {
     defects = parseDefects(args.defects, n, built.spans);
     if (!defects.ok) return { error: `The defects are incomplete: ${defects.errors.join('; ')}` };
   }
+  const rounds = fixRound(built.fixes, args.request, defects?.ok ? defects.defects : []);
   const changed = new Set<number>();
   const sections = built.plan.sections.map((s) => ({ ...s }));
   for (const [key, section] of Object.entries(raw)) {

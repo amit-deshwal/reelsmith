@@ -36,6 +36,19 @@ const hasPeak = (s: ReelPlan['sections'][number]) => PEAK_MOVES.has(s.move) || s
   || (s.transition !== undefined && PEAK_TRANSITIONS.has(s.transition))
   || (s.effects ?? []).some((e) => e.timing === 'drop' || e.timing === 'beat');
 
+/**
+ * A line on screen too briefly to read: about 3 words a second plus a moment to notice it. Its kicker counts too. The
+ * hook "GOA · AFTER 2 YEARS" over "3 DAYS. 5 CLOSE FRIENDS." was up 1.9 s and passed the old words-a-second check on
+ * the main line alone (run of 2026-11-30); the user saw it flash by.
+ */
+export function readingFinding(text: string, kicker: unknown, seconds: number): string | null {
+  const count = (t: string) => t.replace(/[*/·|]/g, ' ').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+  const words = count(text) + (typeof kicker === 'string' ? count(kicker) : 0);
+  const need = 0.6 + words / 3.2;
+  if (!words || seconds >= need - 0.05) return null;
+  return `"${text.replace(/\*/g, '')}"${typeof kicker === 'string' && kicker.trim() ? ` (with its kicker)` : ''} is ${words} words on screen for ${seconds.toFixed(1)} s, too fast to read: it needs about ${need.toFixed(1)} s`;
+}
+
 export function reviewDirectorPlan(r: ReviewInput): ReviewFinding[] {
   const out: ReviewFinding[] = [];
   const { plan, spans } = r;
@@ -90,13 +103,20 @@ export function reviewDirectorPlan(r: ReviewInput): ReviewFinding[] {
     const words = s.text ? s.text.split(/\s+/).filter(Boolean).length : 0;
     // a held shot under a line is a quiet moment: it may last as long as the line takes to read calmly and look at
     if (longest > Math.max(4, beatSec * 8, words / 2 + 2) && k !== plan.sections.length - 1) {
-      const floor = words ? ` (no shorter than ${(words / 3.2).toFixed(1)} s: its line needs that long to read)` : '';
+      const floor = words ? ` (no shorter than ${(0.6 + words / 3.2).toFixed(1)} s: its line needs that long to read)` : '';
       out.push({ section: k, issue: `section ${k} (${s.move}) shows one shot for ${longest.toFixed(1)} s`, fix: `cut it every 2 beats, shorten it${floor}, or give it a slow move (photo-3d, a fade-timed effect)` });
     }
     // reading speed: about 3 words a second is the most people read on a moving picture
     if (s.text) {
-      if (words / Math.max(0.5, len) > 3.2) out.push({ section: k, issue: `"${s.text}" is ${words} words in ${len.toFixed(1)} s, too fast to read`, fix: 'shorten the line (keep the user\'s words, drop some) or give the section more beats' });
+      const read = readingFinding(s.text, s.params?.kicker, len);
+      if (read) out.push({ section: k, issue: read, fix: 'shorten the line (keep the user\'s words, drop some) or give the section more beats' });
     }
+  });
+  // the same for a line laid over several sections
+  (plan.overlays ?? []).forEach((o) => {
+    const len = (spans[o.to]?.to ?? 0) - (spans[o.from]?.from ?? 0);
+    const read = len > 0 ? readingFinding(o.text, o.params?.kicker, len) : null;
+    if (read) out.push({ section: o.from, issue: read, fix: 'run the overlay over the next section too (a larger `to`), or shorten the line' });
   });
   // a line meant to go behind a person needs a style big enough to be seen around them
   plan.sections.forEach((s, k) => {

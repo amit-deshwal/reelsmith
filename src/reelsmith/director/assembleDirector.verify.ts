@@ -402,4 +402,24 @@ assert.ok(volumes(music).every((v) => v === 0), 'under a song the clips are mute
   }
   assert.deepEqual(dropped.sort(), [...NO_EDGE_MOVES].sort());
 }
+
+// a transition beside a flash cut gets half that shot (a few frames): the build says it will read as a plain cut
+{
+  const squeezed = bad({ ratio: '9:16', music: 'song', sections: [{ move: 'flash-cuts', beats: 2, clips: ['trail', 'climb', 'group', 'camp'] }, { move: 'hold', beats: 4, clips: ['ridge'], transition: 'spin-zoom' }] });
+  assert.match(squeezed, /sections\[1\]: the spin-zoom transition plays only \d frames .*look like a plain cut/);
+  const roomy = bad({ ratio: '9:16', music: 'song', sections: [{ move: 'hold', beats: 4, clips: ['fort'] }, { move: 'hold', beats: 4, clips: ['ridge'], transition: 'spin-zoom' }] });
+  assert.doesNotMatch(roomy, /plays only/);
+}
+// *accent* marks are punch-caps' syntax: any other style draws the words without the asterisks
+{
+  const line = (textStyle: string) => {
+    const p = parsePlan({ ratio: '9:16', music: 'song', sections: [{ move: 'hold', beats: 4, clips: ['fort'], text: 'CLUBBING. *DANCING LIKE MAD*.', textStyle }] });
+    assert.ok(p.ok);
+    const r = assemble({ recipe: directorRecipe((p as { plan: ReelPlan }).plan), clips, music, texts: {}, params: {}, seed: 3, plan: (p as { plan: ReelPlan }).plan });
+    assert.ok(r.action, r.report.warnings.join('; '));
+    return ((r.action!.actions as any[]).find((a) => a.type === 'add' && a.item.kind === 'motion-graphic')?.item.props.text ?? '') as string;
+  };
+  assert.equal(line('slam').replace(/\s+/g, ' '), 'CLUBBING. DANCING LIKE MAD.');
+  assert.ok(!line('neon').includes('*'));
+}
 console.log('assembleDirector.verify: ok');
