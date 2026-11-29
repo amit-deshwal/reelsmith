@@ -19,7 +19,7 @@ import { effectMixFor, momentParamsFor } from './effectTiming';
 import { isSfxCue, sfxActions, TRANSITION_CUES, type SfxEvent } from './sfx';
 import { serializableDefsFor } from '../../gl/fx/effects';
 import { customTransitionUniforms, getCustomTransition } from '../../gl/customTransitions';
-import { addRecipeTransition, RECIPE_TRANSITIONS } from '../assembler/transitions';
+import { addRecipeTransition, fitTransition, RECIPE_TRANSITIONS } from '../assembler/transitions';
 import { lookById, lookEffects } from '../looks';
 import { focusForRange } from '../titleClear';
 import { buildGraphics, coverFocus } from './graphics';
@@ -307,14 +307,7 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
       const custom = getCustomTransition(s.transition);
       const spec = RECIPE_TRANSITIONS[s.transition] ?? { type: 'custom-shader' as const, seconds: 0.5 };
       if (lastPrev && firstHere && lastPrev.startFrame + lastPrev.item.durationInFrames === firstHere.startFrame) {
-        const wanted = Math.round(spec.seconds * (rule?.transition ?? 1) * fps);
-        const length = Math.max(2, Math.min(wanted, Math.floor(Math.min(lastPrev.item.durationInFrames, firstHere.item.durationInFrames) / 2)));
-        // a transition gets at most half the shorter shot beside it: next to a flash cut or a velocity piece it shrank to
-        // 2-7 frames and played as a plain cut (kaleido-spin 7, colour-burn 3, paint-drip 2 at 60 fps, run of 2026-11-30)
-        if (length < wanted * 0.6 && length < fps * 0.25) {
-          const short = lastPrev.item.durationInFrames <= firstHere.item.durationInFrames ? `the last shot of section ${i - 1} (${previous?.move ?? '?'})` : `the first shot of section ${i} (${move.id})`;
-          warnings.push(`sections[${i}]: the ${s.transition} transition plays only ${length} frames (${(length / fps).toFixed(2)} s, it wants ${(wanted / fps).toFixed(2)} s) because ${short} lasts ${((Math.min(lastPrev.item.durationInFrames, firstHere.item.durationInFrames)) / fps).toFixed(2)} s; it will look like a plain cut. Put it between shots of at least ${((wanted * 2) / fps).toFixed(1)} s (a cut, hold or speed-ramp), or let the move's own entrance be the change.`);
-        }
+        const length = fitTransition({ wanted: Math.round(spec.seconds * (rule?.transition ?? 1) * fps), prevFrames: lastPrev.item.durationInFrames, nextFrames: firstHere.item.durationInFrames, fps, section: i, transition: s.transition, prevMove: previous?.move, move: move.id }, warnings);
         actions.push(...addRecipeTransition(spec, {
           type: 'addTransition', id: id('tr-in'), incomingItemId: firstHere.item.id, transType: spec.type, durationInFrames: length,
           ...(custom ? { custom: { frag: custom.frag, uniforms: customTransitionUniforms(custom), label: custom.label } } : {}),

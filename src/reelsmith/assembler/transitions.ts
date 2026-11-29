@@ -54,3 +54,17 @@ export const RECIPE_TRANSITIONS: Record<string, Spec> = {
 export function addRecipeTransition(spec: Spec, add: Extract<AtomicAction, { type: 'addTransition' }>): AtomicAction[] {
   return spec.direction ? [add, { type: 'setTransition', id: add.id, patch: { direction: spec.direction } }] : [add];
 }
+
+/**
+ * A transition gets at most half the shorter shot beside it. Next to a flash cut or a velocity piece it shrank to 2-7
+ * frames and played as a plain cut (kaleido-spin 7, colour-burn 3, paint-drip 2 at 60 fps, run of 2026-11-30), so the
+ * build says so (in `warnings`) and where it would play.
+ */
+export function fitTransition(o: { wanted: number; prevFrames: number; nextFrames: number; fps: number; section: number; transition: string; prevMove?: string; move: string }, warnings: string[]): number {
+  const shorter = Math.min(o.prevFrames, o.nextFrames);
+  const length = Math.max(2, Math.min(o.wanted, Math.floor(shorter / 2)));
+  if (!(length < o.wanted * 0.6 && length < o.fps * 0.25)) return length;
+  const short = o.prevFrames <= o.nextFrames ? `the last shot of section ${o.section - 1} (${o.prevMove ?? '?'})` : `the first shot of section ${o.section} (${o.move})`;
+  warnings.push(`sections[${o.section}]: the ${o.transition} transition plays only ${length} frames (${(length / o.fps).toFixed(2)} s, it wants ${(o.wanted / o.fps).toFixed(2)} s) because ${short} lasts ${(shorter / o.fps).toFixed(2)} s; it will look like a plain cut. Put it between shots of at least ${((o.wanted * 2) / o.fps).toFixed(1)} s (a cut, hold or speed-ramp), or let the move's own entrance be the change.`);
+  return length;
+}
