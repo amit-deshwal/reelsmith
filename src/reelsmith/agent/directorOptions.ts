@@ -15,6 +15,7 @@ import { directorSession, updateDirectorSession } from '../director/directorSess
 import { referenceLine, referenceProfile } from '../director/reference';
 import { songMap, songMapText } from '../director/songMap';
 import { songWindows, type SongWindowSong } from '../director/songWindow';
+import { heroSection, reelSections, reelSectionsText, songSections, songSectionsText } from '../director/songSections';
 import { beatThisSongGrid, phraseGrid } from '../director/phraseGrid';
 import { beatClock } from '../director/assembleDirector';
 import { reelVocalStarts, vocalBeats } from '../director/vocalEntry';
@@ -94,6 +95,12 @@ export function songSuggestion(g: { beatTimesSec: number[]; downbeatIndex: numbe
   // M12: the beats of the reel where the singer starts a phrase (from the song's transcript)
   const clock = beatClock({ beatTimesSec: beats } as never, musicStart);
   const vocals = vocalStartsSec.length ? vocalBeats(reelVocalStarts(vocalStartsSec, musicStart, clock(beatsFor18s * 1.5)), clock, Math.round(beatsFor18s * 1.5)) : [];
+  // RS-1279: the song's sections named (intro, verse, build, chorus, bridge, outro; drops marked), and the ones this
+  // reel plays from musicStart in reel beats, with where its payoff belongs (the first chorus or drop after the start)
+  const sections = g.chroma ? songSections({ ...g, durationSec: seconds }) : null;
+  const reelBeats = Math.round(((reel.seconds && reel.seconds > 0 ? reel.seconds : 18) * bpm) / 60);
+  const inReel = sections ? reelSections(sections, beats, musicStart, Math.max(reelBeats, beatsFor18s)) : [];
+  const payoff = heroSection(inReel);
   return {
     musicStart, beatsFor18s, ...(dropAtBeat !== undefined && dropAtBeat > 0 && dropAtBeat < beatsFor18s ? { dropAtBeat } : {}),
     ...(map ? { energy: songMapText(map) } : {}),
@@ -101,7 +108,10 @@ export function songSuggestion(g: { beatTimesSec: number[]; downbeatIndex: numbe
     ...(vocals.length ? { vocalsAtBeat: vocals.slice(0, 24) } : {}),
     // the top three, the first is musicStart unless the user named a start
     ...(windows.length && g.chroma ? { bestParts: windows.map((w) => ({ musicStart: w.startSec, to: w.endSec, why: w.why.join('; ') })) } : {}),
-    note: `musicStart ${musicStart}; about ${beatsFor18s} beats for 18 s${dropAtBeat !== undefined && dropAtBeat > 0 && dropAtBeat < beatsFor18s ? `; the drop is beat ${dropAtBeat} of the reel: start the peak section there` : ''}`,
+    ...(sections ? { sections: songSectionsText(sections.slice(0, 24)) } : {}),
+    ...(inReel.length ? { reelSections: reelSectionsText(inReel) } : {}),
+    ...(payoff ? { payoffAtBeat: payoff.beat } : {}),
+    note: `musicStart ${musicStart}; about ${beatsFor18s} beats for 18 s${dropAtBeat !== undefined && dropAtBeat > 0 && dropAtBeat < beatsFor18s ? `; the drop is beat ${dropAtBeat} of the reel: start the peak section there` : ''}${payoff ? `; the ${payoff.drop ? 'drop' : 'chorus'} comes in on reel beat ${payoff.beat}: the payoff part starts there` : ''}`,
   };
 }
 
@@ -331,14 +341,14 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
     findQueries.length && search ? within(search({ queries: findQueries }, ctx, deps).catch(() => null), STAGE1_BUDGET.findMs).then((r) => r ?? { error: 'the visual model is still reading the clips: cast from the log and the sheets, or call reels_find_shots in a minute' }) : Promise.resolve(null),
   ]);
   const firstSong = importedSongs[0];
-  const sug = firstSong ? (beats.get(firstSong.id) as { bpm?: number; suggest?: { beatsFor18s: number; dropAtBeat?: number; phrases?: { fourBar?: { reelBeat: number }[] } } } | undefined) : undefined;
+  const sug = firstSong ? (beats.get(firstSong.id) as { bpm?: number; suggest?: { beatsFor18s: number; dropAtBeat?: number; payoffAtBeat?: number; reelSections?: string; phrases?: { fourBar?: { reelBeat: number }[] } } } | undefined) : undefined;
   const reference = refAsset ? await watchReference(refAsset, fps, assetFps, logClips, sug?.bpm, ctx, deps) : undefined;
   const brandResult = await brandWork;
   const brand = brandResult && !('error' in brandResult) ? brandResult : undefined;
   updateDirectorSession(projectId(ctx), {
     brand, timelineFps,
     fps, clips: logClips, treatment: undefined, lastBuild: undefined, askFirst: args.askFirst === true, gate: undefined, reference: reference ? { assetId: refAsset!.id, profile: reference.profile } : undefined,
-    ...(firstSong ? { song: { assetId: firstSong.id, ...(sug?.bpm ? { bpm: sug.bpm } : {}), ...(sug?.suggest ? { beatsFor18s: sug.suggest.beatsFor18s, ...(sug.suggest.dropAtBeat !== undefined ? { dropAtBeat: sug.suggest.dropAtBeat } : {}), ...(sug.suggest.phrases?.fourBar?.length ? { phraseBeats: sug.suggest.phrases.fourBar.map((p) => p.reelBeat) } : {}) } : {}) } } : {}),
+    ...(firstSong ? { song: { assetId: firstSong.id, ...(sug?.bpm ? { bpm: sug.bpm } : {}), ...(sug?.suggest ? { beatsFor18s: sug.suggest.beatsFor18s, ...(sug.suggest.dropAtBeat !== undefined ? { dropAtBeat: sug.suggest.dropAtBeat } : {}), ...(sug.suggest.payoffAtBeat !== undefined ? { payoffAtBeat: sug.suggest.payoffAtBeat, ...(sug.suggest.reelSections ? { reelSections: sug.suggest.reelSections } : {}) } : {}), ...(sug.suggest.phrases?.fourBar?.length ? { phraseBeats: sug.suggest.phrases.fourBar.map((p) => p.reelBeat) } : {}) } : {}) } } : {}),
   });
   const song = (a: MediaAsset) => ({ assetId: a.id, name: a.name, seconds: secs(a.durationInFrames, assetFps), ...(beats.get(a.id) ?? {}) });
   adoptCustomGraphics(ctx.getState().items as never);
@@ -362,7 +372,7 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
     ...(findQueries.length ? { shots: found && typeof found === 'object' && 'results' in found ? found : { unavailable: (found as { error?: string } | null)?.error ?? 'the visual model is not available: cast from the log and the sheets' } } : {}),
     songs: importedSongs.map(song),
     libraryMusic: libraryMusic(ctx).map(song),
-    songHint: 'Use each song\'s suggest: musicStart as given (it follows songFrom, snapped to a beat; without one it is the first of bestParts, the song\'s best part for this reel, scored on its chorus, a drop and how soon it peaks; take another of bestParts only when the story needs it, and set musicStart to it); sections adding up to beatsFor18s (adjust for their length), and the peak at dropAtBeat. Phrases give 4-bar and 8-bar boundaries from musicStart; for any other start, use songFourBarSec. energyByBeat is 1 quiet to 5 loud from musicStart. Place scene, title and drop changes on phrase boundaries where the story and song allow. vocalsAtBeat: beats where the singer starts a phrase; a line\'s section starting there (or a beat or two before: the line waits for the voice) lands its words with the singer.',
+    songHint: 'Use each song\'s suggest: musicStart as given (it follows songFrom, snapped to a beat; without one it is the first of bestParts, the song\'s best part for this reel, scored on its chorus, a drop and how soon it peaks; take another of bestParts only when the story needs it, and set musicStart to it); sections adding up to beatsFor18s (adjust for their length), and the peak at dropAtBeat. Phrases give 4-bar and 8-bar boundaries from musicStart; for any other start, use songFourBarSec. energyByBeat is 1 quiet to 5 loud from musicStart. Place scene, title and drop changes on phrase boundaries where the story and song allow. sections names the song\'s parts (intro, verse, build, chorus, bridge, outro; "(drop)" where the song jumps in); reelSections gives the ones this reel plays in reel beats, and payoffAtBeat the beat its chorus or drop comes in: start the drop or payoff part there, and let the build run into it. vocalsAtBeat: beats where the singer starts a phrase; a line\'s section starting there (or a beat or two before: the line waits for the voice) lands its words with the singer.',
     ...(custom.length ? { customShaders: custom } : {}),
     ...(reference ? { reference: { measured: reference.line, sheet: reference.image ? `the last image: the reference, one cell a shot (cells "r·seconds")` : 'no sheet of the reference (frames unavailable)', use: 'Study it for its pace, colour, type, composition and motion; write the treatment\'s styleGuide from it. Never copy its subjects, words or logos, and never cast it.' } } : {}),
     ...(brand ? { brand: brandKitText(brand) } : {}),

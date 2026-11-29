@@ -1,59 +1,17 @@
 import assert from 'node:assert/strict';
-import { songWindows, songWindowText, type SongWindowSong } from './songWindow';
+import { songWindows, songWindowText } from './songWindow';
+import { ballad, edm, hook, loudVerse, pop, song } from './songFixtures';
 import { songSuggestion } from '../agent/directorOptions';
 import { assembleDirector, directorRecipe } from './assembleDirector';
 import { reviewDirectorPlan } from './review';
 import type { AssemblyClip, AssemblyMusic } from '../assembler/types';
 import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
 
-// Synthetic songs with known parts: 120 bpm (a beat 0.5 s, a bar 2 s), each part a chord progression (one chord a
-// bar, as 12 pitch-class values), a loudness (optionally ramping) and a name. The chorus progression returns; verses
-// and bridges use their own chords.
-const CHORDS: Record<string, number[]> = {
-  C: [1, 0, 0, 0, 0.8, 0, 0, 0.9, 0, 0, 0, 0], G: [0, 0, 0.8, 0, 0, 0, 0, 1, 0, 0, 0, 0.9], Am: [0.8, 0, 0, 0, 0.9, 0, 0, 0, 0, 1, 0, 0], F: [0.9, 0, 0, 0, 0, 1, 0, 0, 0, 0.8, 0, 0],
-  Dm: [0, 0, 1, 0, 0, 0.8, 0, 0, 0, 0.9, 0, 0], Em: [0, 0, 0, 0, 1, 0, 0, 0.8, 0, 0, 0, 0.9], Bb: [0, 0, 0.8, 0, 0, 0.9, 0, 0, 0, 0, 1, 0], Eb: [0, 0, 0, 1, 0, 0, 0, 0.9, 0, 0, 0.8, 0],
-};
-const PROG = { chorus: ['F', 'G', 'C', 'Am'], verse: ['Am', 'Em', 'Dm', 'Em'], verse2: ['G', 'Em', 'G', 'Dm'], bridge: ['Bb', 'Eb', 'Bb', 'F'], intro: ['Am', 'Am', 'Dm', 'Dm'], drop: ['C', 'C', 'G', 'G'], build: ['Am', 'Am', 'Am', 'Am'] };
-type Part = { name: keyof typeof PROG; bars: number; energy: number; to?: number };
-
-function song(parts: Part[]): { g: SongWindowSong; at: Record<string, number[]> } {
-  const beatTimesSec: number[] = [], energyPerBeat: number[] = [], frames: number[][] = [];
-  const at: Record<string, number[]> = {};
-  let bar = 0;
-  let wobble = 1;
-  for (const p of parts) {
-    (at[p.name] ??= []).push(bar * 2);
-    for (let b = 0; b < p.bars; b += 1, bar += 1) {
-      const chord = CHORDS[PROG[p.name][b % 4]!]!;
-      const e = p.to === undefined ? p.energy : p.energy + ((p.to - p.energy) * b) / Math.max(1, p.bars - 1);
-      for (let k = 0; k < 4; k += 1) {
-        wobble = (wobble * 9301 + 49297) % 233280;
-        beatTimesSec.push(bar * 2 + k * 0.5);
-        energyPerBeat.push(e * (k === 0 ? 1.1 : 0.95) * (0.97 + 0.06 * (wobble / 233280)));
-      }
-      // 8 chroma frames a bar (0.25 s hop), with a little noise in every class
-      for (let f = 0; f < 8; f += 1) frames.push(chord.map((v, i) => Math.round((v + 0.1 * (((i * 7 + bar * 3 + f) % 5) / 5)) * 100) / 100));
-    }
-  }
-  return { g: { beatTimesSec, downbeatIndex: 0, beatsPerBar: 4, durationSec: bar * 2, energyPerBeat, chroma: { hopSec: 0.25, frames } }, at };
-}
-
 /** Does [from, to) hold at least `need` seconds of one of the spans [s, s + len)? */
 const holds = (w: { startSec: number; endSec: number }, starts: number[] | undefined, len: number, need: number) =>
   (starts ?? []).some((s) => Math.min(w.endSec, s + len) - Math.max(w.startSec, s) >= need - 1e-6);
 /** Does the window contain the moment t, with at least a bar of lead-in? */
 const contains = (w: { startSec: number; endSec: number }, starts: number[] | undefined) => (starts ?? []).some((t) => t >= w.startSec + 1.9 && t < w.endSec - 2);
-
-// 1. pop: intro, verse, chorus x3 with a bridge; the chorus (16 s each) must be in an 18 s pick
-const pop = song([{ name: 'intro', bars: 4, energy: 0.2 }, { name: 'verse', bars: 8, energy: 0.5 }, { name: 'chorus', bars: 8, energy: 0.95 }, { name: 'verse', bars: 8, energy: 0.5 }, { name: 'chorus', bars: 8, energy: 0.95 }, { name: 'bridge', bars: 8, energy: 0.4 }, { name: 'chorus', bars: 8, energy: 1 }, { name: 'intro', bars: 4, energy: 0.15 }]);
-// 2. EDM: build (ramping) into a drop, twice
-const edm = song([{ name: 'intro', bars: 8, energy: 0.25 }, { name: 'build', bars: 8, energy: 0.3, to: 0.6 }, { name: 'drop', bars: 8, energy: 1 }, { name: 'bridge', bars: 8, energy: 0.3 }, { name: 'build', bars: 8, energy: 0.3, to: 0.6 }, { name: 'drop', bars: 8, energy: 1 }, { name: 'intro', bars: 8, energy: 0.2 }]);
-// 3. a hook song that opens on its chorus
-const hook = song([{ name: 'chorus', bars: 8, energy: 0.9 }, { name: 'verse', bars: 8, energy: 0.5 }, { name: 'chorus', bars: 8, energy: 0.9 }, { name: 'verse2', bars: 8, energy: 0.5 }, { name: 'chorus', bars: 8, energy: 0.95 }, { name: 'intro', bars: 4, energy: 0.2 }]);
-// 4. a ballad with a long quiet intro and a late chorus
-const ballad = song([{ name: 'intro', bars: 16, energy: 0.1 }, { name: 'verse', bars: 16, energy: 0.35 }, { name: 'chorus', bars: 8, energy: 0.8 }, { name: 'verse2', bars: 8, energy: 0.35 }, { name: 'chorus', bars: 8, energy: 0.85 }, { name: 'intro', bars: 8, energy: 0.1 }]);
-// 5. loud verses almost as loud as the chorus: only the repeat tells them apart
-const loudVerse = song([{ name: 'intro', bars: 4, energy: 0.3 }, { name: 'verse', bars: 8, energy: 0.85 }, { name: 'chorus', bars: 8, energy: 0.9 }, { name: 'bridge', bars: 8, energy: 0.86 }, { name: 'chorus', bars: 8, energy: 0.9 }, { name: 'verse2', bars: 8, energy: 0.86 }, { name: 'intro', bars: 4, energy: 0.3 }]);
 
 const cases: Array<[string, typeof pop, (w: { startSec: number; endSec: number }) => boolean]> = [
   ['pop', pop, (w) => holds(w, pop.at.chorus, 16, 8)],

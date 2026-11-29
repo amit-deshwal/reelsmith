@@ -42,7 +42,7 @@ const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const mean = (xs: readonly number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
 const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
-function cosine(a: readonly number[] | undefined, b: readonly number[] | undefined): number {
+export function cosine(a: readonly number[] | undefined, b: readonly number[] | undefined): number {
   if (!a || !b) return 0;
   let ab = 0, aa = 0, bb = 0;
   for (let i = 0; i < a.length; i += 1) { ab += a[i]! * b[i]!; aa += a[i]! * a[i]!; bb += b[i]! * b[i]!; }
@@ -71,7 +71,7 @@ function scaler(xs: readonly number[], minSpan = 0): (x: number) => number {
 }
 
 /** Bars of the song from its first downbeat: start second, end second, loudness and chroma. */
-function songBars(g: SongWindowSong) {
+export function songBars(g: SongWindowSong) {
   const bpb = g.beatsPerBar ?? 4;
   const t = g.beatTimesSec;
   const bars: Array<{ beat: number; t0: number; t1: number; energy: number; chroma: number[] | null }> = [];

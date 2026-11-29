@@ -19,6 +19,9 @@ export { PLAIN_MOVES };
 
 import { TONES, type Tone } from '../../../shared/reelsmith/directorPlan';
 import { tasteBreaks, type TasteRule } from '../../../shared/reelsmith/taste';
+import { payoffOffSong } from './payoffCheck';
+
+export { payoffOffSong };
 
 export { TONES, type Tone };
 
@@ -206,7 +209,7 @@ export interface TreatmentContext {
   clips: readonly ShotLogClip[];
   fps: number;
   /** phraseBeats: reel beats where a 4-bar phrase starts (RS-1268), so the titles are planned where the build allows them */
-  song?: { bpm?: number; beatsFor18s?: number; dropAtBeat?: number; phraseBeats?: readonly number[] };
+  song?: { bpm?: number; beatsFor18s?: number; dropAtBeat?: number; phraseBeats?: readonly number[]; payoffAtBeat?: number; reelSections?: string };
   reference?: ReferenceProfile;
   /** RS-1239: a promo reel's brand kit: its words count as the user's, and the reel ends asking for its one action */
   brand?: { name: string; words: string; action?: string };
@@ -388,6 +391,9 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
       out.push({ issue: `the drop is beat ${ctx.song.dropAtBeat}; it lands ${start === ctx.song.dropAtBeat ? 'on' : 'inside'} part ${k} (${part.move})`, fix: `make a part start on beat ${ctx.song.dropAtBeat} with a peak move (velocity, zoom-punch, flash-cuts, speed-ramp, strips-reveal) and a drop-timed effect` });
     }
   }
+  // RS-1279: the payoff on the song's chorus or drop (when the drop check above did not already say it)
+  const payoffFinding = payoffOffSong(t, ctx.song);
+  if (payoffFinding) out.push(payoffFinding);
   // RS-1267/1268: the build refuses a new title off a 4-bar phrase (validatePlan's `phrase` rule), which cost every
   // trek run a turn (2026-11-07/08: "early start" on beat 4 with phrases on 12 and 28). Said here, the plan is written
   // right the first time: where the titles may start, and how many of them fit.

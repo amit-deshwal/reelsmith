@@ -25,6 +25,7 @@ import { motionRuleText } from '../director/motionRules';
 import { missingThings } from '../director/storyThings';
 import type { Defect } from '../director/critique';
 import { songMap } from '../director/songMap';
+import { heroSection, reelSections, songSections } from '../director/songSections';
 import { songReportLine } from '../exportMusic';
 import { brandAction, brandWords } from '../../../shared/reelsmith/brandKit';
 import { resolveVoiceover } from './directorVoiceover';
@@ -222,8 +223,12 @@ export async function runBuild(args: Record<string, unknown>, ctx: AgentContext,
   // RS-1224: the song bar by bar from where the reel starts it, for the pace check
   const startIdx = grid ? grid.beatTimesSec.findIndex((t) => t >= report.musicStartSec - 0.05) : -1;
   const map = grid && startIdx >= 0 ? songMap(grid.energyPerBeat, startIdx, grid.beatsPerBar, Math.ceil(report.totalFrames / fps / (60 / (song?.bpm ?? 120)) / grid.beatsPerBar) + 1) : null;
+  // RS-1279: where the song's chorus or drop comes in after the reel's start, for the payoff check
+  const songParts = grid?.chroma ? songSections(grid) : null;
+  const hero = songParts ? heroSection(reelSections(songParts, grid!.beatTimesSec, report.musicStartSec, grid!.beatTimesSec.length)) : undefined;
+  const payoff = hero ? { at: Math.round((hero.songSec - report.musicStartSec) * 100) / 100, name: hero.drop ? 'drop' : 'chorus' } : undefined;
   const findings = reviewDirectorPlan({
-    plan, spans, musicStartSec: report.musicStartSec, ...(song ? { song } : {}), ...(map ? { songMap: map } : {}),
+    plan, spans, musicStartSec: report.musicStartSec, ...(song ? { song } : {}), ...(map ? { songMap: map } : {}), ...(payoff ? { payoff } : {}),
     ...(report.eyeJumps?.length ? { eyeJumps: report.eyeJumps } : {}), ...(report.voices?.length ? { voices: report.voices } : {}),
   });
   // RS-1255: are the picks the best of the footage? Soft or dark stretches, and strong clips left out

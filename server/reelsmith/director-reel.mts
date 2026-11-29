@@ -29,6 +29,8 @@ import { bindTracks } from '../../src/reelsmith/trackBinding.ts';
 import { directorRecipe } from '../../src/reelsmith/director/assembleDirector.ts';
 import { resolveClipRef, songSuggestion } from '../../src/reelsmith/agent/directorTools.ts';
 import { pickFindings } from '../../src/reelsmith/director/pickAudit.ts';
+import { reviewDirectorPlan } from '../../src/reelsmith/director/review.ts';
+import { heroSection, reelSections, songSections } from '../../src/reelsmith/director/songSections.ts';
 import { finalizeForInstagram } from './instagramFinalize.ts';
 import { vocalPhraseStarts } from '../../src/reelsmith/director/vocalEntry.ts';
 import { noSoundCopy } from './noSoundCopy.ts';
@@ -120,6 +122,9 @@ if (rawPlan.musicStart === undefined && grid?.chroma) {
   const seconds = (rawPlan.sections ?? []).reduce((n: number, x: { seconds?: number; beats?: number }) => n + (x.seconds ?? (x.beats ?? 4) * beat), 0);
   const sug = songSuggestion(grid, Math.round(60 / beat), grid.durationSec, undefined, [], { seconds, ...(rawPlan.loop ? { loop: true } : {}) });
   for (const [i, p] of (sug.bestParts ?? []).entries()) console.log(`best part ${i + 1} for ${seconds.toFixed(1)} s: ${p.musicStart}-${p.to} s: ${p.why}`);
+  // RS-1279: the song's sections, and the ones the reel plays
+  if (sug.sections) console.log(`sections: ${sug.sections}`);
+  if (sug.reelSections) console.log(`in the reel: ${sug.reelSections}${sug.payoffAtBeat !== undefined ? `; payoff at beat ${sug.payoffAtBeat}` : ''}`);
 }
 const visual = assets;
 for (const s of rawPlan.sections ?? []) if (s.clips) s.clips = s.clips.map((r: string) => resolveClipRef(r, visual) ?? r);
@@ -155,6 +160,18 @@ for (const f of out.result.report.actionFits ?? []) console.log(`start moved for
 // RS-1255: the pick audit the build review runs in the app
 console.log(`pick audit: ${out.result.report.momentUse?.length ?? 0} shots checked against ${analysed.size} analysed clips`);
 for (const f of pickFindings({ used: out.result.report.momentUse ?? [], features: analysed, fps: FPS, usedIds: new Set(out.result.report.usedAssetIds), clipCount: assets.length, label: (id) => `#${assets.findIndex((a) => a.id === id) + 1}`, isImage: (id) => assets.find((a) => a.id === id)?.kind === 'image' })) console.log(`pick audit: ${f.issue} -> ${f.fix}`);
+// RS-1279: the build review's payoff check, as the app runs it (the peak against the song's chorus or drop)
+if (grid?.chroma) {
+  const parts = songSections(grid);
+  const hero = parts ? heroSection(reelSections(parts, grid.beatTimesSec, out.result.report.musicStartSec, grid.beatTimesSec.length)) : undefined;
+  const spans = sectionSpans(out.action.actions, plan.sections.length, FPS);
+  if (hero) {
+    const payoff = { at: Math.round((hero.songSec - out.result.report.musicStartSec) * 100) / 100, name: hero.drop ? 'drop' : 'chorus' };
+    const gaps = grid.beatTimesSec.slice(1).map((t, i) => t - grid.beatTimesSec[i]!).sort((a, b) => a - b);
+    const found = reviewDirectorPlan({ plan, spans, musicStartSec: out.result.report.musicStartSec, song: { seconds: grid.durationSec, bpm: Math.round(60 / gaps[Math.floor(gaps.length / 2)]!) }, payoff }).filter((f) => /misses it/.test(f.issue));
+    console.log(`payoff: the song's ${payoff.name} comes in at ${payoff.at} s of the reel; sections start at ${spans.map((x) => x.from.toFixed(2)).join(', ')} s${found.length ? `\npayoff: ${found.map((f) => `${f.issue} -> ${f.fix}`).join('; ')}` : ' (the peak is on it)'}`);
+  }
+}
 let h: History = { past: [], present: emptyProjectDoc(), future: [] };
 h = historyReduce(h, { type: 'batch', label: 'pool', actions: [...assets, song].map((asset) => ({ type: 'addAsset', asset })) } as never);
 // the run goes with the reel on its canvas, as the agent's build stamps it (the sheet and the cover read its sections)

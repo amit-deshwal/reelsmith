@@ -14,6 +14,8 @@ export interface ReviewInput {
   /** where the song starts in its own seconds, and its analysis */
   musicStartSec?: number;
   song?: { seconds: number; dropSec?: number; loudestSec?: number; bpm?: number; suggest?: { musicStart: number; bestParts?: Array<{ musicStart: number }> } };
+  /** RS-1279: reel seconds where the song's chorus or drop comes in (the first after the reel's start), and its name */
+  payoff?: { at: number; name: string };
   /** RS-1224: the song's loudness bar by bar from the reel start */
   songMap?: SongMap;
   /** RS-1228: how far the subject jumps across the frame at each fast cut (0 = same place, 1 = the frame's width) */
@@ -53,6 +55,18 @@ export function reviewDirectorPlan(r: ReviewInput): ReviewFinding[] {
       if (sec && !hasPeak(sec) && !(spans[k]!.from - at < 0.3 && plan.sections[k]?.transition)) {
         out.push({ section: k, issue: `the song's drop is at ${at.toFixed(1)} s of the reel, inside section ${k} (${sec.move}), which has no peak`, fix: `start a section on the drop with flash-cuts, zoom-punch or velocity, or give section ${k} an effect with timing "drop" (zoom-blur, light-rays) or a punchy transition` });
       }
+    }
+  }
+  // RS-1279: the reel's peak should land where the song's chorus or drop comes in (unless the drop check above, on the
+  // song's one detected drop, already looked at the same moment)
+  if (r.payoff && r.payoff.at > 0.5 && r.payoff.at < total - 0.5 && !(r.song?.dropSec !== undefined && Math.abs(r.song.dropSec - start - r.payoff.at) < 1)) {
+    const near = Math.max(0.6, (r.song?.bpm ? 60 / r.song.bpm : 0.5) * 1.1);
+    const peaks = plan.sections.map((s, k) => (k > 0 && hasPeak(s) ? k : -1)).filter((k) => k > 0);
+    const k = spans.findIndex((s) => r.payoff!.at >= s.from - 0.35 && r.payoff!.at < s.to - 0.35);
+    const onIt = peaks.some((p) => Math.abs(spans[p]!.from - r.payoff!.at) <= near) || (k > 0 && hasPeak(plan.sections[k]!) && Math.abs(spans[k]!.from - r.payoff.at) <= near);
+    if (peaks.length && !onIt) {
+      const first = peaks[0]!;
+      out.push({ section: first, issue: `the song's ${r.payoff.name} comes in at ${r.payoff.at.toFixed(1)} s of the reel, inside section ${k} (${plan.sections[k]?.move}); the peak (section ${first}, ${plan.sections[first]!.move}) starts at ${spans[first]!.from.toFixed(1)} s and misses it`, fix: `start the peak section on ${r.payoff.at.toFixed(1)} s (change the beats of the sections before it), or give section ${k} the peak move and a drop-timed effect` });
     }
   }
   // one signature moment makes a reel feel directed; most reels over 10 s should have one

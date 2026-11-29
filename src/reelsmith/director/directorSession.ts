@@ -43,7 +43,8 @@ export interface DirectorSession {
   timelineFps?: number;
   clips: ShotLogClip[];
   /** phraseBeats: reel beats where a 4-bar phrase starts (stage 1's `phrases.fourBar`), for the treatment's title check */
-  song?: { assetId: string; bpm?: number; beatsFor18s?: number; dropAtBeat?: number; phraseBeats?: number[] };
+  /** payoffAtBeat (RS-1279): the reel beat where the song's chorus or drop comes in from musicStart; reelSections names them */
+  song?: { assetId: string; bpm?: number; beatsFor18s?: number; dropAtBeat?: number; phraseBeats?: number[]; payoffAtBeat?: number; reelSections?: string };
   treatment?: Treatment;
   /** RS-1217: the reel to match (left out of the clip list); its measurements once stage 1 has watched it */
   reference?: { assetId: string; profile?: ReferenceProfile };
