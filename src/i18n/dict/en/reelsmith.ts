@@ -20,6 +20,9 @@ export default {
   // Caption translation menus: show English language names (the endonym is still what is sent to the translator).
   '日本語': 'Japanese',
   '한국어': 'Korean',
+  // RS-1277: selection mode is how the user points at what to change
+  '选择模式：在画面上拖框选区作为引用': 'Point mode: circle what to change on the frame, or drag on the ruler to mark a span',
+  '选择模式：点片段 / 拖画布 / 选文字稿作为引用': 'Point at what to change: circle part of the frame, drag on the ruler for a span, or click a clip',
   'Español': 'Spanish',
   'Français': 'French',
   'Deutsch': 'German',

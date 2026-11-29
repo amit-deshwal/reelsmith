@@ -13,7 +13,7 @@ import {
   type TrackId,
 } from '../editor/types';
 import { useSelectionRefMode } from '../agent/selection-refs';
-import { RegionPickOverlay } from './preview/RegionPickOverlay';
+import { PointAtOverlay } from '../reelsmith/pointAt/PointAtOverlay';
 import { CaptionPreviewEditor } from '../captions/CaptionPreviewEditor';
 import type { CaptionSelectionRef } from '../captions/captionSelection';
 import type { CaptionsData } from '../captions/types';
@@ -463,7 +463,8 @@ export const PreviewPanel = memo(function PreviewPanel({
             {showSafe && <SafeZoneOverlay />}
             {showIg && <InstagramSafeZoneOverlay width={state.width} height={state.height} />}
             {fillLayout && onDropAssetInCell && <LayoutFillOverlay layout={fillLayout} onDropAsset={onDropAssetInCell} />}
-            {pickMode && <RegionPickOverlay state={state} playerRef={playerRef} />}
+            {/* Reelsmith RS-1277: circle what to change (replaces the marquee); circles stay until the change lands */}
+            <PointAtOverlay state={state} project={project} playerRef={playerRef} picking={pickMode} />
             {!pickMode && !fullscreen && transformApi && (
               <PreviewTransformOverlay state={state} playerRef={playerRef} {...transformApi} />
             )}

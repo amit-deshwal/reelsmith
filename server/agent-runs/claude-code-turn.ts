@@ -25,6 +25,7 @@ import {
   recallClaudeCodeSession,
   rememberClaudeCodeSession,
 } from '../claude-code/resume-store.ts';
+import { pointStillImages } from '../reelsmith/pointStills.ts';
 
 const CLAUDE_CODE_TURN_TIMEOUT_MS = 1_800_000; // Reelsmith: a whole-reel turn over ~35 clips needs more than 10 minutes
 
@@ -178,6 +179,8 @@ export async function executeServerClaudeCodeTurn(
   hitMaxTokens: boolean;
 }> {
   const prepared = await prepareClaudeCodeContext(input);
+  // Reelsmith RS-1277: the still of a circled frame goes with the turn that carries the user's message.
+  const images = input.requestIndex === 1 ? await pointStillImages(input.run.references ?? []) : [];
   const activeSchemas = input.activation.current.schemas();
   const requestId = `run-${input.run.id}-${input.requestIndex}`;
   pushRunEvent(input.run, 'text-start', {});
@@ -308,6 +311,7 @@ export async function executeServerClaudeCodeTurn(
           model: input.model,
           ...(input.approvalMode ? { approvalMode: input.approvalMode } : {}),
           ...(sessionId ? { sessionId } : {}),
+          ...(images.length ? { images } : {}),
         },
         emit,
         controller.signal,

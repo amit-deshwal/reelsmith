@@ -634,3 +634,13 @@ The Apex fine-tune emits no timestamp tokens, so whisper.cpp spread the words ev
 - `src/agent/external-bridge-runtime.ts`: `execute` records each call for the run status (`trackToolCall`); the context it hands tools passes progress notes to the call running now. The old body is `executeCall`.
 - `src/agent/external-edit-session.ts`: `externalDraftContext` keeps the live context's `onToolProgress` (draft tools' progress notes were dropped on the external path).
 - `src/components/chat/ChatPanelView.tsx`: renders `DirectorRunStatus` under the run status.
+
+## Point at what to change (RS-1277, 2026-11-29)
+
+- `src/editor/TimelineClipWrapper.tsx`: the clip's root carries `data-rs-item={item.id}`, so the Player can measure what each item draws.
+- `src/components/PreviewPanel.tsx`: `PointAtOverlay` (`src/reelsmith/pointAt/`) replaces `RegionPickOverlay`; it is always mounted (it shows the circles waiting for a change) and takes input only in selection mode.
+- `src/agent/context.ts`: `setSelectionReferenceEnricher()`; a selection reference's entry gains `pointed` (the items in a range or under a circle) and drops `metadata.rsPoint`.
+- `src/components/chat/ChatPanelView.tsx`: renders `PointMarksWatcher` beside `DirectorRunStatus`.
+- `shared/claude-code-agent.ts`: `ClaudeCodeTurnRequest.images`.
+- `server/claude-code/turn-runner.ts`: with images, `-p --input-format stream-json` and the prompt plus images on stdin (`streamJsonUserLine`, `server/reelsmith/pointStills.ts`); stdin is now always a pipe, closed at once when there are none.
+- `server/agent-runs/claude-code-turn.ts`: the run's first turn loads the stills its references name (`pointStillImages`).

@@ -1,5 +1,6 @@
 import { resolveClaudeEffort } from '../reelsmith/claudeEffort.ts';
 import { friendlyAgentError } from '../../shared/reelsmith/usageLimit.ts';
+import { streamJsonUserLine } from '../reelsmith/pointStills.ts';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -294,8 +295,10 @@ export async function runClaudeCodeTurn(
     // dir as the MCP config so the existing cleanup removes both.
     const systemPromptPath = join(dirname(mcpConfigPath), `system-${randomUUID()}.txt`);
     await writeFile(systemPromptPath, systemPrompt, 'utf8');
+    // Reelsmith RS-1277: with stills (the frame the user circled) the prompt goes in on stdin as one stream-json user line.
+    const images = request.images?.length ? request.images : null;
     const args = [
-      '-p', request.prompt,
+      ...(images ? ['-p', '--input-format', 'stream-json'] : ['-p', request.prompt]),
       '--output-format', 'stream-json',
       '--include-partial-messages',
       '--verbose',
@@ -328,8 +331,11 @@ export async function runClaudeCodeTurn(
       cwd: dirname(mcpConfigPath),
       windowsHide: true,
       windowsVerbatimArguments: command.windowsVerbatimArguments,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
+    // Without stills stdin is closed at once (an empty stdin leaves a `-p <prompt>` turn as it was).
+    child.stdin.on('error', () => undefined); // a CLI that exits early closes stdin; its exit is reported below
+    child.stdin.end(images ? streamJsonUserLine(request.prompt, images) : undefined);
     // Reelsmith: listen for exit from spawn on. Attached after stdout ended, it missed a CLI that had
     // already exited (seen under load) and the turn never settled.
     const exited = new Promise<number | null>((resolve) => { child.once('exit', (code) => resolve(code)); });

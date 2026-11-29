@@ -80,6 +80,11 @@ function sourceMediaSpan(item: TimelineItem, fps: number): Record<string, number
   };
 }
 
+/** Reelsmith RS-1277: extra fields for a reference (the items in a marked range or under a circle), set by src/reelsmith/pointAt. */
+type ReferenceEnricher = (ctx: AgentContext, ref: SelectionReference) => Record<string, unknown> | null;
+let referenceEnricher: ReferenceEnricher | null = null;
+export function setSelectionReferenceEnricher(enricher: ReferenceEnricher | null): void { referenceEnricher = enricher; }
+
 /** A selection-mode reference → one structured `user_reference` entry. Item
  * refs re-resolve against the LIVE state at send time;
  * transcript refs pick up the pool assetId; a timeline mismatch is surfaced as
@@ -126,7 +131,10 @@ function resolveSelectionReference(ctx: AgentContext, ref: SelectionReference): 
   if (pickedTimelineId && activeTimelineId && pickedTimelineId !== activeTimelineId && !entry.warning) {
     entry.warning = `reference was created on timeline ${pickedTimelineId}, but ${activeTimelineId} is active at submit time; using the original reference metadata`;
   }
+  delete metadata.rsPoint;
   entry.metadata = metadata;
+  const reels = referenceEnricher?.(ctx, ref);
+  if (reels) entry.pointed = reels;
   return entry;
 }
 

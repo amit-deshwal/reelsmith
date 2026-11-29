@@ -1,4 +1,5 @@
 import { DirectorRunStatus } from '../../reelsmith/ui/DirectorRunStatus';
+import { PointMarksWatcher } from '../../reelsmith/pointAt/PointMarksWatcher';
 import { createPortal } from 'react-dom';
 import { theme } from '../../theme';
 import { BrandMark, Icon, ReelsmithWordmark } from '../icons';
@@ -178,6 +179,7 @@ function AgentRunCards({ controller }: { controller: ChatPanelController }) {
       streamingThinking={streamingThinking} phraseSeed={runSeed}
       startedAt={readStoredServerRun(props.projectId)?.createdAt ?? Date.now()} />
     <DirectorRunStatus projectId={props.projectId} running={agent.running} />
+    <PointMarksWatcher composerRefs={composer.selectedRefs} messages={agent.messages} getDoc={props.ctx.getDoc} />
     {showProposal && agent.proposal && (
       <ProposalCard proposal={agent.proposal} onApply={agent.applyProposal} onReject={agent.rejectProposal}
         stale={agent.proposalStale} onForceApply={agent.forceApplyProposal} onRePropose={agent.reProposeStale}
