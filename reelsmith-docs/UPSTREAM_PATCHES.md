@@ -623,3 +623,14 @@ The Apex fine-tune emits no timestamp tokens, so whisper.cpp spread the words ev
 ## Taste rules across reels (RS-1275, 2026-11-29)
 
 - `src/agent/external-tool-policy.ts`: `reels_remember` (RS-1275, writes the profile's taste rules, never the timeline) added to the read-only tool names.
+
+## Run status in the chat (RS-1276, 2026-11-29)
+
+- `shared/claude-code-agent.ts`: a `model-usage` stream event (one model turn's usage from the CLI's `assistant` line).
+- `server/claude-code/turn-runner.ts`: `translateClaudeCodeLine` emits `model-usage` for an `assistant` line with an id and usage.
+- `server/agent-runs/claude-code-turn.ts`: pushes `reels-model-turn` (usage plus the time since the last tool result) and `reels-run-output` (the CLI's output count from its `result` line).
+- `server/agent-runs/store-events.ts`: both events may roll off the replay window.
+- `src/agent/serverRunEvents.ts`: listens for both (display only, not committed) and hands them to `src/reelsmith/agent/runProgress.ts`.
+- `src/agent/external-bridge-runtime.ts`: `execute` records each call for the run status (`trackToolCall`); the context it hands tools passes progress notes to the call running now. The old body is `executeCall`.
+- `src/agent/external-edit-session.ts`: `externalDraftContext` keeps the live context's `onToolProgress` (draft tools' progress notes were dropped on the external path).
+- `src/components/chat/ChatPanelView.tsx`: renders `DirectorRunStatus` under the run status.

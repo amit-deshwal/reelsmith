@@ -204,6 +204,7 @@ export async function executeServerClaudeCodeTurn(
   if (prepared.usage.compacted) forgetClaudeCodeSession(resumeKey);
   const resumeSessionId = prepared.usage.compacted ? null : recallClaudeCodeSession(resumeKey);
 
+  let modelClock = Date.now();
   const emit = (event: ClaudeCodeTurnStreamEvent): void => {
     switch (event.type) {
       case 'text-delta': {
@@ -234,7 +235,12 @@ export async function executeServerClaudeCodeTurn(
         // which the client consumes as display-only.
         pendingArgs.set(event.callId, event.args);
         break;
+      case 'model-usage':
+        // Reelsmith (RS-1276): a model turn's tokens and its time since the last tool result (or the turn's start)
+        pushRunEvent(input.run, 'reels-model-turn', { ...event, ms: Date.now() - modelClock, requestIndex: input.requestIndex });
+        break;
       case 'tool-end': {
+        modelClock = Date.now();
         const args = pendingArgs.get(event.callId) ?? event.args;
         pendingArgs.delete(event.callId);
         toolHistory.push(codexToolHistoryEntry(
@@ -255,6 +261,8 @@ export async function executeServerClaudeCodeTurn(
         break;
       }
       case 'context-usage':
+        // Reelsmith (RS-1276): the CLI's own output count for this turn (an assistant line only has the count at its start)
+        if (event.outputTokens !== undefined) pushRunEvent(input.run, 'reels-run-output', { requestIndex: input.requestIndex, outputTokens: event.outputTokens });
         recordServerContextUsage(
           input.run,
           usageFromClaudeCodeEvent(event, prepared, input.requestIndex),

@@ -143,6 +143,16 @@ export function translateClaudeCodeLine(
   }
   if (type === 'assistant') {
     const message = record(line.message);
+    // Reelsmith (RS-1276): the turn's own tokens, for the run status (time and tokens per turn)
+    const usage = record(message?.usage);
+    if (usage && typeof message?.id === 'string') {
+      const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+      events.push({
+        type: 'model-usage', messageId: message.id,
+        inputTokens: n(usage.input_tokens), outputTokens: n(usage.output_tokens),
+        cacheReadTokens: n(usage.cache_read_input_tokens), cacheCreationTokens: n(usage.cache_creation_input_tokens),
+      });
+    }
     // One `assistant` line is one complete message (the CLI's own aggregate),
     // so the first chunk of each kind opens a new display paragraph.
     let startsText = true;

@@ -17,6 +17,7 @@ import { ExternalApprovalGate } from './external-approval-gate';
 import { ExternalSessionRunLedger, invocationFromApproval } from './external-run-ledger';
 import { finalizeExternalSessionRun } from './external-run-terminal';
 import { validateExternalInvocation } from './external-tool-schemas';
+import { runningToolEntry, trackToolCall, withProgressNotes } from '../reelsmith/agent/runProgress';
 import { executeTool } from './tools';
 import { isExternalGlobalReadTool, isExternalRealTool } from './external-tool-policy';
 import { isProposalStale, type Proposal } from './proposal';
@@ -48,9 +49,12 @@ export class ExternalBridgeRuntime {
     persistence: ExternalBridgePersistence = DEFAULT_EXTERNAL_BRIDGE_PERSISTENCE,
   ) {
     this.projectId = projectId; this.editorInstanceId = editorInstanceId;
-    this.getContext = getContext; this.publish = publish; this.persistence = persistence;
+    this.getContext = () => withProgressNotes(getContext(), projectId, runningToolEntry(projectId)); // Reelsmith RS-1276: notes to the run status
+    this.publish = publish; this.persistence = persistence;
   }
-
+  async execute(name: string, rawArgs: Record<string, unknown>, binding: ExternalBridgeBinding, signal?: AbortSignal): Promise<unknown> {
+    return trackToolCall(this.projectId, name, rawArgs, () => this.executeCall(name, rawArgs, binding, signal)); // RS-1276: each call recorded
+  }
   binding(): ExternalBridgeBinding {
     return {
       projectId: this.projectId, editorInstanceId: this.editorInstanceId,
@@ -91,12 +95,7 @@ export class ExternalBridgeRuntime {
     this.proposalSessionId = null;
   }
 
-  async execute(
-    name: string,
-    rawArgs: Record<string, unknown>,
-    binding: ExternalBridgeBinding,
-    signal?: AbortSignal,
-  ): Promise<unknown> {
+  private async executeCall(name: string, rawArgs: Record<string, unknown>, binding: ExternalBridgeBinding, signal?: AbortSignal): Promise<unknown> {
     throwIfExternalCallCancelled(signal);
     const invocationArgs = effectiveToolInvocationArgs(
       name,

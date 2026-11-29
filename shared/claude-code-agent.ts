@@ -67,6 +67,16 @@ export type ClaudeCodeTurnStreamEvent =
       readonly result: unknown;
       readonly success: boolean;
     }
+  // Reelsmith (RS-1276): one model turn's own usage, from the CLI's `assistant` line. A message printed as several
+  // lines (one per content block) repeats its id; the last one counts.
+  | {
+      readonly type: 'model-usage';
+      readonly messageId: string;
+      readonly inputTokens: number;
+      readonly outputTokens: number;
+      readonly cacheReadTokens: number;
+      readonly cacheCreationTokens: number;
+    }
   | {
       readonly type: 'context-usage';
       readonly inputTokens: number;

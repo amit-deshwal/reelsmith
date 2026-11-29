@@ -168,6 +168,8 @@ export function externalDraftContext(session: ExternalEditSession, live: AgentCo
     getProjectId: live.getProjectId,
     getOfflineMediaSrcs: live.getOfflineMediaSrcs,
     getApprovalMode: () => session.approvalMode,
+    // Reelsmith (RS-1276): progress notes reach the run status on the external path too
+    ...(live.onToolProgress ? { onToolProgress: live.onToolProgress } : {}),
   };
 }
 

@@ -64,6 +64,8 @@ const ROLLABLE_EVENT: ReadonlySet<string> = new Set([
   'thinking-delta',
   'text-end',
   'context-usage',
+  'reels-model-turn',
+  'reels-run-output',
 ]);
 
 function eventToolCallId(event: ServerRunEvent): string | undefined {

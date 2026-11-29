@@ -1,3 +1,4 @@
+import { DirectorRunStatus } from '../../reelsmith/ui/DirectorRunStatus';
 import { createPortal } from 'react-dom';
 import { theme } from '../../theme';
 import { BrandMark, Icon, ReelsmithWordmark } from '../icons';
@@ -176,6 +177,7 @@ function AgentRunCards({ controller }: { controller: ChatPanelController }) {
     <ChatRunStatus running={agent.running} liveTool={agent.liveTool}
       streamingThinking={streamingThinking} phraseSeed={runSeed}
       startedAt={readStoredServerRun(props.projectId)?.createdAt ?? Date.now()} />
+    <DirectorRunStatus projectId={props.projectId} running={agent.running} />
     {showProposal && agent.proposal && (
       <ProposalCard proposal={agent.proposal} onApply={agent.applyProposal} onReject={agent.rejectProposal}
         stale={agent.proposalStale} onForceApply={agent.forceApplyProposal} onRePropose={agent.reProposeStale}

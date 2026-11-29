@@ -3,6 +3,7 @@ import type { AgentContextUsage } from './context-compaction';
 import { contextOverflowGuidance } from './context-overflow-guidance';
 import type { ServerRunEventStream } from './serverRunFetchEventStream';
 import { parseToolFailures, toolFailureNoteText } from './toolFailureNote';
+import { recordModelTurn, recordRunOutput } from '../reelsmith/agent/runProgress';
 
 export type ServerRunTerminalStatus = 'awaiting_user' | 'completed' | 'failed' | 'cancelled';
 export type ServerRunEventCommit = 'committed' | 'replayed' | 'ignored' | 'failed';
@@ -232,6 +233,13 @@ export function bindServerRunEvents(
   bindToolRequest(source, runId, handlers);
   bindCompletionEvents(source, runId, handlers);
   bindContextUsage(source, handlers);
+  // Reelsmith (RS-1276): each model turn's tokens and time, for the run status (display only, not committed)
+  source.addEventListener('reels-model-turn', (event) => {
+    if (handlers.enabled()) recordModelTurn(runId, eventData(event));
+  });
+  source.addEventListener('reels-run-output', (event) => {
+    if (handlers.enabled()) recordRunOutput(runId, eventData(event));
+  });
   bindErrorEvent(source, runId, handlers);
   source.onopen = handlers.opened;
 }
