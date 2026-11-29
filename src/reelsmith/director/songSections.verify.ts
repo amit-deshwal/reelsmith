@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { heroSection, reelSections, reelSectionsText, songSections, songSectionsText, type SectionName } from './songSections';
+import { heroSection, modelSections, namedSections, reelSections, reelSectionsText, songSections, songSectionsText, type SectionName } from './songSections';
+import { songModelLine } from '../../../shared/reelsmith/songStructure';
 import { ballad, edm, hook, loudVerse, pop, song } from './songFixtures';
 import { songSuggestion } from '../agent/directorOptions';
 import { checkTreatment, payoffOffSong, type Treatment } from './treatment';
@@ -88,5 +89,32 @@ assert.ok(!onIt.some((f) => /misses it/.test(f.issue)), 'not when the peak start
 // the old drop check already covers the song's one detected drop at the same moment
 const same = reviewDirectorPlan({ plan, spans, musicStartSec: 16, song: { seconds: 112, bpm: 120, dropSec: 24 }, payoff: { at: 8, name: 'drop' } });
 assert.ok(!same.some((f) => /misses it/.test(f.issue)));
+
+// RS-1294: the song model's sections on our grid. The model's labels on the pop song (times a little off the bar lines,
+// as a model gives them): the chorus jumps in (drop), inst/solo read as instrumental, unknown labels join the one before
+const model = { model: 'test', segments: [
+  { start: 0.1, end: 7.9, label: 'intro' }, { start: 7.9, end: 24.2, label: 'verse' }, { start: 24.2, end: 40.1, label: 'chorus' }, { start: 40.1, end: 56, label: 'verse' },
+  { start: 56, end: 72, label: 'chorus' }, { start: 72, end: 80, label: 'solo' }, { start: 80, end: 88, label: 'humming' }, { start: 88, end: 104, label: 'chorus' }, { start: 104, end: 111.9, label: 'outro' },
+] };
+const ms = modelSections(model, pop.g)!;
+assert.deepEqual(ms.map((x) => [x.startSec, x.name]), [[0, 'intro'], [8, 'verse'], [24, 'chorus'], [40, 'verse'], [56, 'chorus'], [72, 'instrumental'], [88, 'chorus'], [104, 'outro']]);
+assert.ok(ms.filter((x) => x.name === 'chorus').every((x) => x.drop), 'choruses after quieter parts are drops');
+assert.ok(ms[2]!.level > ms[1]!.level, 'the chorus is louder than the verse');
+assert.equal(new Set(ms.filter((x) => x.name === 'chorus').map((x) => x.part)).size, 1);
+// the model wins over the rule; without it, the rule; without either, nothing
+const withModel = { ...pop.g, structure: model };
+assert.equal(namedSections(withModel)?.source, 'model');
+assert.equal(namedSections(pop.g)?.source, 'rule');
+assert.equal(namedSections({ ...pop.g, chroma: undefined }), null);
+// a song the rule cannot read (no chroma) still gets the model's sections in stage 1, and says where they come from
+const sugModel = songSuggestion({ ...g, chroma: undefined, structure: model }, 120, g.durationSec, 16, [], { seconds: 18 });
+assert.match(sugModel.sections ?? '', /^0:00 intro, 0:08 verse, 0:24 chorus \(drop\)/);
+assert.equal(sugModel.sectionsBy, 'song model');
+assert.equal(sugModel.payoffAtBeat, 16);
+assert.match(sug.sectionsBy ?? '', /repetition rule/);
+// the Director box line
+assert.match(songModelLine({ state: 'absent' }), /off/);
+assert.match(songModelLine({ state: 'installed', songs: 3, running: 1 }), /on · 3 songs analysed · 1 analysing/);
+assert.match(songModelLine({ state: 'error', note: 'uv is needed' }), /failed: uv is needed/);
 
 console.log('songSections.verify: ok');

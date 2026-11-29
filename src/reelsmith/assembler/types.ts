@@ -1,3 +1,4 @@
+import type { SongStructure } from '../../../shared/reelsmith/songStructure';
 import type { Recipe } from '../../../shared/reelsmith/recipe';
 import type { BatchAction } from '../../editor/reducerActions';
 import type { ShotTag } from '../shotTags';
@@ -80,6 +81,8 @@ export interface AssemblyMusic {
   energyPerBeat?: number[];
   /** RS-1278: chroma frames (12 pitch classes) every hopSec of the song, for where its chorus repeats */
   chroma?: { hopSec: number; frames: number[][] };
+  /** RS-1294: the song's sections from the local song model, once it has analysed the song */
+  structure?: SongStructure;
 }
 
 export interface AssembleInput {

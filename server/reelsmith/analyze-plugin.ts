@@ -20,6 +20,7 @@
 //   POST /api/reelsmith/qa-scan        { src, seams } -> RS-1266: the export's sha256 and a click measure at each audio seam (seconds)
 //   POST /api/reelsmith/brand-kit      { url } -> RS-1239: name, tagline, lines, facts, actions, links, colours of the one page the user named
 //   POST /api/reelsmith/point-still    { id, jpegBase64 } -> RS-1277: the still of the frame the user circled
+//   POST /api/reelsmith/song-model     { op: status|install|analyze, src?, wait? } -> RS-1294: the local song model and a song's sections
 //   POST /api/reelsmith/taste          { op: list|remember|edit|delete, ... } -> RS-1275: the user's taste rules (<profile>/taste.json)
 import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -29,8 +30,9 @@ import type { Plugin } from 'vite';
 import { resolveUploadFile, uploadDir, uploadNameOfSource } from '../media-dir.ts';
 import { readJsonBody, sendJson } from '../plugins/export-http.ts';
 import { detectDropBeat } from '../../src/reelsmith/assembler/drop.ts';
-import { analyzeBeats, decodeMono } from './beatDetect.ts';
+import { analyzeBeats, beatsFromModel, decodeMono } from './beatDetect.ts';
 import { CHROMA_HOP_SEC, chromaFrames } from './songChroma.ts';
+import { analyzeSongStructure, cachedStructure, installSongModel, songModelStatus, warmSongStructure } from './songStructure.ts';
 import { extractClipFeatures, extractReferenceCuts, speechShareOf } from './clipFeatures.ts';
 import { readFrameRate } from './mediaFps.ts';
 import { finalizeForInstagram } from './instagramFinalize.ts';
@@ -266,20 +268,34 @@ export function reelsmithAnalyzePlugin(): Plugin {
         const file = localFile(body.src);
         if (typeof file !== 'string') throw new Error(file.error);
         const pcm = await decodeMono(file);
-        const a = analyzeBeats(pcm);
+        // RS-1294: once the song model has analysed this song (the first read starts it), its sections, beats and bars
+        const structure = cachedStructure(file);
+        if (!structure) warmSongStructure(file);
+        const a = (structure?.beats && structure.downbeats ? beatsFromModel(pcm, structure.beats, structure.downbeats) : null) ?? analyzeBeats(pcm);
         if (!a) return { grid: null };
-        const dropBeat = detectDropBeat(a.energyPerBeat, 4, 2, a.downbeatIndex);
+        const downbeatIndex = a.downbeatIndex;
+        const dropBeat = detectDropBeat(a.energyPerBeat, 4, 2, downbeatIndex);
         return {
           grid: {
-            bpm: a.bpm, beatTimesSec: a.beatTimesSec, beatsPerBar: 4, downbeatIndex: a.downbeatIndex,
+            bpm: a.bpm, beatTimesSec: a.beatTimesSec, beatsPerBar: 4, downbeatIndex,
             durationSec: a.durationSec, loudestStartSec: a.loudestStartSec,
             dropSec: dropBeat === null ? undefined : a.beatTimesSec[dropBeat],
             // RS-1224: loudness per beat, for the director's song map (quiet and loud bars)
             energyPerBeat: a.energyPerBeat.map((x) => Number(x.toPrecision(4))),
             // RS-1278: harmony over time, for where the chorus repeats (the best part of the song)
             chroma: { hopSec: CHROMA_HOP_SEC, frames: chromaFrames(pcm) },
+            ...(structure ? { structure } : {}),
           },
         };
+      });
+      route('/api/reelsmith/song-model', async (body) => {
+        if (body.op === 'install') { void installSongModel().catch(() => undefined); return { status: songModelStatus() }; }
+        if (body.op === 'analyze') {
+          const file = localFile(body.src);
+          if (typeof file !== 'string') throw new Error(file.error);
+          return { structure: body.wait === true ? await analyzeSongStructure(file) : (warmSongStructure(file), cachedStructure(file)), status: songModelStatus() };
+        }
+        return { status: songModelStatus() };
       });
     },
   };

@@ -19,7 +19,7 @@ import { acceptExportSubmission } from '../plugins/export-submission.ts';
 import { h264RenderOptions, renderTimeline, setUploadsDirProvider } from '../plugins/export-rendering.ts';
 import { withExportPermit } from '../plugins/export-runtime.ts';
 import { seedKeystore } from '../keystore.ts';
-import { analyzeBeats, decodeMono } from './beatDetect.ts';
+import { analyzeBeats, beatsFromModel, decodeMono } from './beatDetect.ts';
 import { CHROMA_HOP_SEC, chromaFrames } from './songChroma.ts';
 import { extractClipFeatures } from './clipFeatures.ts';
 import { detectDropBeat } from '../../src/reelsmith/assembler/drop.ts';
@@ -28,9 +28,10 @@ import { defaultValues } from '../../src/reelsmith/setupForm.ts';
 import { bindTracks } from '../../src/reelsmith/trackBinding.ts';
 import { directorRecipe } from '../../src/reelsmith/director/assembleDirector.ts';
 import { resolveClipRef, songSuggestion } from '../../src/reelsmith/agent/directorTools.ts';
+import { analyzeSongStructure } from './songStructure.ts';
 import { pickFindings } from '../../src/reelsmith/director/pickAudit.ts';
 import { reviewDirectorPlan } from '../../src/reelsmith/director/review.ts';
-import { heroSection, reelSections, songSections } from '../../src/reelsmith/director/songSections.ts';
+import { heroSection, namedSections, reelSections } from '../../src/reelsmith/director/songSections.ts';
 import { finalizeForInstagram } from './instagramFinalize.ts';
 import { vocalPhraseStarts } from '../../src/reelsmith/director/vocalEntry.ts';
 import { noSoundCopy } from './noSoundCopy.ts';
@@ -86,10 +87,15 @@ const api: AnalyzeApi = {
   clipFeatures: async (a, fps) => { const f = await extractClipFeatures(byFile(a), a.id, fps, { maxSec: 10 }); if (f) analysed.set(a.id, f); return f; },
   musicGrid: async (a) => {
     const pcm = await decodeMono(byFile(a));
-    const g = analyzeBeats(pcm);
+    // RS-1294: the song model's sections, beats and bars (waited for here: about a minute the first time, then cached)
+    const structure = await analyzeSongStructure(byFile(a));
+    const g = (structure?.beats && structure.downbeats ? beatsFromModel(pcm, structure.beats, structure.downbeats) : null) ?? analyzeBeats(pcm);
     if (!g) return null;
-    const drop = detectDropBeat(g.energyPerBeat, 4, 2, g.downbeatIndex);
-    return { durationSec: g.durationSec, beatTimesSec: g.beatTimesSec, beatsPerBar: 4, downbeatIndex: g.downbeatIndex, loudestStartSec: g.loudestStartSec, dropSec: drop === null ? undefined : g.beatTimesSec[drop], energyPerBeat: g.energyPerBeat, chroma: { hopSec: CHROMA_HOP_SEC, frames: chromaFrames(pcm) } };
+    console.log(`beats: ${structure?.beats ? 'the song model' : 'the local beat finder'}, ${g.bpm} bpm, first downbeat ${g.beatTimesSec[g.downbeatIndex]?.toFixed(2)} s`);
+    const downbeatIndex = g.downbeatIndex;
+    const drop = detectDropBeat(g.energyPerBeat, 4, 2, downbeatIndex);
+    return { durationSec: g.durationSec, beatTimesSec: g.beatTimesSec, beatsPerBar: 4, downbeatIndex, loudestStartSec: g.loudestStartSec, dropSec: drop === null ? undefined : g.beatTimesSec[drop], energyPerBeat: g.energyPerBeat, chroma: { hopSec: CHROMA_HOP_SEC, frames: chromaFrames(pcm) },
+      ...(structure ? { structure } : {}) };
   },
   // the copies the app's build makes after the compile (finishBuild.ts): rewinds reversed, slow motion smoothed (RS-1259)
   reverseClip: async (src, startSec, frames, fps) => {
@@ -123,7 +129,7 @@ if (rawPlan.musicStart === undefined && grid?.chroma) {
   const sug = songSuggestion(grid, Math.round(60 / beat), grid.durationSec, undefined, [], { seconds, ...(rawPlan.loop ? { loop: true } : {}) });
   for (const [i, p] of (sug.bestParts ?? []).entries()) console.log(`best part ${i + 1} for ${seconds.toFixed(1)} s: ${p.musicStart}-${p.to} s: ${p.why}`);
   // RS-1279: the song's sections, and the ones the reel plays
-  if (sug.sections) console.log(`sections: ${sug.sections}`);
+  if (sug.sections) console.log(`sections (${sug.sectionsBy}): ${sug.sections}`);
   if (sug.reelSections) console.log(`in the reel: ${sug.reelSections}${sug.payoffAtBeat !== undefined ? `; payoff at beat ${sug.payoffAtBeat}` : ''}`);
 }
 const visual = assets;
@@ -161,8 +167,8 @@ for (const f of out.result.report.actionFits ?? []) console.log(`start moved for
 console.log(`pick audit: ${out.result.report.momentUse?.length ?? 0} shots checked against ${analysed.size} analysed clips`);
 for (const f of pickFindings({ used: out.result.report.momentUse ?? [], features: analysed, fps: FPS, usedIds: new Set(out.result.report.usedAssetIds), clipCount: assets.length, label: (id) => `#${assets.findIndex((a) => a.id === id) + 1}`, isImage: (id) => assets.find((a) => a.id === id)?.kind === 'image' })) console.log(`pick audit: ${f.issue} -> ${f.fix}`);
 // RS-1279: the build review's payoff check, as the app runs it (the peak against the song's chorus or drop)
-if (grid?.chroma) {
-  const parts = songSections(grid);
+if (grid) {
+  const parts = namedSections(grid)?.sections;
   const hero = parts ? heroSection(reelSections(parts, grid.beatTimesSec, out.result.report.musicStartSec, grid.beatTimesSec.length)) : undefined;
   const spans = sectionSpans(out.action.actions, plan.sections.length, FPS);
   if (hero) {

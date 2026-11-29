@@ -15,7 +15,8 @@ import { directorSession, updateDirectorSession } from '../director/directorSess
 import { referenceLine, referenceProfile } from '../director/reference';
 import { songMap, songMapText } from '../director/songMap';
 import { songWindows, type SongWindowSong } from '../director/songWindow';
-import { heroSection, reelSections, reelSectionsText, songSections, songSectionsText } from '../director/songSections';
+import { heroSection, namedSections, reelSections, reelSectionsText, songSectionsText } from '../director/songSections';
+import type { SongStructure } from '../../../shared/reelsmith/songStructure';
 import { beatThisSongGrid, phraseGrid } from '../director/phraseGrid';
 import { beatClock } from '../director/assembleDirector';
 import { reelVocalStarts, vocalBeats } from '../director/vocalEntry';
@@ -54,7 +55,7 @@ export async function tempo(asset: MediaAsset, deps: ReelsDeps, requestedStartSe
     // the chroma comes with the local analysis; on the Beat This grid it is fetched from it (fixed hop, any grid)
     if (!('chroma' in g) || !g.chroma) {
       const local = source === 'beat_this' ? await deps.api.musicGrid(asset).catch(() => null) : null;
-      if (local?.chroma) g = { ...g, chroma: local.chroma };
+      if (local?.chroma) g = { ...g, chroma: local.chroma, ...(local.structure ? { structure: local.structure } : {}) };
     }
     const gaps = g.beatTimesSec.slice(1).map((t, i) => t - g.beatTimesSec[i]!).filter((x) => x > 0.15 && x < 2).sort((a, b) => a - b);
     const r = (x: number) => Math.round(x * 10) / 10;
@@ -71,7 +72,7 @@ export async function tempo(asset: MediaAsset, deps: ReelsDeps, requestedStartSe
  * RS-1212: the timing arithmetic done for the agent (it was a large share of its planning time): where to start the
  * song, how many beats make about 18 s, and which beat of the reel the drop lands on.
  */
-export function songSuggestion(g: { beatTimesSec: number[]; downbeatIndex: number; dropSec?: number; loudestStartSec?: number; energyPerBeat?: number[]; beatsPerBar?: number; chroma?: SongWindowSong['chroma'] }, bpm: number, seconds: number, requestedStartSec?: number, vocalStartsSec: readonly number[] = [], reel: SongFor = {}) {
+export function songSuggestion(g: { beatTimesSec: number[]; downbeatIndex: number; dropSec?: number; loudestStartSec?: number; energyPerBeat?: number[]; beatsPerBar?: number; chroma?: SongWindowSong['chroma']; structure?: SongStructure }, bpm: number, seconds: number, requestedStartSec?: number, vocalStartsSec: readonly number[] = [], reel: SongFor = {}) {
   const beats = g.beatTimesSec;
   const first = g.downbeatIndex;
   const nearest = (t: number) => { let k = first; for (let i = first; i < beats.length; i += 1) if (Math.abs(beats[i]! - t) < Math.abs(beats[k]! - t)) k = i; return k; };
@@ -97,7 +98,9 @@ export function songSuggestion(g: { beatTimesSec: number[]; downbeatIndex: numbe
   const vocals = vocalStartsSec.length ? vocalBeats(reelVocalStarts(vocalStartsSec, musicStart, clock(beatsFor18s * 1.5)), clock, Math.round(beatsFor18s * 1.5)) : [];
   // RS-1279: the song's sections named (intro, verse, build, chorus, bridge, outro; drops marked), and the ones this
   // reel plays from musicStart in reel beats, with where its payoff belongs (the first chorus or drop after the start)
-  const sections = g.chroma ? songSections({ ...g, durationSec: seconds }) : null;
+  // RS-1294: the song model's sections when it has analysed the song, else the rule's (they need the chroma)
+  const found = g.structure || g.chroma ? namedSections({ ...g, durationSec: seconds }) : null;
+  const sections = found?.sections ?? null;
   const reelBeats = Math.round(((reel.seconds && reel.seconds > 0 ? reel.seconds : 18) * bpm) / 60);
   const inReel = sections ? reelSections(sections, beats, musicStart, Math.max(reelBeats, beatsFor18s)) : [];
   const payoff = heroSection(inReel);
@@ -108,7 +111,7 @@ export function songSuggestion(g: { beatTimesSec: number[]; downbeatIndex: numbe
     ...(vocals.length ? { vocalsAtBeat: vocals.slice(0, 24) } : {}),
     // the top three, the first is musicStart unless the user named a start
     ...(windows.length && g.chroma ? { bestParts: windows.map((w) => ({ musicStart: w.startSec, to: w.endSec, why: w.why.join('; ') })) } : {}),
-    ...(sections ? { sections: songSectionsText(sections.slice(0, 24)) } : {}),
+    ...(sections ? { sections: songSectionsText(sections.slice(0, 24)), sectionsBy: found!.source === 'model' ? 'song model' : 'repetition rule (the song model has not analysed this song)' } : {}),
     ...(inReel.length ? { reelSections: reelSectionsText(inReel) } : {}),
     ...(payoff ? { payoffAtBeat: payoff.beat } : {}),
     note: `musicStart ${musicStart}; about ${beatsFor18s} beats for 18 s${dropAtBeat !== undefined && dropAtBeat > 0 && dropAtBeat < beatsFor18s ? `; the drop is beat ${dropAtBeat} of the reel: start the peak section there` : ''}${payoff ? `; the ${payoff.drop ? 'drop' : 'chorus'} comes in on reel beat ${payoff.beat}: the payoff part starts there` : ''}`,

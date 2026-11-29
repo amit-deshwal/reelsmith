@@ -130,6 +130,40 @@ export function analyzeBeats(pcm: Float32Array): BeatAnalysis | null {
   return { bpm, beatTimesSec: beats, beatsPerBar: 4, downbeatIndex, durationSec, energyPerBeat, loudestStartSec: beats[loudIdx] ?? 0 };
 }
 
+/**
+ * RS-1294: the grid from the song model's beats and downbeats (All-In-One tracks the real tempo; the fixed-tempo grid
+ * above drifts over a long song: on Char Baj Gaye its beats were 0.12 s off the model's on the median beat and its bars
+ * half a bar late), with the loudness per beat measured on them. Null when the model gave too few beats.
+ */
+export function beatsFromModel(pcm: Float32Array, beats: readonly number[], downbeats: readonly number[]): BeatAnalysis | null {
+  const durationSec = pcm.length / SR;
+  const t = beats.filter((x) => x >= 0 && x < durationSec);
+  if (t.length < 16) return null;
+  const gaps = t.slice(1).map((x, i) => x - t[i]!).sort((a, b) => a - b);
+  // the middle half of the gaps, averaged (a tracker's beats jitter by a frame either way)
+  const mid = gaps.slice(Math.floor(gaps.length / 4), Math.max(Math.floor(gaps.length / 4) + 1, Math.ceil((gaps.length * 3) / 4)));
+  const step = mid.reduce((a, b) => a + b, 0) / mid.length;
+  const env = energyEnvelope(pcm);
+  const energyPerBeat = t.map((x, i) => {
+    const a = Math.floor(x / frameSec); const b = Math.max(a + 1, Math.floor((t[i + 1] ?? x + step) / frameSec));
+    let s = 0;
+    for (let k = a; k < b && k < env.length; k += 1) s += env[k]!;
+    return s / (b - a);
+  });
+  // the first beat the model marks as a downbeat
+  const first = downbeats.find((d) => d >= t[0]! - 0.05);
+  let downbeatIndex = 0;
+  if (first !== undefined) for (let i = 0; i < t.length; i += 1) if (Math.abs(t[i]! - first) < Math.abs(t[downbeatIndex]! - first)) downbeatIndex = i;
+  const win = Math.max(4, Math.min(32, Math.floor(energyPerBeat.length / 2)));
+  let loudIdx = downbeatIndex; let loudE = -1;
+  for (let i = downbeatIndex; i + win <= energyPerBeat.length; i += 4) {
+    let s = 0;
+    for (let j = i; j < i + win; j += 1) s += energyPerBeat[j]!;
+    if (s > loudE) { loudE = s; loudIdx = i; }
+  }
+  return { bpm: Math.round((60 / step) * 10) / 10, beatTimesSec: t, beatsPerBar: 4, downbeatIndex, durationSec, energyPerBeat, loudestStartSec: t[loudIdx] ?? 0 };
+}
+
 export async function analyzeBeatsFile(file: string): Promise<BeatAnalysis | null> {
   return analyzeBeats(await decodeMono(file));
 }

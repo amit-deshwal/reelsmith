@@ -25,7 +25,7 @@ import { motionRuleText } from '../director/motionRules';
 import { missingThings } from '../director/storyThings';
 import type { Defect } from '../director/critique';
 import { songMap } from '../director/songMap';
-import { heroSection, reelSections, songSections } from '../director/songSections';
+import { heroSection, namedSections, reelSections } from '../director/songSections';
 import { songReportLine } from '../exportMusic';
 import { brandAction, brandWords } from '../../../shared/reelsmith/brandKit';
 import { resolveVoiceover } from './directorVoiceover';
@@ -224,7 +224,7 @@ export async function runBuild(args: Record<string, unknown>, ctx: AgentContext,
   const startIdx = grid ? grid.beatTimesSec.findIndex((t) => t >= report.musicStartSec - 0.05) : -1;
   const map = grid && startIdx >= 0 ? songMap(grid.energyPerBeat, startIdx, grid.beatsPerBar, Math.ceil(report.totalFrames / fps / (60 / (song?.bpm ?? 120)) / grid.beatsPerBar) + 1) : null;
   // RS-1279: where the song's chorus or drop comes in after the reel's start, for the payoff check
-  const songParts = grid?.chroma ? songSections(grid) : null;
+  const songParts = grid ? namedSections(grid)?.sections ?? null : null;
   const hero = songParts ? heroSection(reelSections(songParts, grid!.beatTimesSec, report.musicStartSec, grid!.beatTimesSec.length)) : undefined;
   const payoff = hero ? { at: Math.round((hero.songSec - report.musicStartSec) * 100) / 100, name: hero.drop ? 'drop' : 'chorus' } : undefined;
   const findings = reviewDirectorPlan({

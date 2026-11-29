@@ -6,8 +6,9 @@
 // bridge, the rest verses. A chorus (or any loud part) the song jumps into is marked as a drop. No model: the beat grid,
 // the loudness per beat and the chroma frames already measured for RS-1278.
 import { cosine, songBars, type SongWindowSong } from './songWindow';
+import type { SongStructure } from '../../../shared/reelsmith/songStructure';
 
-export const SECTION_NAMES = ['intro', 'verse', 'build', 'chorus', 'bridge', 'outro'] as const;
+export const SECTION_NAMES = ['intro', 'verse', 'build', 'chorus', 'bridge', 'instrumental', 'break', 'outro'] as const;
 export type SectionName = (typeof SECTION_NAMES)[number];
 
 export interface SongSection {
@@ -215,6 +216,57 @@ export function songSections(g: SongWindowSong): SongSection[] | null {
     name: names[k]!, startSec: r2(bars[s.b0]!.t0), endSec: r2(s.b1 < n ? bars[s.b1]!.t0 : bars[n - 1]!.t1),
     startBeat: bars[s.b0]!.beat, bars: s.b1 - s.b0, ...(drops[k] ? { drop: true } : {}), level: level(segE[k]!), part: letter(part[k]!),
   }));
+}
+
+/** RS-1294: the song model's labels (Harmonix set) as the director's names. */
+const MODEL_NAMES: Record<string, SectionName> = { intro: 'intro', verse: 'verse', chorus: 'chorus', bridge: 'bridge', outro: 'outro', inst: 'instrumental', solo: 'instrumental', break: 'break' };
+
+/**
+ * RS-1294: the song model's sections on our beat grid: each starts on the grid's beat nearest the model's boundary, with
+ * its loudness from our per-beat energy and a drop where the song jumps into a chorus (the same rule as songSections).
+ * Labels the director does not know are left out (they join the section before). Null when nothing is left.
+ */
+export function modelSections(st: SongStructure, g: SongWindowSong): SongSection[] | null {
+  const t = g.beatTimesSec;
+  if (t.length < 8) return null;
+  const nearest = (x: number) => { let k = 0; for (let i = 1; i < t.length; i += 1) if (Math.abs(t[i]! - x) < Math.abs(t[k]! - x)) k = i; return k; };
+  const bpb = g.beatsPerBar ?? 4;
+  const named = st.segments.flatMap((s) => (MODEL_NAMES[s.label] ? [{ ...s, name: MODEL_NAMES[s.label]! }] : []));
+  const starts = named.map((s) => nearest(s.start));
+  const raw: SongSection[] = [];
+  named.forEach((s, k) => {
+    const b0 = starts[k]!, b1 = k + 1 < starts.length ? starts[k + 1]! : Math.max(b0 + 1, nearest(s.end));
+    if (b1 <= b0) return;
+    const prev = raw.at(-1);
+    if (prev && prev.startBeat === b0) return;
+    raw.push({ name: s.name, startSec: r2(t[b0]!), endSec: r2(b1 < t.length ? t[b1]! : s.end), startBeat: b0, bars: Math.max(1, Math.round((b1 - b0) / bpb)), level: 3, part: '' });
+  });
+  if (!raw.length) return null;
+  const e = g.energyPerBeat;
+  if (e?.length) {
+    const xs = [...e].sort((a, b) => a - b);
+    const lo = xs[Math.floor(xs.length * 0.1)]!, hi = xs[Math.min(xs.length - 1, Math.floor(xs.length * 0.9))]!;
+    const level = (x: number) => Math.round(1 + 4 * (hi > lo ? Math.max(0, Math.min(1, (x - lo) / (hi - lo))) : 0.5));
+    raw.forEach((s, k) => {
+      const b1 = raw[k + 1]?.startBeat ?? Math.min(e.length, s.startBeat + s.bars * bpb);
+      s.level = level(mean(e.slice(s.startBeat, Math.max(s.startBeat + 1, b1))));
+      if (k > 0 && s.name === 'chorus') {
+        const before = mean(e.slice(Math.max(0, s.startBeat - 2 * bpb), s.startBeat)), after = mean(e.slice(s.startBeat, s.startBeat + 2 * bpb));
+        if (before > 0 ? after / before >= 1.35 : after > 0) s.drop = true;
+      }
+    });
+  }
+  const letters = new Map<string, string>();
+  for (const s of raw) { if (!letters.has(s.name)) letters.set(s.name, String.fromCharCode(65 + letters.size)); s.part = letters.get(s.name)!; }
+  return raw;
+}
+
+/** The song's sections: the song model's when it has analysed the song (RS-1294), else the repetition and energy rule. */
+export function namedSections(g: SongWindowSong & { structure?: SongStructure }): { sections: SongSection[]; source: 'model' | 'rule' } | null {
+  const fromModel = g.structure ? modelSections(g.structure, g) : null;
+  if (fromModel) return { sections: fromModel, source: 'model' };
+  const rule = songSections(g);
+  return rule ? { sections: rule, source: 'rule' } : null;
 }
 
 const label = (s: { name: SectionName; drop?: boolean }) => `${s.name}${s.drop ? ' (drop)' : ''}`;
