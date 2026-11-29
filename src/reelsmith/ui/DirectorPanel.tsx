@@ -9,6 +9,7 @@ import type { BatchAction } from '../../editor/reducerActions';
 import type { MediaAsset, TimelineItem } from '../../editor/types';
 import { theme } from '../../theme';
 import { LooksPanel } from './LooksPanel';
+import { TasteRules } from './TasteRules';
 
 export interface DirectorPanelProps {
   assets: MediaAsset[];
@@ -91,6 +92,7 @@ export function DirectorPanel({ assets, items, selectedItem, onApply, onAskAgent
             </div>
           );
         })()}
+        <TasteRules />
       </section>}
       {items && <LooksPanel items={items} selectedItem={selectedItem ?? null} onApply={onApply} />}
     </div>

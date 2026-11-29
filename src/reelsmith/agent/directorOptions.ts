@@ -23,6 +23,7 @@ import { brandKitText, type BrandKit } from '../../../shared/reelsmith/brandKit'
 import { directorTimelineFps } from '../director/footageRate';
 import { narrationOptions, VOICEOVER_HINT } from './directorVoiceover';
 import { CANDIDATE_MAX, leftOutText, pickPool, POOL_MAX } from '../director/pool';
+import { loadTaste, tasteForStage1 } from './tasteTool';
 import { cacheable, cachedOptions, optionsKey, pickStage1, rememberOptions } from './directorOptionsCache';
 export const VISUAL = new Set(['video', 'image']);
 const secs = (frames: number, fps: number) => Math.round((frames / fps) * 10) / 10;
@@ -215,14 +216,17 @@ export async function directorOptions(args: Record<string, unknown>, ctx: AgentC
   const timelineFps = await footageRateFor(ctx, deps);
   const id = projectId(ctx);
   const key = optionsKey({ fps: timelineFps ?? ctx.getState().fps, media: (ctx.getDoc().assets ?? []).filter((a) => VISUAL.has(a.kind) || a.kind === 'audio'), args });
+  // RS-1275: the user's rules from every reel, read fresh each run (a rule deleted in the Director box is gone) and never cached
+  const taste = loadTaste(ctx, deps);
   const hit = cachedOptions(id, key);
   if (hit) {
     updateDirectorSession(id, { ...hit.session, treatment: undefined, lastBuild: undefined, gate: undefined });
-    return { ...hit.result, timelineIsEmpty: ctx.getState().items.length === 0, cached: 'Stage 1 of this media, kept from earlier: nothing changed since.' };
+    return { ...hit.result, ...tasteForStage1(await taste), timelineIsEmpty: ctx.getState().items.length === 0, cached: 'Stage 1 of this media, kept from earlier: nothing changed since.' };
   }
   const result = await directorOptionsUncached(args, ctx, deps, timelineFps, search);
   if (cacheable(result)) rememberOptions(id, key, result, pickStage1(directorSession(id)));
-  return result;
+  const rules = await taste;
+  return result && typeof result === 'object' && 'clips' in result ? { ...result, ...tasteForStage1(rules) } : result;
 }
 
 async function directorOptionsUncached(args: Record<string, unknown>, ctx: AgentContext, deps: ReelsDeps, timelineFps: number | undefined, search?: FindShots): Promise<unknown> {

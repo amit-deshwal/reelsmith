@@ -108,6 +108,20 @@ export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
     input_schema: { type: 'object', properties: {} },
   },
   {
+    name: 'reels_remember',
+    description: [
+      'Keep one of the user\'s preferences for every reel after this one (RS-1275). Call it when the user corrects or praises something in a',
+      'reel in a way that should last ("too much zoom-blur", "the punch-caps were great", "never end on black"), never for a one-off change',
+      'and never for a guess of yours. A rule on the same subject replaces the older one. Later runs get the rules in stage 1 and the critique.',
+    ].join(' '),
+    input_schema: { type: 'object', properties: {
+      subject: { type: 'string', description: 'What it is about in a word or two, the catalogue id when there is one: "zoom-blur", "punch-caps", "ending", "captions".' },
+      rule: { type: 'string', description: 'The rule in one line, as an instruction: "no zoom-blur on climbing shots", "punch-caps on every shot of a promo".' },
+      reason: { type: 'string', description: 'Why, in the user\'s terms, if they said: "it smears the faces".' },
+      reel: { type: 'string', description: 'A few words naming this reel ("Goa trip"); default: the start of its story.' },
+    }, required: ['subject', 'rule'] },
+  },
+  {
     name: 'reels_director_reshape',
     description: [
       'The directed reel in another shape (4:5 for the feed, 1:1, 16:9...), as a new timeline next to it: the same sections, clips, moments,',

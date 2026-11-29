@@ -619,3 +619,7 @@ The Apex fine-tune emits no timestamp tokens, so whisper.cpp spread the words ev
 - `server/external-agent/mcp.verify.ts`: the `Promise.race` timeout timers are `unref()`ed (two 30 s ones kept the finished suite alive for 30 s).
 - `server/external-agent/broker.verify.ts`: no longer imports `mcp.verify.ts` and `broker-poll-refresh.verify.ts`. Discovery runs both on their own, so the 30 s MCP suite ran twice.
 - `server/claude-code/turn-runner.ts`: the child `exit` listener is attached at spawn. Attached after stdout ended, it could miss an exit that came first (seen under a parallel test run: "unsettled top-level await" in `claude-code-agent.verify.ts`), so the turn never settled.
+
+## Taste rules across reels (RS-1275, 2026-11-29)
+
+- `src/agent/external-tool-policy.ts`: `reels_remember` (RS-1275, writes the profile's taste rules, never the timeline) added to the read-only tool names.

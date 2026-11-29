@@ -97,8 +97,11 @@ const SHOT_LIST_BRIEF = [
   'Name up to THREE defects, worst first, each with its section, its time, the evidence (which image and what it shows) and the local fix, and send them with the changed sections to reels_director_fix. If the frames match the list, say so in one line and finish.',
 ].join('\n');
 
-export function criticBrief(treatment?: Treatment): string {
-  if (treatment?.shotList) return SHOT_LIST_BRIEF;
+/** RS-1275: the user's own rules, which the critique checks the reel against (newest first). */
+const tasteItem = (n: number, rules: readonly string[]) => `${n}. The user's rules from earlier reels (theirs, not ours): ${rules.map((r) => `"${r}"`).join('; ')}. Does the reel break any? A broken rule is a defect: name the rule.`;
+
+export function criticBrief(treatment?: Treatment, taste: readonly string[] = []): string {
+  if (treatment?.shotList) return taste.length ? `${SHOT_LIST_BRIEF}\n${tasteItem(5, taste)}` : SHOT_LIST_BRIEF;
   return [
     'Stage 4: critique. You are now a picky creative director seeing this reel cold. Judge only the rendered frames and the findings, not what you meant to make:',
     '1. Hook: would the first second stop someone scrolling (movement, a face, a reveal), or is it a static selfie with a caption? The first frame alone, sound off: is there a clear subject on it, not black, a flash or a half-faded shot?',
@@ -110,6 +113,7 @@ export function criticBrief(treatment?: Treatment): string {
     '7. Ending: look at all its frames (in, mid, the last frame): does it end on faces or the closing line, held clean to the last frame, or does the shot turn (strangers\' backs, a colour cast, a blur) before it ends? Does it end on a clear last beat, or just stop? If it loops: do the loop seam (the last frame) and the first frame read as one moment, so the replay feels like it keeps going?',
     '8. Graphics: does each one point at the right person or thing, and stay readable?',
     '9. Sound: the soundFindings are the reel with eyes closed (a sound on nothing, a drop on nothing, a line between beats, an ending mid-bar). Is there a moment the footage should be heard (a shout at the top, a splash, laughter, a line someone says) that is buried under the song? Give that section naturalSound.',
+    ...(taste.length ? [tasteItem(10, taste)] : []),
     'Rank the defects as an editor would: emotion first (does it make you feel the story), then the story (is it clear), then rhythm (does it move with the song), then eye trace and framing.',
     'Then name the THREE LARGEST defects, worst first, each with its section, its time, the evidence (which image and what it shows, or which finding) and a local fix, and send them with the changed sections to reels_director_fix. If the frames show no defect, say so in one line and finish.',
   ].join('\n');

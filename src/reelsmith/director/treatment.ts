@@ -17,6 +17,7 @@ import { UNSEEN_EXPOSURE, betterStretch, nightClip, stretchOf } from './pickAudi
 export { PLAIN_MOVES };
 
 import { TONES, type Tone } from '../../../shared/reelsmith/directorPlan';
+import { tasteBreaks, type TasteRule } from '../../../shared/reelsmith/taste';
 
 export { TONES, type Tone };
 
@@ -212,6 +213,8 @@ export interface TreatmentContext {
   clock?: boolean;
   /** RS-1271 (1): the moves of the project's earlier reels, the last reel last */
   history?: ReadonlyArray<readonly string[]>;
+  /** RS-1275: the user's taste rules, from every reel they made */
+  taste?: readonly TasteRule[];
 }
 
 const STOP = new Set(['the', 'a', 'an', 'and', 'of', 'to', 'it', 'is', 'in', 'on', 'we', 'they', 'that', 'this', 'their', 'our', 'viewer', 'viewers', 'see', 'sees', 'now', 'knows', 'know', 'feel', 'feels']);
@@ -426,6 +429,8 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
     const v = varietyFinding(t.parts.map((p) => p.move), ctx.history ?? [], { people, photos: ctx.clips.some((c) => c.kind === 'image') });
     if (v) out.push(v);
   }
+  // RS-1275: the kit uses something a rule of the user's says no to
+  for (const b of tasteBreaks(ctx.taste ?? [], treatmentIds(t))) out.push({ issue: `${b.id} is in the kit and the user said "${b.rule.rule}"${b.rule.reason ? ` (${b.rule.reason})` : ''}`, fix: `leave ${b.id} out, or keep it only where the rule does not reach` });
   // RS-1271 (5): the story names a group and the arc never shows them together where it counts
   if (NAMES_A_GROUP.test(t.story) && ctx.clips.some((c) => c.tags)) {
     const groups = ctx.clips.filter((c) => c.tags && ((c.tags.scores.people ?? 0) >= 0.18 || (c.tags.scores.celebrating ?? 0) >= 0.18)).map((c) => c.n);

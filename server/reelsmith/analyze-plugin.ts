@@ -19,6 +19,7 @@
 //   POST /api/reelsmith/speech-share   { src } -> RS-1251: { share } of seconds that are speech (narration vs song)
 //   POST /api/reelsmith/qa-scan        { src, seams } -> RS-1266: the export's sha256 and a click measure at each audio seam (seconds)
 //   POST /api/reelsmith/brand-kit      { url } -> RS-1239: name, tagline, lines, facts, actions, links, colours of the one page the user named
+//   POST /api/reelsmith/taste          { op: list|remember|edit|delete, ... } -> RS-1275: the user's taste rules (<profile>/taste.json)
 import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -42,6 +43,8 @@ import { depthTrackFor } from './depthTrack.ts';
 import { personMatteFor } from './personMatte.ts';
 import { exportParity } from './exportParity.ts';
 import { fetchBrandKit } from './brandFetch.ts';
+import { tasteFile, tasteOp } from './tasteStore.ts';
+import { runtimeProfile } from '../runtime-profile.ts';
 import { noSoundCopy } from './noSoundCopy.ts';
 import { qaScan } from './qaScan.ts';
 import { buildSelectionSheets, MAX_SHEET_CELLS } from './selectionSheet.ts';
@@ -237,6 +240,7 @@ export function reelsmithAnalyzePlugin(): Plugin {
         return await qaScan(file, seams);
       });
       route('/api/reelsmith/brand-kit', async (body) => ({ kit: await fetchBrandKit(body.url) }));
+      route('/api/reelsmith/taste', (body) => tasteOp(tasteFile(runtimeProfile().rootDir), body));
       route('/api/reelsmith/export-parity', async (body) => {
         const file = localFile(body.src);
         if (typeof file !== 'string') throw new Error(file.error);

@@ -27,6 +27,8 @@ import { applyLookTool } from './lookTools';
 import { reviewExportTool } from '../exportReview';
 import { qaReportTool } from '../qaReport';
 import { directorReshape } from './directorReshapeTool';
+import { loadTaste, rememberTool } from './tasteTool';
+import { directorSession } from '../director/directorSession';
 export { REELS_TOOL_NAMES, REELS_TOOL_SCHEMAS } from './reelsToolSchemas';
 
 type Args = Record<string, unknown>;
@@ -87,7 +89,12 @@ export async function execReelsTool(name: string, args: Args, ctx: AgentContext,
       return qaReportTool(args, state);
 
     case 'reels_director_critique':
+      // RS-1275: a critique in a later chat (no stage 1 this session) reads the user's rules first
+      if (!directorSession(projectId(ctx))?.taste) await loadTaste(ctx, deps);
       return directorCritique(ctx);
+
+    case 'reels_remember':
+      return rememberTool(args, ctx, deps);
 
     case 'reels_director_fix':
       return directorFix(args, ctx, deps);

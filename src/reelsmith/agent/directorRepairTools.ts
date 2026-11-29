@@ -11,6 +11,7 @@ import { NOT_BUILT, builtOnTimeline, directorSession, restoreDirectorSession, up
 import { checkAgainstReference } from '../director/reference';
 import type { Treatment } from '../director/treatment';
 import { runBuild } from './directorTools';
+import { tasteForCritique } from './tasteTool';
 import { songReportLine } from '../exportMusic';
 import { projectId, type ReelsDeps } from './reelsTools';
 
@@ -102,6 +103,8 @@ export async function critiqueOfLastBuild(ctx: AgentContext): Promise<{ error: s
   updateDirectorSession(id, { lastBuild: { ...built, fixes: 0, defects: [] } });
   const lint = lintReel(ctx.getState());
   const brief = treatmentBrief(session.treatment);
+  // RS-1275: the user's rules, on the checklist and against the ids the plan uses
+  const taste = tasteForCritique(session.taste ?? directorSession(id)?.taste ?? [], built.plan);
   return {
     images,
     body: {
@@ -111,7 +114,8 @@ export async function critiqueOfLastBuild(ctx: AgentContext): Promise<{ error: s
       ...buildChecks(session),
       textWarnings: lint.issues.slice(0, 8).map((x) => x.message),
       ...(brief ? { treatment: brief } : {}),
-      checklist: criticBrief(session.treatment),
+      ...(taste.breaks.length ? { yourRulesBroken: taste.breaks } : {}),
+      checklist: criticBrief(session.treatment, taste.lines),
     },
   };
 }

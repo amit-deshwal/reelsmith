@@ -3,6 +3,7 @@
 // sending them back. RS-1222: the parts a later edit needs (the treatment, the last plan and how it was cast, the
 // reference and the open defects) are also saved on the reel's black canvas item, so a reload or a new chat starts
 // from the director's intent; the shot log is not saved (stage 1 measures it again).
+import type { TasteRule } from '../../../shared/reelsmith/taste';
 import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
 import type { Defect } from './critique';
 import type { ReferenceProfile } from './reference';
@@ -61,6 +62,8 @@ export interface DirectorSession {
   pool?: string[];
   /** RS-1271 (1): the moves of the project's earlier reels (each a plan's section moves), the last reel last */
   history?: string[][];
+  /** RS-1275: the user's taste rules (the profile's, read at stage 1; never saved with the reel) */
+  taste?: TasteRule[];
 }
 
 const sessions = new Map<string, DirectorSession>();

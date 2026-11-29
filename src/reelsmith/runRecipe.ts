@@ -18,6 +18,7 @@ import { focusForRange, withTitleClear } from './titleClear';
 import { matchEffect, planShotMatch, type ColorStats } from './shotMatch';
 import { withRecipeLook } from './recipeLook';
 import type { BrandKit } from '../../shared/reelsmith/brandKit';
+import type { TasteRequest, TasteResponse } from '../../shared/reelsmith/taste';
 
 export interface AnalyzeApi {
   clipFeatures(asset: MediaAsset, fps: number): Promise<ClipFeatures | null>;
@@ -46,6 +47,8 @@ export interface AnalyzeApi {
   referenceCuts?(asset: MediaAsset, fps: number): Promise<{ cutsFrame: number[]; color?: { r: number; g: number; b: number } } | null>;
   /** RS-1239: the brand kit of one public page the user named (promo reels) */
   brandKit?(url: string): Promise<BrandKit | { error: string }>;
+  /** RS-1275: the user's taste rules in the profile (list, remember, edit, delete) */
+  taste?(body: TasteRequest): Promise<TasteResponse | { error: string }>;
   /** RS-1250: each source's frame rate, in order (null when unreadable) */
   mediaFps?(srcs: string[]): Promise<Array<number | null>>;
   /** RS-1251: share of an audio file's seconds that are speech (0..1), to tell a narration from a song; null when unreadable */

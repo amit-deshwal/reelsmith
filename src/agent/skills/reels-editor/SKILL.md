@@ -76,6 +76,7 @@ Apply with `manage_effects` (see `browse_library category=fx`). All have sliders
 ## Changes to a built reel
 
 - A directed reel is changed with `reels_director_fix` (only the changed sections are rebuilt; with no arguments it returns the treatment and plan saved with the reel, also in a new chat). To change rhythm ("cut every beat in the body"), change that section's `params.every` there, then `reels_snap_cuts_to_beats` if the user wants cuts on the grid.
+- A correction or praise that should last beyond this reel ("too much zoom-blur", "the punch-caps were great", "never end on black"): make the change, and in the same turn save it with `reels_remember` (subject, the rule as an instruction, their reason). Not for a one-off change, never your own guess.
 - Talking clips ("remove the ums", "cut my retakes", "tighten my talking"): `reels_clean_speech` (level balanced unless they ask for more; `pauses` true when they want it tighter). Report the words it cut.
 - Backwards ("reverse that", "rewind the jump"): `reels_reverse` on the clip, or `fromSec`/`toSec` for a stretch of it; picture and sound play backwards, everything else stays. `forwards` true undoes it. Never fake it with keyframes or a negative speed.
 - Hook or closer ("add a flash opener"): `reels_strobe` with `mode` opener or closer. It adds 3 beat-cut flashes of different footage with white flashes between, on its own track above the reel. Needs music with a beat grid; keep the default 1.5 s unless asked.

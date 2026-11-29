@@ -434,6 +434,7 @@ export function directorTreatment(args: Record<string, unknown>, ctx: AgentConte
     ...(session?.brand ? { brand: { name: session.brand.name, words: brandWords(session.brand), ...(brandAction(session.brand) ? { action: brandAction(session.brand) } : {}) } } : {}),
     ...(session?.clips.some((c) => c.filmedAt) ? { clock: true } : {}),
     ...(history?.length ? { history } : {}),
+    ...(session?.taste?.length ? { taste: session.taste } : {}),
   });
   const gated = session?.askFirst === true;
   updateDirectorSession(id, { treatment: t, lastBuild: undefined, refusedRules: undefined, ...(history?.length ? { history } : {}), ...(gated ? { gate: 'waiting' as const } : {}) });

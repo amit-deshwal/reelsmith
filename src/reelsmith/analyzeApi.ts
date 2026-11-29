@@ -4,6 +4,7 @@ import { analyzeSubjects, mergeSubjectFeatures } from './subjectFeatures';
 import { pageWork } from './pageWork';
 import type { AnalyzeApi } from './runRecipe';
 import type { BrandKit } from '../../shared/reelsmith/brandKit';
+import type { TasteResponse } from '../../shared/reelsmith/taste';
 import { transcribePath } from '../transcript/provider';
 
 export function createAnalyzeApi(fetcher: typeof fetch = fetch, subjects: typeof analyzeSubjects = analyzeSubjects, tags?: AnalyzeApi['shotTags']): AnalyzeApi {
@@ -66,6 +67,11 @@ export function createAnalyzeApi(fetcher: typeof fetch = fetch, subjects: typeof
       const response = await fetcher('/api/reelsmith/brand-kit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
       const r = await response.json().catch(() => ({})) as { kit?: BrandKit; error?: string };
       return response.ok && r.kit ? r.kit : { error: r.error ?? `could not read the page (${response.status})` };
+    },
+    taste: async (body) => {
+      const response = await fetcher('/api/reelsmith/taste', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const r = await response.json().catch(() => ({})) as TasteResponse & { error?: string };
+      return response.ok && Array.isArray(r.rules) ? r : { error: r.error ?? `the taste rules could not be read (${response.status})` };
     },
     speechShare: async (asset) => (await post<{ share: number | null }>('/api/reelsmith/speech-share', { src: asset.src }))?.share ?? null,
     transcribe: async (asset, onProgress, opts) => {
