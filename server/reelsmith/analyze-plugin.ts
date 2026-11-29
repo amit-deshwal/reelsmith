@@ -32,6 +32,7 @@ import { readJsonBody, sendJson } from '../plugins/export-http.ts';
 import { detectDropBeat } from '../../src/reelsmith/assembler/drop.ts';
 import { analyzeBeats, beatsFromModel, decodeMono } from './beatDetect.ts';
 import { CHROMA_HOP_SEC, chromaFrames } from './songChroma.ts';
+import { songOnsets } from './songOnsets.ts';
 import { analyzeSongStructure, cachedStructure, installSongModel, songModelStatus, warmSongStructure } from './songStructure.ts';
 import { extractClipFeatures, extractReferenceCuts, speechShareOf } from './clipFeatures.ts';
 import { readFrameRate } from './mediaFps.ts';
@@ -284,6 +285,8 @@ export function reelsmithAnalyzePlugin(): Plugin {
             energyPerBeat: a.energyPerBeat.map((x) => Number(x.toPrecision(4))),
             // RS-1278: harmony over time, for where the chorus repeats (the best part of the song)
             chroma: { hopSec: CHROMA_HOP_SEC, frames: chromaFrames(pcm) },
+            // RS-1280: the song's real hits, for cuts on them (`on: "onsets"`)
+            onsets: songOnsets(pcm),
             ...(structure ? { structure } : {}),
           },
         };

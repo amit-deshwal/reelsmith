@@ -92,8 +92,10 @@ export function resolvePlanSections(plan: ReelPlan, warnings: string[], errors: 
     const move = moveById(s.move);
     if (!move) { errors.push(`${where}: unknown move "${s.move}"`); return null; }
     const style = s.text ? textStyleById(s.textStyle ?? 'caption') : undefined;
+    // RS-1280: `every: "onsets"` (as the backlog and agents write it) is the move's `on: "onsets"`
+    const given = s.params?.every === 'onsets' && move.params.some((d) => d.id === 'on') ? (({ every: _e, ...rest }) => ({ ...rest, on: 'onsets' }))(s.params) : s.params;
     // section params feed the move and the section's text style (RS-1258: each gets the values it can use)
-    const { forMove, forStyle } = splitSectionParams(s.params, move.params, style?.params, where, { move: move.id, ...(style ? { style: style.id } : {}) }, warnings);
+    const { forMove, forStyle } = splitSectionParams(given, move.params, style?.params, where, { move: move.id, ...(style ? { style: style.id } : {}) }, warnings);
     const params = resolveParams(move.params, forMove, where, errors, warnings);
     let beats = s.beats ?? move.beats.default;
     if (s.seconds !== undefined) beats = s.seconds / 0.5; // converted on the clock below

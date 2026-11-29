@@ -7,7 +7,7 @@ const N = 4096; // ~0.37 s: enough resolution for the low notes (2.7 Hz a bin)
 export const CHROMA_HOP_SEC = 0.25;
 
 /** In-place radix-2 FFT (re, im of length N, a power of two). */
-function fft(re: Float64Array, im: Float64Array): void {
+export function fft(re: Float64Array, im: Float64Array): void {
   const n = re.length;
   for (let i = 1, j = 0; i < n; i += 1) {
     let bit = n >> 1;

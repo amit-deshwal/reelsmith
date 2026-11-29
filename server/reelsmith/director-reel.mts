@@ -21,6 +21,7 @@ import { withExportPermit } from '../plugins/export-runtime.ts';
 import { seedKeystore } from '../keystore.ts';
 import { analyzeBeats, beatsFromModel, decodeMono } from './beatDetect.ts';
 import { CHROMA_HOP_SEC, chromaFrames } from './songChroma.ts';
+import { songOnsets } from './songOnsets.ts';
 import { extractClipFeatures } from './clipFeatures.ts';
 import { detectDropBeat } from '../../src/reelsmith/assembler/drop.ts';
 import { runRecipe, type AnalyzeApi } from '../../src/reelsmith/runRecipe.ts';
@@ -94,7 +95,7 @@ const api: AnalyzeApi = {
     console.log(`beats: ${structure?.beats ? 'the song model' : 'the local beat finder'}, ${g.bpm} bpm, first downbeat ${g.beatTimesSec[g.downbeatIndex]?.toFixed(2)} s`);
     const downbeatIndex = g.downbeatIndex;
     const drop = detectDropBeat(g.energyPerBeat, 4, 2, downbeatIndex);
-    return { durationSec: g.durationSec, beatTimesSec: g.beatTimesSec, beatsPerBar: 4, downbeatIndex, loudestStartSec: g.loudestStartSec, dropSec: drop === null ? undefined : g.beatTimesSec[drop], energyPerBeat: g.energyPerBeat, chroma: { hopSec: CHROMA_HOP_SEC, frames: chromaFrames(pcm) },
+    return { durationSec: g.durationSec, beatTimesSec: g.beatTimesSec, beatsPerBar: 4, downbeatIndex, loudestStartSec: g.loudestStartSec, dropSec: drop === null ? undefined : g.beatTimesSec[drop], energyPerBeat: g.energyPerBeat, chroma: { hopSec: CHROMA_HOP_SEC, frames: chromaFrames(pcm) }, onsets: songOnsets(pcm),
       ...(structure ? { structure } : {}) };
   },
   // the copies the app's build makes after the compile (finishBuild.ts): rewinds reversed, slow motion smoothed (RS-1259)

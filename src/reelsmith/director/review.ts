@@ -80,7 +80,9 @@ export function reviewDirectorPlan(r: ReviewInput): ReviewFinding[] {
   plan.sections.forEach((s, k) => {
     const len = (spans[k]?.to ?? 0) - (spans[k]?.from ?? 0);
     // a cut changes shot every `every` beats (default 2): only one shot running long is a hold
-    const every = typeof s.params?.every === 'number' ? s.params.every : 2;
+    // RS-1280: on the song's hits a shot runs at most `hold` beats (default 4)
+    const onHits = s.params?.on === 'onsets' || s.params?.every === 'onsets';
+    const every = onHits ? (typeof s.params?.hold === 'number' ? s.params.hold : 4) : typeof s.params?.every === 'number' ? s.params.every : 2;
     const longest = s.move === 'hold' ? len : s.move === 'cut' ? Math.min(len, beatSec * every) : 0;
     const words = s.text ? s.text.split(/\s+/).filter(Boolean).length : 0;
     // a held shot under a line is a quiet moment: it may last as long as the line takes to read calmly and look at

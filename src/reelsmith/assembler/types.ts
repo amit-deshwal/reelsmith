@@ -83,6 +83,8 @@ export interface AssemblyMusic {
   chroma?: { hopSec: number; frames: number[][] };
   /** RS-1294: the song's sections from the local song model, once it has analysed the song */
   structure?: SongStructure;
+  /** RS-1280: the song's real hits: song seconds, ascending, and how hard each hits (0-1, the song's strong hits ~1) */
+  onsets?: { sec: number[]; strength: number[] };
 }
 
 export interface AssembleInput {

@@ -4,6 +4,7 @@ import type { AssemblyClip } from '../assembler/types';
 import type { PlanValue } from '../../../shared/reelsmith/directorPlan';
 import { POSTCARD_GRAPHIC_CODE, type GraphicSource, type GraphicWindow } from '../postcardGraphics';
 import { focusForRange } from '../titleClear';
+import type { SectionOnset } from './onsetCuts';
 
 export interface MoveParam {
   id: string;
@@ -40,6 +41,8 @@ export interface MoveContext {
   clipVolume?: number;
   /** what the previous section left on screen: the band's cover fraction when it was a postcard band */
   previous?: { move: string; bandCover?: number };
+  /** RS-1280: the song's hits inside this section (beats from its start), when the song was analysed for them */
+  onsets?: SectionOnset[];
 }
 
 export interface MoveDef {
@@ -54,7 +57,7 @@ export interface MoveDef {
   wants?: string[];
   params: MoveParam[];
   /** clips needed for `beats` beats with these params (for automatic casting) */
-  clipCount?: (beats: number, params: Record<string, PlanValue>, W: number, H: number) => number;
+  clipCount?: (beats: number, params: Record<string, PlanValue>, W: number, H: number, timing?: { onsets: SectionOnset[]; sec: (b: number) => number }) => number;
   build: (ctx: MoveContext) => void;
   /** set on the section that follows: lets the next move continue the picture (the band's last cover) */
   leaves?: (ctx: Pick<MoveContext, 'params'>) => { bandCover?: number };

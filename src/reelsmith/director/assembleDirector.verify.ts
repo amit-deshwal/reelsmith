@@ -242,7 +242,7 @@ assert.match(bad({ sections: [{ move: 'cut', look: 'sunburn' }] }), /unknown loo
 // bad plans say what is wrong
 assert.match(bad({ sections: [{ move: 'teleport' }] }), /unknown move "teleport"/);
 // RS-1258: params the build can repair are repaired and named in the warnings; the reel is still built
-assert.match(bad({ sections: [{ move: 'cut', params: { speed: 3 } }] }), /param "speed" is not used \(cut takes every, transition, punch\); left out/);
+assert.match(bad({ sections: [{ move: 'cut', params: { speed: 3 } }] }), /param "speed" is not used \(cut takes every, on, hold, transition, punch\); left out/);
 assert.match(bad({ sections: [{ move: 'cut', params: { every: 99 } }] }), /every 99 is outside 0.5-8; used 8/);
 assert.match(bad({ sections: [{ move: 'cut', params: { every: '4' } }] }), /^(?!.*every).*$/, 'a number written as text is read as the number');
 {

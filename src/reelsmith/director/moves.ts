@@ -18,6 +18,7 @@ import { worldSwap } from './worldSwap';
 import { photoParallax } from './depthMoves';
 import { bool, clipAt, graphic, num, solid, source, str, type MoveContext, type MoveDef } from './moveKit';
 import { filmStrip, pictureInPicture } from './frameMoves';
+import { ONSET_DEFAULTS, onsetCuts, type SectionOnset } from './onsetCuts';
 
 export type { MoveContext, MoveDef, MoveParam } from './moveKit';
 import { bigTitle, caption, titleShuffle, wordsOnBeat, type TextStyleDef } from './basicTextStyles';
@@ -41,21 +42,30 @@ const steps = (len: number, every: number) => Array.from({ length: Math.max(1, M
 
 // ---- the moves ---------------------------------------------------------------------------------------------------------
 
+/** RS-1280: a cut section's cut beats: on the song's hits with `on: "onsets"` (when the song has them), else every n beats. */
+export function cutBeats(beats: number, params: Record<string, PlanValue>, timing?: { onsets?: SectionOnset[]; sec: (b: number) => number }): number[] {
+  if (str(params.on, 'beats') === 'onsets' && timing?.onsets?.length) return onsetCuts(timing.onsets, beats, timing.sec, { hold: num(params.hold, ONSET_DEFAULTS.hold) });
+  return steps(beats, num(params.every, 2));
+}
+
 const cut: MoveDef = {
-  id: 'cut', name: 'Beat cuts', looks: 'Full-frame shots, one after another, each cut landing on the beat.',
-  use: 'The backbone: travelling, the build-up, any stretch where the footage should speak. 2 beats a shot is lively, 4 is calm, 1 is energetic.',
+  id: 'cut', name: 'Beat cuts', looks: 'Full-frame shots, one after another, each cut landing on the beat (or on the song\'s own hits).',
+  use: 'The backbone: travelling, the build-up, any stretch where the footage should speak. 2 beats a shot is lively, 4 is calm, 1 is energetic. `on: "onsets"` cuts on the song\'s real hits instead: it holds while the music is sparse and bursts while it is busy (a chorus, a drop).',
   clips: { min: 1, max: 32 }, beats: { min: 1, default: 8, max: 64 },
   params: [
     { id: 'every', type: 'number', label: 'Beats per shot', default: 2, min: 0.5, max: 8 },
+    { id: 'on', type: 'enum', label: 'Cut on (beats: every n beats; onsets: the song\'s real hits)', default: 'beats', options: ['beats', 'onsets'] },
+    { id: 'hold', type: 'number', label: 'Longest shot with on: onsets (beats)', default: ONSET_DEFAULTS.hold, min: 1, max: 8 },
     { id: 'transition', type: 'enum', label: 'Between shots', default: 'none', options: ['none', ...Object.keys(RECIPE_TRANSITIONS)] },
     { id: 'punch', type: 'number', label: 'Punch-in on each cut (0 none; the tone sets it)', default: 0, min: 0, max: 0.3 },
   ],
-  clipCount: (beats, p) => Math.ceil(beats / num(p.every, 2) - 1e-6),
+  clipCount: (beats, p, _W, _H, timing) => cutBeats(beats, p, timing).length,
   build: (ctx) => {
     // RS-1245: Kino's cut lands every shot slightly zoomed and lets it snap back, then drifts in: the picture never sits
     // dead between cuts. Ours held still in every plain cut section (motion per second 1-4 against Kino's 5-15).
     const punch = num(ctx.params.punch, 0);
-    const cuts = steps(ctx.beats, num(ctx.params.every, 2));
+    if (str(ctx.params.on, 'beats') === 'onsets' && !ctx.onsets?.length) ctx.warn('on: "onsets" needs the song\'s hits (no song, or it has none here); cut every few beats instead');
+    const cuts = cutBeats(ctx.beats, ctx.params, { onsets: ctx.onsets, sec: (b) => ctx.beatFrame(b) / ctx.fps });
     const frames = [...cuts.map((b) => ctx.beatFrame(b)), ctx.end];
     const settle = Math.max(3, Math.round(ctx.fps * 0.3));
     const ids = shots(ctx, 0, cuts, 'cut', (i) => {
@@ -64,7 +74,8 @@ const cut: MoveDef = {
     });
     const spec = RECIPE_TRANSITIONS[str(ctx.params.transition, 'none')];
     if (!spec) return;
-    const shot = Math.max(2, ctx.beatFrame(num(ctx.params.every, 2)) - ctx.start);
+    // on the hits the shots differ in length: the shortest one bounds the transition
+    const shot = str(ctx.params.on, 'beats') === 'onsets' ? Math.max(2, Math.min(...frames.slice(1).map((f, i) => f - frames[i]!))) : Math.max(2, ctx.beatFrame(num(ctx.params.every, 2)) - ctx.start);
     const length = Math.max(2, Math.min(Math.round(spec.seconds * ctx.fps), Math.floor(shot / 2)));
     ids.slice(1).forEach((itemId, i) => addRecipeTransition(spec, { type: 'addTransition', id: ctx.id('cut-tr', i), incomingItemId: itemId, transType: spec.type, durationInFrames: length }).forEach((x) => ctx.emit(x)));
   },

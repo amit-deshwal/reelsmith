@@ -158,6 +158,8 @@ function beatsPerShot(s: ReelPlan['sections'][number]): number | undefined {
   const p = moveById(s.move)?.params.find((x) => x.id === 'every' && /per (shot|photo)/i.test(x.label));
   if (!p) return undefined;
   const v = s.params?.every;
+  // RS-1280: on the song's hits the pace is the song's; the longest a shot runs is `hold` (default 4 beats)
+  if (v === 'onsets' || s.params?.on === 'onsets') return typeof s.params?.hold === 'number' ? s.params.hold : 4;
   return typeof v === 'number' && v > 0 ? v : typeof p.default === 'number' ? p.default : undefined;
 }
 

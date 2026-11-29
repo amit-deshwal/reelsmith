@@ -31,6 +31,7 @@ import { traceShots } from './shotTrace';
 import { FLASHING_MOVES, markBehind, outlineOnFlash, tagLine } from './lineMarks';
 import { effectAsset, resolveParams, resolvePlanSections } from './planSections';
 import { songStart } from './songWindow';
+import { sectionOnsets } from './onsetCuts';
 
 export { tagLine };
 export { resolveParams, resolvePlanSections };
@@ -216,8 +217,11 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
         if (c) { clips.push(c); uses.set(c.baseAssetId ?? c.assetId, (uses.get(c.baseAssetId ?? c.assetId) ?? 0) + 1); } else warnings.push(`sections[${i}]: unknown clip ${id}, left out`);
       }
     }
-    const want = move.clips.max === 0 ? 0 : Math.min(move.clips.max, Math.max(move.clips.min, move.clipCount?.(b1 - b0, params, W, H) ?? move.clips.min));
-    if (clips.length < Math.min(want, move.clips.min) || (!picks?.length && want > 0)) clips = [...clips, ...cast(move, Math.max(0, want - clips.length), lastClips)];
+    // RS-1280: the song's hits inside the section, for moves that cut on them
+    const onsets = sectionOnsets(music?.onsets, startSec, clock, b0, b1), timing = { onsets, sec: (b: number) => clock(b0 + b) };
+    const want = move.clips.max === 0 ? 0 : Math.min(move.clips.max, Math.max(move.clips.min, move.clipCount?.(b1 - b0, params, W, H, timing) ?? move.clips.min));
+    // RS-1280: on the song's hits the agent cannot know the shot count: its picks go first and the rest are cast
+    if (clips.length < Math.min(want, move.clips.min) || (!picks?.length && want > 0) || (params.on === 'onsets' && onsets.length > 0 && !kept && clips.length < want)) clips = [...clips, ...cast(move, Math.max(0, want - clips.length), lastClips)];
     if (move.clips.min > 0 && clips.length < move.clips.min) { warnings.push(`sections[${i}] (${move.id}) needs ${move.clips.min} clips; skipped.`); return; }
     clips.forEach((c) => usedIds.add(c.baseAssetId ?? c.assetId));
     shotsCount += clips.length;
@@ -264,6 +268,7 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
       emit: (a) => actions.push(a.type === 'add' ? { ...a, item: withSpeed({ ...a.item, props: { ...(a.item.props ?? {}), rsSection: `${i + 1}-${move.id}`, ...(s.fit === 'whole' && (a.item.kind === 'video' || a.item.kind === 'image') ? { rsFit: 'blur' } : {}) } }, s.speed) } as AtomicAction : a),
       warn: (m) => warnings.push(`sections[${i}] (${move.id}): ${m}`),
       ...(previous ? { previous } : {}),
+      ...(onsets.length ? { onsets } : {}),
     });
     // the section's own line
     if (s.text && r!.style) {

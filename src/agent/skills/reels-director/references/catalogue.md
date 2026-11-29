@@ -2,7 +2,7 @@
 # Reels director catalogue: moves, text styles, graphics
 
 ### Moves (one per section)
-- `cut` (1-32 clips) — Full-frame shots, one after another, each cut landing on the beat. The backbone: travelling, the build-up, any stretch where the footage should speak. 2 beats a shot is lively, 4 is calm, 1 is energetic.
+- `cut` (1-32 clips) — Full-frame shots, one after another, each cut landing on the beat (or on the song's own hits). The backbone: travelling, the build-up, any stretch where the footage should speak. 2 beats a shot is lively, 4 is calm, 1 is energetic. `on: "onsets"` cuts on the song's real hits instead: it holds while the music is sparse and bursts while it is busy (a chorus, a drop).
 - `flash-cuts` (2-16 clips) — Very fast cuts (half a beat each) with a white flash on every cut. A burst of energy: the drop of the song, a hype intro, the last seconds before the ending. Keep it short (2-4 beats).
 - `zoom-punch` (2-24 clips) — Beat cuts where every new shot punches in (starts zoomed and snaps back), like a hit on the drum. Energetic stretches with a strong beat: the build-up, sport, dance, city at night. Stronger than plain cuts; do not run it long.
 - `hold` (1-1 clips) — One shot held full frame with a slow push in. A moment to breathe: the view from the top, the reveal of the place, the last shot under a closing line.
