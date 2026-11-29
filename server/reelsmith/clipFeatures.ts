@@ -4,6 +4,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { ffmpegBin, ffprobeBin } from '../media-binaries';
 import type { ClipFeatures, WindowFeatures } from '../../src/reelsmith/assembler/scoring';
+import { clipSounds } from './clipSounds.ts';
 
 const W = 64;
 const H = 64;
@@ -304,14 +305,16 @@ function readMetadata(file: string): Promise<ClipMetadata> {
 }
 
 export async function extractClipFeatures(
-  file: string, assetId: string, fps: number, opts: { maxSec?: number; captureTimeMs?: number; stillImage?: boolean } = {},
+  file: string, assetId: string, fps: number, opts: { maxSec?: number; captureTimeMs?: number; stillImage?: boolean; sounds?: boolean } = {},
 ): Promise<ClipFeatures> {
   const maxSec = opts.stillImage ? 1 / SAMPLE_FPS : opts.maxSec ?? 120;
-  const [frames, pcm, metadata, color] = await Promise.all([
+  const [frames, pcm, metadata, color, sounds] = await Promise.all([
     readGrayFrames(file, maxSec, opts.stillImage),
     opts.stillImage ? Promise.resolve(new Int16Array(0)) : readSpeechBand(file, maxSec),
     readMetadata(file),
     readMeanColor(file, Math.min(maxSec, 4), opts.stillImage),
+    // RS-1285: what is heard in it (laughter, a splash, cheering), on a Mac
+    opts.stillImage || opts.sounds === false ? Promise.resolve(undefined) : clipSounds(file, maxSec),
   ]);
   if (!frames.length) throw new Error('No video frames could be analysed');
   const durationSec = Number(metadata.streams?.find((stream) => stream.codec_type === 'video')?.duration ?? metadata.format?.duration);
@@ -346,7 +349,7 @@ export async function extractClipFeatures(
   const motion = opts.stillImage ? undefined : motionCurveOf(frames);
   return {
     assetId, dHash: mid ? dHashOf(mid) : '0'.repeat(16), captureTimeMs: opts.captureTimeMs ?? captureTimeFromMetadata(metadata), windows, ...(color ? { color } : {}),
-    ...(motion ? { motionCurve: { hz: SAMPLE_FPS, values: motion } } : {}),
+    ...(motion ? { motionCurve: { hz: SAMPLE_FPS, values: motion } } : {}), ...(sounds ? { sounds } : {}),
     shotBoundariesFrame: cuts.map((i) => Math.round((i / SAMPLE_FPS) * fps)),
   };
 }

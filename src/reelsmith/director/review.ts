@@ -22,6 +22,9 @@ export interface ReviewInput {
   eyeJumps?: ReadonlyArray<{ section: number; at: number; jump: number }>;
   /** RS-1225: shots where someone talks while their sound is off under the song */
   voices?: ReadonlyArray<{ section: number; at: number; seconds: number }>;
+  /** RS-1285: a laugh, cheer or splash on screen with its sound off, and heard shots whose own sound is music */
+  heard?: ReadonlyArray<{ section: number; at: number; sound: string; peak: number }>;
+  musicHeard?: ReadonlyArray<{ section: number; at: number }>;
 }
 
 /** Moves and settings that give a section a peak: what a drop should land on. */
@@ -132,6 +135,14 @@ export function reviewDirectorPlan(r: ReviewInput): ReviewFinding[] {
   if (muted && !plan.voiceover && !plan.sections.some((x) => x.naturalSound)) {
     out.push({ section: muted.section, issue: `someone talks through the ${muted.seconds} s shot at ${muted.at} s (section ${muted.section}) with their sound off under the song`, fix: 'if what they say matters, set naturalSound "under" on that section (the song dips and they are heard); otherwise cast a moment where nobody talks' });
   }
+  // RS-1285: a laugh or a splash on screen with the song over it is the moment the reel should let be heard; named only
+  // when nothing is heard yet (and not the section the muted voice above already names)
+  const silent = (r.heard ?? []).filter((h) => !plan.sections[h.section]?.naturalSound && h.section !== muted?.section).sort((a, b) => b.peak - a.peak)[0];
+  if (silent && !plan.voiceover && !plan.sections.some((x) => x.naturalSound)) {
+    out.push({ section: silent.section, issue: `${silent.sound} at ${silent.at} s (section ${silent.section}) is on screen but silent under the song`, fix: `set naturalSound "under" on section ${silent.section} so it is heard (or "solo" for a beat before a drop)` });
+  }
+  const noisy = (r.musicHeard ?? []).find((m) => plan.sections[m.section]?.naturalSound === 'under');
+  if (noisy) out.push({ section: noisy.section, issue: `section ${noisy.section} is heard, but its clip's own sound at ${noisy.at} s is music (a stereo or the club): two songs at once`, fix: 'cast a moment where people are heard (talking, laughter, a splash), or take naturalSound off' });
   // RS-1226: a loop replays from the first frame; the ending must hand straight back to it
   if (plan.loop) {
     const lastK = plan.sections.length - 1;

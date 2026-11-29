@@ -489,12 +489,12 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
     if (!carriesOn && cuts.at(-1) !== a.startFrame) cuts.push(a.startFrame);
   });
   const shotSec = cuts.map((f, k) => ((cuts[k + 1] ?? total) - f) / fps).filter((x) => x > 0);
-  // RS-1228/1225: how far the subject jumps at fast cuts, and voices muted under the song, for the review
-  const { eyeJumps, voices } = traceShots(base, cuts, input.clips, { fps, W, H, music: !!music || !!voice });
+  // RS-1228/1225/1285: how far the subject jumps at fast cuts, and voices and laughs muted under the song, for the review
+  const { eyeJumps, voices, heard, musicHeard } = traceShots(base, cuts, input.clips, { fps, W, H, music: !!music || !!voice });
   const unusedClips = input.clips.filter((c) => !usedIds.has(c.baseAssetId ?? c.assetId)).length;
   if (unusedClips) warnings.push(`${unusedClips} clip${unusedClips === 1 ? ' was' : 's were'} not used.`);
   return {
     action: { type: 'batch', actions: plan.tone ? applyMotionRules(actions, plan.tone, fps) : actions, label: 'Director: build reel' }, run,
-    report: { shots: shotsCount, usedAssetIds: [...usedIds], musicStartSec: startSec, totalFrames: total, warnings, sectionClips: Array.from({ length: resolved.length }, (_, k) => sectionClips[k] ?? []), sectionMoments: Array.from({ length: resolved.length }, (_, k) => sectionMoments[k] ?? []), momentUse, shotSec, ...(eyeJumps.length ? { eyeJumps } : {}), ...(voices.length ? { voices } : {}), ...(lineEntries.length ? { lineEntries } : {}), ...(actionFits.length ? { actionFits } : {}) },
+    report: { shots: shotsCount, usedAssetIds: [...usedIds], musicStartSec: startSec, totalFrames: total, warnings, sectionClips: Array.from({ length: resolved.length }, (_, k) => sectionClips[k] ?? []), sectionMoments: Array.from({ length: resolved.length }, (_, k) => sectionMoments[k] ?? []), momentUse, shotSec, ...(eyeJumps.length ? { eyeJumps } : {}), ...(voices.length ? { voices } : {}), ...(heard.length ? { heard } : {}), ...(musicHeard.length ? { musicHeard } : {}), ...(lineEntries.length ? { lineEntries } : {}), ...(actionFits.length ? { actionFits } : {}) },
   };
 }

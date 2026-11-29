@@ -7,6 +7,7 @@ import type { ClipShotTags, ShotTag } from '../shotTags';
 import { SHOT_TAG_INFO } from '../shotTags';
 import { UNSEEN_EXPOSURE } from './pickAudit';
 import { stillThroughout } from './stillShots';
+import { soundLogText } from '../../../shared/reelsmith/clipSounds';
 
 export interface ShotLogClip {
   /** number in the director's list (#n) */
@@ -126,7 +127,7 @@ const tagWords = (tags?: ClipShotTags) => {
   return top.map(([t]) => SHOT_TAG_INFO[t].label).join(', ');
 };
 
-/** One line per clip, e.g. "#5 24.1s video portrait · person moving · best @12 @3 · moving 8-14s · talking 0-3s · soft 18-20s". */
+/** One line per clip, e.g. "#5 24.1s video portrait · person moving · best @12 @3 · moving 8-14s · talking 0-3s · heard laughter 9-11s · soft 18-20s". */
 export function shotLogLines(clips: readonly ShotLogClip[], fps: number, k: number): { lines: string[]; moments: Map<number, number[]> } {
   const scale = scaleOf(clips);
   const moments = new Map<number, number[]>();
@@ -154,6 +155,8 @@ export function shotLogLines(clips: readonly ShotLogClip[], fps: number, k: numb
       head, tags, `best @${ranked.join(' @')}`,
       still ? 'still throughout (a long shot of it looks frozen)' : moving.length ? `moving ${moving.slice(0, 3).join(' ')}` : '',
       face && !c.who ? 'face' : '', talking.length ? `talking ${talking.slice(0, 2).join(' ')}` : '',
+      // RS-1285: what is heard in it, for a naturalSound moment chosen by what is in it, not only how loud it is
+      soundLogText(c.features?.sounds, c.seconds),
       soft.length ? `soft/dark ${soft.slice(0, 2).join(' ')}` : '', cuts.length ? `cuts at ${cuts.slice(0, 3).join(' ')}` : '',
     ].filter(Boolean).join(' · ');
   });

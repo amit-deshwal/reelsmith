@@ -31,6 +31,7 @@ export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
       'one per clip so the answers are different shots, each marked `shows` sure, maybe or weak. Stage 1 takes the same phrases as `find`;',
       'use this for anything else later (a part or a line you add while planning or fixing). Cast the sure refs in the plan\'s clips and check a',
       'maybe on its sheet cell. When even the best is weak (`none`) the footage does not show it: leave the line out, use a graphic, or ask.',
+      'A phrase that names a sound (laughing, cheering, a splash, a shout) also gets `heard` refs from the clips\' own sound.',
       'Read-only; needs the visual model (it says when it is missing).',
     ].join(' '),
     input_schema: { type: 'object', properties: {

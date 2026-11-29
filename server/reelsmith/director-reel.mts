@@ -89,7 +89,7 @@ const byFile = (a: Pick<MediaAsset, 'src'>) => join(media, decodeURIComponent(a.
 const upload = (name: string) => `/media/uploads/${encodeURIComponent(name)}`;
 const analysed = new Map<string, ClipFeatures>();
 const api: AnalyzeApi = {
-  clipFeatures: async (a, fps) => { const f = await extractClipFeatures(byFile(a), a.id, fps, { maxSec: 10 }); if (f) analysed.set(a.id, f); return f; },
+  clipFeatures: async (a, fps) => { const f = await extractClipFeatures(byFile(a), a.id, fps, { maxSec: 90 }); if (f) analysed.set(a.id, f); return f; },
   musicGrid: async (a) => {
     const pcm = await decodeMono(byFile(a));
     // RS-1294: the song model's sections, beats and bars (waited for here: about a minute the first time, then cached)
@@ -194,6 +194,13 @@ if (grid) {
     const found = reviewDirectorPlan({ plan, spans, musicStartSec: out.result.report.musicStartSec, song: { seconds: grid.durationSec, bpm: Math.round(60 / gaps[Math.floor(gaps.length / 2)]!) }, payoff }).filter((f) => /misses it/.test(f.issue));
     console.log(`payoff: the song's ${payoff.name} comes in at ${payoff.at} s of the reel; sections start at ${spans.map((x) => x.from.toFixed(2)).join(', ')} s${found.length ? `\npayoff: ${found.map((f) => `${f.issue} -> ${f.fix}`).join('; ')}` : ' (the peak is on it)'}`);
   }
+}
+// RS-1285: the build review's sound checks (a laugh or a splash silent under the song, a heard shot that is music)
+{
+  const r = out.result.report;
+  const found = reviewDirectorPlan({ plan, spans: sectionSpans(out.action.actions, plan.sections.length, FPS), ...(r.voices?.length ? { voices: r.voices } : {}), ...(r.heard?.length ? { heard: r.heard } : {}), ...(r.musicHeard?.length ? { musicHeard: r.musicHeard } : {}) })
+    .filter((f) => /silent under the song|two songs at once|talks through/.test(f.issue));
+  console.log(`sound: ${(r.heard ?? []).map((x) => `${x.sound} at ${x.at} s (section ${x.section}) muted`).join(', ') || 'no laugh, cheer or splash muted under the song'}${found.length ? `\nsound: ${found.map((f) => `${f.issue} -> ${f.fix}`).join('; ')}` : ''}`);
 }
 // RS-1282: the build review's people check
 if (people) {

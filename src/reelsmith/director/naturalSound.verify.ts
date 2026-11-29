@@ -5,6 +5,7 @@ import { assemble, type AssemblyClip, type AssemblyMusic } from '../assembler';
 import { beatClock, directorRecipe } from './assembleDirector';
 import { songDuck } from './naturalSound';
 import { subjectOnCanvas } from './shotTrace';
+import { reviewDirectorPlan } from './review';
 import { volumeAtFrame } from '../../editor/keyframes';
 
 const fps = 30;
@@ -86,6 +87,38 @@ assert.deepEqual(ordered.filter((j) => j.section === 0).map((j) => j.jump > 0.35
 assert.ok(!(heard.res.report.voices ?? []).some((v) => v.section === 1));
 const muted = build({ music: 'song', sections: [{ move: 'hold', beats: 8, clips: ['talker'] }, { move: 'hold', beats: 8, clips: ['view'] }] });
 assert.deepEqual((muted.res.report.voices ?? []).map((v) => v.section), [0]);
+
+// RS-1285: a laugh on screen with the song over it is reported (where it is heard in the reel); heard, it is not. A heard
+// shot whose own sound is music (a car stereo) is reported too.
+{
+  const withSounds: AssemblyClip[] = clips.map((c) => (c.assetId === 'splash'
+    ? { ...c, sourceAnalysis: { ...c.sourceAnalysis!, sounds: [{ tag: 'laughter', from: 1, to: 2.5, peak: 0.8 }] } }
+    : c.assetId === 'view' ? { ...c, sourceAnalysis: { ...c.sourceAnalysis!, sounds: [{ tag: 'music', from: 0, to: 8, peak: 0.7 }] } } : c));
+  const run = (sections: unknown[]) => {
+    const p = parsePlan({ music: 'song', sections }) as { plan: ReelPlan };
+    return { plan: p.plan, report: assemble({ recipe: directorRecipe(p.plan), clips: withSounds, music, texts: {}, params: {}, seed: 3, plan: p.plan }).report };
+  };
+  const silentLaugh = run([{ move: 'hold', beats: 4, clips: ['l1'] }, { move: 'hold', beats: 8, clips: ['splash@0'] }]);
+  assert.deepEqual(silentLaugh.report.heard?.map((h) => [h.section, h.sound]), [[1, 'laughter']]);
+  // the laugh is 1 s into the shot, which starts on beat 4 (2.2 s from the song's first beat at 0.2 s)
+  assert.ok(Math.abs(silentLaugh.report.heard![0]!.at - (clock(4) - clock(0) + 1)) < 0.15, JSON.stringify(silentLaugh.report.heard));
+  const spans = [{ from: 0, to: 2 }, { from: 2, to: 6 }];
+  const found = reviewDirectorPlan({ plan: silentLaugh.plan, spans, heard: silentLaugh.report.heard });
+  assert.ok(found.some((x) => x.section === 1 && /laughter at .* silent under the song/.test(x.issue) && /naturalSound "under" on section 1/.test(x.fix)), JSON.stringify(found));
+  const laughHeard = run([{ move: 'hold', beats: 4, clips: ['l1'] }, { move: 'hold', beats: 8, clips: ['splash@0'], naturalSound: 'under' }]);
+  assert.ok(!laughHeard.report.heard?.length);
+  // the stereo under a heard section
+  const stereo = run([{ move: 'hold', beats: 4, clips: ['l1'] }, { move: 'hold', beats: 8, clips: ['view'], naturalSound: 'under' }]);
+  assert.deepEqual(stereo.report.musicHeard?.map((m) => m.section), [1]);
+  assert.ok(reviewDirectorPlan({ plan: stereo.plan, spans, musicHeard: stereo.report.musicHeard }).some((x) => /two songs at once/.test(x.issue)));
+  // a laugh over the stereo is the moment, not a clash
+  const laughOverMusic = withSounds.map((c) => (c.assetId === 'view' ? { ...c, sourceAnalysis: { ...c.sourceAnalysis!, sounds: [...c.sourceAnalysis!.sounds!, { tag: 'laughter' as const, from: 0.5, to: 2, peak: 0.8 }] } } : c));
+  const p2 = parsePlan({ music: 'song', sections: [{ move: 'hold', beats: 8, clips: ['view'], naturalSound: 'under' }] }) as { plan: ReelPlan };
+  assert.ok(!assemble({ recipe: directorRecipe(p2.plan), clips: laughOverMusic, music, texts: {}, params: {}, seed: 3, plan: p2.plan }).report.musicHeard?.length);
+  // without a song nothing is muted under it
+  const p = parsePlan({ sections: [{ move: 'hold', beats: 8, clips: ['splash@0'] }] }) as { plan: ReelPlan };
+  assert.ok(!assemble({ recipe: directorRecipe(p.plan), clips: withSounds, texts: {}, params: {}, seed: 3, plan: p.plan }).report.heard?.length);
+}
 
 // subjects on the canvas: a portrait clip in 9:16 is not cropped; a landscape one is slid to centre its subject
 assert.deepEqual(subjectOnCanvas(left, { width: 1080, height: 1920 }, 1080, 1920), { x: 0.12, y: 0.5 });

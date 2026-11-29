@@ -1,3 +1,4 @@
+import type { SoundMoment } from '../../../shared/reelsmith/clipSounds';
 import type { SongStructure } from '../../../shared/reelsmith/songStructure';
 import type { Recipe } from '../../../shared/reelsmith/recipe';
 import type { BatchAction } from '../../editor/reducerActions';
@@ -43,6 +44,8 @@ export interface AssemblyClip {
     shotBoundariesFrame: number[];
     /** M12: the clip's motion at each sample, so a shot holds a whole action */
     motionCurve?: { hz: number; values: number[] };
+    /** RS-1285: what is heard in it, source seconds */
+    sounds?: SoundMoment[];
   };
   /** RS-109: what the clip shows, from the local visual model (absent when the model is not installed) */
   shot?: { top: ShotTag; confidence: number; scores: Record<ShotTag, number> };
@@ -139,6 +142,9 @@ export interface AssembleReport {
   eyeJumps?: Array<{ section: number; at: number; jump: number }>;
   /** RS-1225: shots where someone talks while the clip's sound is off under the song */
   voices?: Array<{ section: number; at: number; seconds: number }>;
+  /** RS-1285: a laugh, cheer or splash on screen with its sound off; heard shots whose own sound is music */
+  heard?: Array<{ section: number; at: number; sound: string; peak: number }>;
+  musicHeard?: Array<{ section: number; at: number }>;
   /** M12: sections whose line waits for the singer, and how long after the cut it comes in (s) */
   lineEntries?: Array<{ section: number; afterSec: number }>;
   /** M12: the agent's pinned starts moved so a clear action completes inside the shot (s; + later, - earlier) */

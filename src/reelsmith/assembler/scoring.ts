@@ -1,6 +1,7 @@
 // RS-105: clip scoring, near-duplicate grouping and best-window selection.
 // Pure functions over precomputed features. Feature extraction (ffmpeg / scene detection) feeds these.
 import type { AssemblyClip } from './types';
+import type { SoundMoment } from '../../../shared/reelsmith/clipSounds';
 import { focusRetention, type FocusRect } from '../cropFocus';
 
 /** Per-window measurements, each normalised to 0..1 by the extractor. */
@@ -39,6 +40,8 @@ export interface ClipFeatures {
   shotBoundariesFrame?: number[];
   /** M12: how much the picture changes at each of `hz` samples a second (0..1), to fit a whole action inside a shot */
   motionCurve?: MotionCurve;
+  /** RS-1285: what is heard in the clip's own sound (laughter, cheering, a splash...), source seconds; absent when not read */
+  sounds?: SoundMoment[];
 }
 
 export interface MotionCurve { hz: number; values: number[] }
@@ -127,7 +130,7 @@ export function toAssemblyClips(
         windows: f.windows.map((w) => ({ startFrame: Math.max(0, w.startFrame), endFrame: Math.min(c.durationInFrames, w.endFrame), score: scoreWindow(w, weights, shape), focusRect: w.focusRect, ...(w.speech ? { speech: true } : {}), ...(w.level !== undefined ? { level: w.level } : {}) }))
           .filter((w) => w.endFrame > w.startFrame).sort((a, b) => a.startFrame - b.startFrame),
         shotBoundariesFrame: [...(f.shotBoundariesFrame ?? [])],
-        ...(f.motionCurve ? { motionCurve: f.motionCurve } : {}),
+        ...(f.motionCurve ? { motionCurve: f.motionCurve } : {}), ...(f.sounds?.length ? { sounds: f.sounds } : {}),
       },
     };
   });

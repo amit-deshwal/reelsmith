@@ -230,7 +230,7 @@ export async function runBuild(args: Record<string, unknown>, ctx: AgentContext,
   const payoff = hero ? { at: Math.round((hero.songSec - report.musicStartSec) * 100) / 100, name: hero.drop ? 'drop' : 'chorus' } : undefined;
   const findings = reviewDirectorPlan({
     plan, spans, musicStartSec: report.musicStartSec, ...(song ? { song } : {}), ...(map ? { songMap: map } : {}), ...(payoff ? { payoff } : {}),
-    ...(report.eyeJumps?.length ? { eyeJumps: report.eyeJumps } : {}), ...(report.voices?.length ? { voices: report.voices } : {}),
+    ...(report.eyeJumps?.length ? { eyeJumps: report.eyeJumps } : {}), ...(report.voices?.length ? { voices: report.voices } : {}), ...(report.heard?.length ? { heard: report.heard } : {}), ...(report.musicHeard?.length ? { musicHeard: report.musicHeard } : {}),
   });
   // RS-1255: are the picks the best of the footage? Soft or dark stretches, and strong clips left out
   {

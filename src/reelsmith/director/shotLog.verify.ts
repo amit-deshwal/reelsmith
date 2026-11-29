@@ -10,7 +10,7 @@ const climb: ShotLogClip = {
   features: { assetId: 'a', dHash: '0', windows: [
     win(0, { sharpness: 0.05 }), win(2, { speech: true, face: 0.05 }), win(4, { speech: true, face: 0.05 }), win(6), win(8),
     win(10, { motion: 0.3, subject: 0.3 }), win(12, { motion: 0.35, subject: 0.3 }), win(14), win(16), win(18),
-  ], shotBoundariesFrame: [] },
+  ], shotBoundariesFrame: [], sounds: [{ tag: 'laughter', from: 4.5, to: 6, peak: 0.7 }, { tag: 'wind', from: 0, to: 20, peak: 0.5 }] },
   tags: { scores: { action: 0.5, scenery: 0.2 } as never, top: 'action', confidence: 0.5, samples: 4 },
 };
 const view: ShotLogClip = { n: 2, kind: 'video', seconds: 8, features: { assetId: 'b', dHash: '0', windows: [win(0, { motion: 0.004 }), win(2, { motion: 0.004 }), win(4, { motion: 0.004 }), win(6, { motion: 0.004 })] } };
@@ -37,6 +37,9 @@ assert.match(lines[0]!, /^#1 20s video portrait · person moving, wide scenery �
 assert.match(lines[0]!, /moving 10-14s/);
 assert.match(lines[0]!, /talking 2-6s/);
 assert.match(lines[0]!, /soft\/dark 0-2s/);
+// RS-1285: what is heard (the laugh; wind is left out next to it)
+assert.match(lines[0]!, /talking 2-6s · heard laughter 5-6s · soft/);
+assert.doesNotMatch(lines[0]!, /wind/);
 assert.match(lines[0]!, /face/);
 assert.match(lines[1]!, /still throughout/);
 assert.equal(lines[2], '#3 3s photo');
