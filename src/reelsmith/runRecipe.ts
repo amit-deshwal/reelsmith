@@ -11,12 +11,15 @@ import { toAssemblyClips, type ClipFeatures } from './assembler/scoring';
 import type { ClipShotTags } from './shotTags';
 import type { PeopleOf } from './director/people';
 import { validateSetup, type SetupValues } from './setupForm';
-import { fillTransformForFocus } from './cropFocus';
+import { fillTransformForContent, fillTransformForFocus } from './cropFocus';
+import { isShaky } from '../../shared/reelsmith/footageFlaws';
 import type { TimelineItem } from '../editor/types';
 import { withFrontCutouts } from './director/frontCutout';
 import { UPSCALE_SOFT } from './qualityLint';
 import { focusForRange, withTitleClear } from './titleClear';
-import { matchEffect, planShotMatch, type ColorStats } from './shotMatch';
+import { MATCH_EFFECT_ID, matchEffect } from './shotMatch';
+import { colorMatchNote, planColorMatch, type MatchShot } from './colorMatch';
+import { lumaOf, mixColors, type ShotColor } from '../../shared/reelsmith/shotColor';
 import { withRecipeLook } from './recipeLook';
 import type { BrandKit } from '../../shared/reelsmith/brandKit';
 import type { TasteRequest, TasteResponse } from '../../shared/reelsmith/taste';
@@ -41,6 +44,8 @@ export interface AnalyzeApi {
    * RS-1259: a smooth copy (in-between frames, already slowed, at `fps`) of the `frames` reel frames a clip shows from
    * `startSec` at speed `rate`; `skipped` when it is not needed or not possible here (`unavailable`), its error on failure
    */
+  /** RS-1286: a steadied copy of `seconds` of a shaky clip from `startSec` (vidstab), with its shake before and after (% of the width) */
+  stabilize?(src: string, startSec: number, seconds: number): Promise<{ src: string; width: number; height: number; frames: number; fps: number; before?: number; after?: number } | { skipped: string } | { error: string }>;
   smoothSlow?(src: string, startSec: number, rate: number, frames: number, fps: number): Promise<{ src: string; width: number; height: number; frames: number } | { skipped: string; unavailable?: boolean } | { error: string }>;
   /** RS-1259 follow-up: a copy of a sped-up clip's span (`rate` over 1) with motion blur of `strength` (1-100) along the motion, played at 1x */
   motionBlur?(src: string, startSec: number, rate: number, frames: number, fps: number, strength: number): Promise<{ src: string; width: number; height: number; frames: number } | { skipped: string; unavailable?: boolean } | { error: string }>;
@@ -231,26 +236,60 @@ export function usesBlurFit(fit: MismatchFit, sourceWidth: number, sourceHeight:
   return Math.min(canvas.width / sourceWidth, canvas.height / sourceHeight) * fillScale > UPSCALE_SOFT;
 }
 
-export function withCropFocus(actions: AtomicAction[], clips: AssemblyClip[], canvas: { width: number; height: number }, fit: MismatchFit = 'fill'): AtomicAction[] {
+/**
+ * RS-1287: the colour of the stretch a timeline item plays (its windows, weighted by overlap) and how good that stretch is;
+ * a photo or a clip analysed before window colours has the clip's mean colour only.
+ */
+export function shotColorOf(clip: AssemblyClip, start: number, end: number): { color: ShotColor; quality: number } | null {
+  const parts = (clip.sourceAnalysis?.windows ?? []).flatMap((w) => {
+    const weight = Math.min(end, w.endFrame) - Math.max(start, w.startFrame);
+    return weight > 0 && w.color ? [{ color: w.color, weight, score: w.score }] : [];
+  });
+  const total = parts.reduce((n, p) => n + p.weight, 0);
+  const mixed = parts.length ? mixColors(parts) : undefined;
+  if (mixed) return { color: mixed, quality: parts.reduce((n, p) => n + p.score * p.weight, 0) / total };
+  return clip.color ? { color: { ...clip.color, luma: lumaOf(clip.color) }, quality: clip.score } : null;
+}
+
+export function withCropFocus(actions: AtomicAction[], clips: AssemblyClip[], canvas: { width: number; height: number }, fit: MismatchFit = 'fill', notes?: string[]): AtomicAction[] {
   const byId = new Map(clips.map((clip) => [clip.assetId, clip]));
-  // shot matching works on whole source assets: extra moments of one long video share its colour
-  const stats = new Map<string, ColorStats>();
-  for (const clip of clips) if (clip.color) stats.set(clip.baseAssetId ?? clip.assetId, clip.color);
-  const matches = planShotMatch(stats);
+  // RS-1287: every shot's colour, balanced and matched within its scene, before the look
+  const shots: MatchShot[] = [];
+  const names = new Map<string, string>();
+  for (const action of actions) {
+    if (action.type !== 'add' || (action.item.kind !== 'video' && action.item.kind !== 'image')) continue;
+    const clip = action.item.sourceAssetId ? byId.get(action.item.sourceAssetId) : undefined;
+    if (!clip) continue;
+    const start = action.item.srcInFrame ?? 0;
+    const read = shotColorOf(clip, start, start + action.item.durationInFrames * (action.item.playbackRate ?? 1));
+    if (!read) continue;
+    shots.push({ key: action.item.id, color: read.color, quality: read.quality, ...(clip.captureTimeMs !== undefined ? { captureTimeMs: clip.captureTimeMs } : {}), ...(clip.camera ? { camera: clip.camera } : {}) });
+    names.set(action.item.id, clip.name);
+  }
+  const matches = planColorMatch(shots);
+  const note = colorMatchNote(matches, (key) => names.get(key) ?? key);
+  if (note) notes?.push(note);
   return actions.map((action) => {
     if (action.type !== 'add' || (action.item.kind !== 'video' && action.item.kind !== 'image')) return action;
     const clip = action.item.sourceAssetId ? byId.get(action.item.sourceAssetId) : undefined;
     if (!clip) return action;
     const start = action.item.srcInFrame ?? 0;
     const end = start + action.item.durationInFrames * (action.item.playbackRate ?? 1);
-    const gain = matches.get(clip.baseAssetId ?? clip.assetId);
+    const gain = matches.get(action.item.id)?.gain;
     const focus = focusForRange(clip, start, end);
-    const fill = fillTransformForFocus(clip.width ?? 0, clip.height ?? 0, canvas.width, canvas.height, focus);
+    // RS-1286: bars around the picture are cropped off (the picture inside them covers the canvas), whatever the fit
+    const flaws = clip.sourceAnalysis?.flaws;
+    const content = flaws?.content ? fillTransformForContent(clip.width ?? 0, clip.height ?? 0, canvas.width, canvas.height, flaws.content) : null;
+    const fill = content ?? fillTransformForFocus(clip.width ?? 0, clip.height ?? 0, canvas.width, canvas.height, focus);
     // a director section with fit 'whole' (rsFit) shows its shots uncropped over a blurred copy, whatever the reel's setting
-    const blur = !!fill && ((action.item.props as { rsFit?: unknown } | undefined)?.rsFit === 'blur' || usesBlurFit(fit, clip.width ?? 0, clip.height ?? 0, canvas, fill.scale));
+    const blur = !!fill && !content && ((action.item.props as { rsFit?: unknown } | undefined)?.rsFit === 'blur' || usesBlurFit(fit, clip.width ?? 0, clip.height ?? 0, canvas, fill.scale));
+    // RS-1286: a shaky clip from another phone is steadied after the compile (steadyClips.ts)
+    const shaky = action.item.kind === 'video' && isShaky(flaws);
     return { ...action, item: { ...action.item,
       width: action.item.width ?? clip.width, height: action.item.height ?? clip.height,
-      ...(gain && !action.item.effects?.length ? { effects: [matchEffect(gain)] } : {}),
+      ...(shaky || content ? { props: { ...(action.item.props ?? {}), ...(shaky ? { rsShaky: flaws!.shake } : {}), ...(content ? { rsBars: true } : {}) } } : {}),
+      // the correction comes first, so a look or effect on top works on matched shots
+      ...(gain && !action.item.effects?.some((e) => e.id === MATCH_EFFECT_ID) ? { effects: [matchEffect(gain), ...(action.item.effects ?? [])] } : {}),
       // Slot-placed clips (collage cells, split-screen halves) already carry their own transform: leave them.
       ...(fill && !action.item.transform && blur ? { backgroundFill: true } : {}),
       ...(fill && !action.item.transform && !blur ? fillPlacement(action.item, fill) : {}),
@@ -286,6 +325,6 @@ export async function runRecipe(api: AnalyzeApi, o: RunOptions): Promise<RunOutc
   ];
   return {
     result, messages, run, ...(input.plan ? { plan: input.plan } : {}),
-    action: { type: 'batch', label: result.action.label, actions: [...prefix, ...withFrontCutouts(withRecipeLook(withTitleClear(withCropFocus(withBeatGrid(result.action.actions, input.music), [...input.clips, ...(input.broll ?? [])], input.recipe.canvas, mismatchFitOf(o.values.params)), [...input.clips, ...(input.broll ?? [])], input.recipe.canvas), input.recipe))] },
+    action: { type: 'batch', label: result.action.label, actions: [...prefix, ...withFrontCutouts(withRecipeLook(withTitleClear(withCropFocus(withBeatGrid(result.action.actions, input.music), [...input.clips, ...(input.broll ?? [])], input.recipe.canvas, mismatchFitOf(o.values.params), messages), [...input.clips, ...(input.broll ?? [])], input.recipe.canvas), input.recipe))] },
   };
 }

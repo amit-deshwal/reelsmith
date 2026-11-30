@@ -2,6 +2,8 @@
 // Pure functions over precomputed features. Feature extraction (ffmpeg / scene detection) feeds these.
 import type { AssemblyClip } from './types';
 import type { SoundMoment } from '../../../shared/reelsmith/clipSounds';
+import type { FootageFlaws } from '../../../shared/reelsmith/footageFlaws';
+import type { ShotColor } from '../../../shared/reelsmith/shotColor';
 import { focusRetention, type FocusRect } from '../cropFocus';
 
 /** Per-window measurements, each normalised to 0..1 by the extractor. */
@@ -25,6 +27,10 @@ export interface WindowFeatures {
   face?: number;
   /** Detected face, or subject when no face is available, in source-frame coordinates. */
   focusRect?: FocusRect;
+  /** RS-1286: text is burned into the picture here (a watermark, a forwarded clip's caption): avoided when casting */
+  text?: boolean;
+  /** RS-1287: the window's colour (mean, near-grey pixels, skin), for matching shots to each other */
+  color?: ShotColor;
 }
 
 export interface ClipFeatures {
@@ -32,6 +38,8 @@ export interface ClipFeatures {
   /** 64-bit difference hash as 16 hex chars, of a representative frame */
   dHash: string;
   captureTimeMs?: number;
+  /** RS-1287: the camera that filmed it (make and model), when the file says */
+  camera?: string;
   /** mean display colour of the clip (0..1), for matching shots to each other */
   color?: { r: number; g: number; b: number };
   /** shot boundaries split the clip; windows never cross them */
@@ -42,7 +50,12 @@ export interface ClipFeatures {
   motionCurve?: MotionCurve;
   /** RS-1285: what is heard in the clip's own sound (laughter, cheering, a splash...), source seconds; absent when not read */
   sounds?: SoundMoment[];
+  /** RS-1286: text burned in, bars around the picture, camera shake; absent when not read */
+  flaws?: FootageFlaws;
 }
+
+/** RS-1286: a window with text burned into it keeps this much of its score, so a clean stretch of any clip beats it. */
+export const TEXT_PENALTY = 0.2;
 
 export interface MotionCurve { hz: number; values: number[] }
 
@@ -54,7 +67,7 @@ export function scoreWindow(w: WindowFeatures, weights: ScoreWeights = DEFAULT_W
   const retention = shape ? focusRetention(shape.width, shape.height, shape.targetAspect, w.focusRect) : 1;
   const sum = w.sharpness * weights.sharpness + w.exposure * weights.exposure + w.motion * weights.motion
     + Math.min(1, Math.max(w.subject, w.face ?? 0) * 3) * weights.subject * (0.5 + 0.5 * retention) + (w.speech ? weights.speech : 0);
-  return Math.max(0, Math.min(1, sum / total));
+  return Math.max(0, Math.min(1, (sum / total) * (w.text ? TEXT_PENALTY : 1)));
 }
 
 /** Highest-scoring window whose length is at least `minFrames` (falls back to the longest). */
@@ -124,13 +137,15 @@ export function toAssemblyClips(
       ...(win ? { sharpness: win.sharpness } : {}),
       groupId: groups.get(c.assetId),
       captureTimeMs: f.captureTimeMs,
+      ...(f.camera ? { camera: f.camera } : {}),
       bestStartFrame: win?.startFrame,
       sourceAnalysis: {
         minShotFrames,
-        windows: f.windows.map((w) => ({ startFrame: Math.max(0, w.startFrame), endFrame: Math.min(c.durationInFrames, w.endFrame), score: scoreWindow(w, weights, shape), focusRect: w.focusRect, ...(w.speech ? { speech: true } : {}), ...(w.level !== undefined ? { level: w.level } : {}) }))
+        windows: f.windows.map((w) => ({ startFrame: Math.max(0, w.startFrame), endFrame: Math.min(c.durationInFrames, w.endFrame), score: scoreWindow(w, weights, shape), focusRect: w.focusRect, ...(w.speech ? { speech: true } : {}), ...(w.level !== undefined ? { level: w.level } : {}), ...(w.text ? { text: true } : {}), ...(w.color ? { color: w.color } : {}) }))
           .filter((w) => w.endFrame > w.startFrame).sort((a, b) => a.startFrame - b.startFrame),
         shotBoundariesFrame: [...(f.shotBoundariesFrame ?? [])],
         ...(f.motionCurve ? { motionCurve: f.motionCurve } : {}), ...(f.sounds?.length ? { sounds: f.sounds } : {}),
+        ...(f.flaws ? { flaws: f.flaws } : {}),
       },
     };
   });

@@ -29,6 +29,12 @@ export function pickMoment(clip: AssemblyClip, len: number, used: Range[], gap: 
         if (!best || v > best.v + 1e-9) best = { s, v, lo, hi };
       }
     }
+    // RS-1286: every stretch inside one camera shot shows burned-in text: a clean stretch across a cut in the clip beats it
+    if (best && showsText(clip, best.s, len)) {
+      let clean: typeof best = null;
+      for (let s = 0; s <= end - len; s += 3) if (clear(s, g) && !showsText(clip, s, len) && (!clean || score(s) > clean.v + 1e-9)) clean = { s, v: score(s), lo: s, hi: s };
+      if (clean) best = clean;
+    }
     // M12: a clear action in the clip completes inside the shot (moved at most half a second, on an almost as good stretch)
     if (best) {
       const b = best;
@@ -37,3 +43,11 @@ export function pickMoment(clip: AssemblyClip, len: number, used: Range[], gap: 
   }
   return null;
 }
+
+/** RS-1286: does `len` frames from `s` show text burned into the clip (a watermark, a burned-in caption)? */
+export const showsText = (clip: AssemblyClip, s: number, len: number) =>
+  !!clip.sourceAnalysis?.windows.some((w) => w.text && Math.min(s + len, w.endFrame) > Math.max(s, w.startFrame));
+
+/** RS-1286: a start moved for some other reason (a livelier stretch) keeps clear of burned-in text when `picked` was. */
+export const clearOfText = (clip: AssemblyClip, moved: number, picked: number, len: number) =>
+  showsText(clip, moved, len) && !showsText(clip, picked, len) ? picked : moved;

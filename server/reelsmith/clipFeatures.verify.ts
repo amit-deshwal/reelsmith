@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { bandLevel, captureTimeFromMetadata, extractClipFeatures } from './clipFeatures.ts';
+import { bandLevel, cameraFromMetadata, captureTimeFromMetadata, extractClipFeatures } from './clipFeatures.ts';
 import { sourcePlacement } from '../../src/reelsmith/assembler/sourcePlacement';
 import { pickClips } from '../../src/reelsmith/assembler/strobe';
 import { toAssemblyClips, groupNearDuplicates } from '../../src/reelsmith/assembler/scoring.ts';
@@ -82,6 +82,11 @@ try {
   assert.equal(dated.captureTimeMs, Date.parse('2024-06-01T12:00:00Z'));
   assert.equal(captureTimeFromMetadata({ format: { tags: { creation_time: '2024-06-01T12:00:00Z', 'com.apple.quicktime.creationdate': '2024-05-01T17:30:00+0530' } } }), Date.parse('2024-05-01T12:00:00Z'));
   assert.equal(captureTimeFromMetadata({ streams: [{ tags: { creation_time: '2024-06-01T12:00:00' } }] }), Date.parse('2024-06-01T12:00:00Z'));
+  // RS-1287: the camera, from QuickTime or Android tags; the model already naming the make is not doubled
+  assert.equal(cameraFromMetadata({ format: { tags: { 'com.apple.quicktime.make': 'Apple', 'com.apple.quicktime.model': 'iPhone 14 Pro' } } }), 'Apple iPhone 14 Pro');
+  assert.equal(cameraFromMetadata({ format: { tags: { 'com.android.manufacturer': 'samsung', 'com.android.model': 'SM-S918B' } } }), 'samsung SM-S918B');
+  assert.equal(cameraFromMetadata({ format: { tags: { 'com.android.manufacturer': 'Xiaomi', 'com.android.model': 'Xiaomi 13' } } }), 'Xiaomi 13');
+  assert.equal(cameraFromMetadata({ format: { tags: { encoder: 'Lavf' } } }), undefined);
   assert.equal(captureTimeFromMetadata({ format: { tags: { creation_time: 'invalid' } } }), undefined);
 
   // Photos also receive quality and dHash analysis; they are not all neutral-score picks.

@@ -8,6 +8,7 @@ import { SHOT_TAG_INFO } from '../shotTags';
 import { UNSEEN_EXPOSURE } from './pickAudit';
 import { stillThroughout } from './stillShots';
 import { soundLogText } from '../../../shared/reelsmith/clipSounds';
+import { flawsLogText } from '../../../shared/reelsmith/footageFlaws';
 
 export interface ShotLogClip {
   /** number in the director's list (#n) */
@@ -157,6 +158,8 @@ export function shotLogLines(clips: readonly ShotLogClip[], fps: number, k: numb
       face && !c.who ? 'face' : '', talking.length ? `talking ${talking.slice(0, 2).join(' ')}` : '',
       // RS-1285: what is heard in it, for a naturalSound moment chosen by what is in it, not only how loud it is
       soundLogText(c.features?.sounds, c.seconds),
+      // RS-1286: a watermark or burned-in text to keep out of the reel, bars that get cropped, a shaky phone clip
+      flawsLogText(c.features?.flaws),
       soft.length ? `soft/dark ${soft.slice(0, 2).join(' ')}` : '', cuts.length ? `cuts at ${cuts.slice(0, 3).join(' ')}` : '',
     ].filter(Boolean).join(' · ');
   });

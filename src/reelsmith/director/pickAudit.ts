@@ -3,6 +3,7 @@
 // same clip exists, and strong clips left out while weaker ones play. Pure, so the same footage always gives the same
 // findings; the numbers come from the analysis every clip already has.
 import type { ClipFeatures, WindowFeatures } from '../assembler/scoring';
+import { kindWords, textIn } from '../../../shared/reelsmith/footageFlaws';
 
 /** One shot the build placed: which clip, where in it (source frame at the timeline rate) and for how long. */
 export interface UsedShot { section: number; assetId: string; inFrame: number; frames: number }
@@ -42,7 +43,7 @@ export function stretchOf(features: ClipFeatures, inFrame: number, frames: numbe
 export function betterStretch(features: ClipFeatures, frames: number, than: number): { inFrame: number; quality: number } | null {
   let best: { inFrame: number; quality: number } | null = null;
   for (const w of features.windows) {
-    if (w.endFrame - w.startFrame < Math.min(frames, 12)) continue;
+    if (w.endFrame - w.startFrame < Math.min(frames, 12) || w.text) continue;
     const q = quality(w);
     if (q >= than + BETTER_BY && (!best || q > best.quality)) best = { inFrame: Math.max(0, Math.min(w.startFrame, w.endFrame - frames)), quality: q };
   }
@@ -93,7 +94,7 @@ export function auditPicks(r: PickAuditInput): PickFinding[] {
 export function strongLeftOut(
   features: ReadonlyMap<string, ClipFeatures>, usedIds: ReadonlySet<string>, usedShots: readonly UsedShot[], fps: number,
 ): Array<{ assetId: string; score: number; atSec: number }> {
-  const best = (f: ClipFeatures) => f.windows.reduce<{ score: number; start: number } | null>((b, w) => {
+  const best = (f: ClipFeatures) => f.windows.filter((w) => !w.text).reduce<{ score: number; start: number } | null>((b, w) => {
     const score = quality(w);
     return !b || score > b.score ? { score, start: w.startFrame } : b;
   }, null);
@@ -114,9 +115,32 @@ export function strongLeftOut(
   return left.sort((a, b) => b.score - a.score || a.assetId.localeCompare(b.assetId)).slice(0, 3);
 }
 
-/** Everything the build review says about the picks: weak stretches, then the strong clips left out. */
+/**
+ * RS-1286: shots that show text burned into the clip (a forwarded clip's watermark or handle, a burned-in caption, a
+ * screen recording), with a clean stretch of the same clip when there is one.
+ */
+export function textPicks(r: PickAuditInput): PickFinding[] {
+  const out: PickFinding[] = [];
+  const seen = new Set<string>();
+  for (const shot of r.used) {
+    const features = r.features.get(shot.assetId);
+    const text = textIn(features?.flaws, shot.inFrame / r.fps, (shot.inFrame + shot.frames) / r.fps);
+    if (!features || !text || seen.has(`${shot.section}:${shot.assetId}`)) continue;
+    seen.add(`${shot.section}:${shot.assetId}`);
+    const name = r.label(shot.assetId);
+    const clean = text.kind === 'screen' ? null : features.windows.find((w) => !w.text && w.endFrame - w.startFrame >= Math.min(shot.frames, 12) && quality(w) >= 0.4);
+    out.push({
+      section: shot.section,
+      issue: `section ${shot.section} shows ${name}@${sec(shot.inFrame, r.fps)}, which has a ${kindWords(text.kind)} in the picture ("${text.text}", ${text.from}-${text.to} s of the clip)`,
+      fix: clean ? `use ${name}@${sec(clean.startFrame, r.fps)} instead: the same clip without it` : 'use another clip for this shot',
+    });
+  }
+  return out.slice(0, 3);
+}
+
+/** Everything the build review says about the picks: text burned in, weak stretches, then the strong clips left out. */
 export function pickFindings(r: PickAuditInput & { usedIds: ReadonlySet<string>; clipCount: number }): PickFinding[] {
-  const out = auditPicks(r);
+  const out = [...textPicks(r), ...auditPicks(r)];
   const left = strongLeftOut(r.features, r.usedIds, r.used, r.fps);
   if (left.length && r.clipCount > r.usedIds.size) {
     out.push({

@@ -47,6 +47,9 @@ import { personMatteFor } from './personMatte.ts';
 import { motionBlurSpan, smoothSlowSpan } from './smoothSlow.ts';
 import { rewindClips } from '../../src/reelsmith/agent/rewindClips.ts';
 import { smoothSlowClips } from '../../src/reelsmith/agent/smoothSlowClips.ts';
+import { steadyClips } from '../../src/reelsmith/agent/steadyClips.ts';
+import { stabilizeSpan } from './stabilize.ts';
+import { measureShake } from './footageFlaws.ts';
 import { REEL_PRESETS, presetForCanvas } from '../../shared/reelsmith/instagramPreset.ts';
 import type { ClipFeatures } from '../../src/reelsmith/assembler/scoring.ts';
 import { reviewMoments, sheetSidecarName } from '../../src/reelsmith/exportReview.ts';
@@ -117,6 +120,13 @@ const api: AnalyzeApi = {
     const r = await smoothSlowSpan(byFile({ src }), startSec, rate, frames, fps);
     return 'skipped' in r ? r : { src: upload(r.name), width: r.width, height: r.height, frames: r.frames };
   },
+  // RS-1286: shaky clips from other phones steadied (vidstab), with the shake before and after
+  stabilize: async (src, startSec, seconds) => {
+    const r = await stabilizeSpan(byFile({ src }), startSec, seconds);
+    if (!r) return { skipped: 'this ffmpeg has no vidstab' };
+    const [before, after] = await Promise.all([measureShake(byFile({ src }), startSec, seconds), measureShake(byFile({ src: upload(r.name) }))]);
+    return { src: upload(r.name), width: r.width, height: r.height, frames: r.frames, fps: r.fps, ...(before !== undefined ? { before } : {}), ...(after !== undefined ? { after } : {}) };
+  },
   motionBlur: async (src, startSec, rate, frames, fps, strength) => {
     const r = await motionBlurSpan(byFile({ src }), startSec, rate, frames, fps, strength);
     return 'skipped' in r ? r : { src: upload(r.name), width: r.width, height: r.height, frames: r.frames };
@@ -168,7 +178,7 @@ for (const e of out.result.report.lineEntries ?? []) console.log(`line with the 
 for (const f of out.result.report.actionFits ?? []) console.log(`start moved for the movement: section ${f.section} ${assets.find((a) => a.id === f.assetId)?.name} ${f.shiftSec > 0 ? '+' : ''}${f.shiftSec} s`);
 {
   const at = Date.now();
-  const notes = [...await rewindClips(out.action.actions, api, FPS), ...await smoothSlowClips(out.action.actions, api, FPS)];
+  const notes = [...await steadyClips(out.action.actions, api, FPS), ...await rewindClips(out.action.actions, api, FPS), ...await smoothSlowClips(out.action.actions, api, FPS)];
   for (const m of notes) console.log(`note: ${m}`);
   const copies = out.action.actions.flatMap((a) => {
     const from = a.type === 'add' ? (a.item.props as { rsSmooth?: { playbackRate: number; motionBlur?: number } } | undefined)?.rsSmooth : undefined;
@@ -208,6 +218,19 @@ if (people) {
   const secs = screenSeconds(out.result.report.momentUse ?? [], people.byClip, FPS);
   const seen = people.people.filter((p) => secs.get(p.id)).map((p) => `${p.name ?? p.id} ${secs.get(p.id)!.toFixed(1)} s`);
   console.log(`people on screen: ${seen.join(', ') || 'none'} (of ${people.people.length})${found.length ? `\npeople: ${found.map((f) => `${f.issue} -> ${f.fix}`).join('; ')}` : ''}`);
+}
+// RS-1287: RS_MATCH_OFF=1 renders the same reel with the colour match at strength 0 (any GL effect shifts colour, so the
+// jump at the cuts is measured against this, not against a reel without the effect)
+{
+  let matched = 0;
+  for (const a of out.action.actions) {
+    if (a.type !== 'add') continue;
+    const fx = a.item.effects?.find((e) => e.id === 'match_gain');
+    if (!fx) continue;
+    matched += 1;
+    if (process.env.RS_MATCH_OFF === '1') fx.overrides = { ...fx.overrides, intensity: 0 };
+  }
+  console.log(`colour match: ${matched} shots${process.env.RS_MATCH_OFF === '1' ? ' (at strength 0 for the baseline)' : ''}`);
 }
 let h: History = { past: [], present: emptyProjectDoc(), future: [] };
 h = historyReduce(h, { type: 'batch', label: 'pool', actions: [...assets, song].map((asset) => ({ type: 'addAsset', asset })) } as never);

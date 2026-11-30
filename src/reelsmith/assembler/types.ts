@@ -1,4 +1,6 @@
 import type { SoundMoment } from '../../../shared/reelsmith/clipSounds';
+import type { FootageFlaws } from '../../../shared/reelsmith/footageFlaws';
+import type { ShotColor } from '../../../shared/reelsmith/shotColor';
 import type { SongStructure } from '../../../shared/reelsmith/songStructure';
 import type { Recipe } from '../../../shared/reelsmith/recipe';
 import type { BatchAction } from '../../editor/reducerActions';
@@ -28,6 +30,8 @@ export interface AssemblyClip {
   color?: { r: number; g: number; b: number };
   /** capture time (epoch ms) for chronological ordering */
   captureTimeMs?: number;
+  /** RS-1287: the camera that filmed it (make and model): shots from different phones are matched to each other */
+  camera?: string;
   /** best window inside the source, frames (default: from 0) */
   bestStartFrame?: number;
   /** RS-1201: the director chose where this clip starts (frames); every use starts here */
@@ -40,12 +44,14 @@ export interface AssemblyClip {
   /** Scored source windows and hard cuts, retained for duration-aware placement. */
   sourceAnalysis?: {
     minShotFrames: number;
-    windows: Array<{ startFrame: number; endFrame: number; score: number; focusRect?: FocusRect; speech?: boolean; level?: number }>;
+    windows: Array<{ startFrame: number; endFrame: number; score: number; focusRect?: FocusRect; speech?: boolean; level?: number; text?: boolean; color?: ShotColor }>;
     shotBoundariesFrame: number[];
     /** M12: the clip's motion at each sample, so a shot holds a whole action */
     motionCurve?: { hz: number; values: number[] };
     /** RS-1285: what is heard in it, source seconds */
     sounds?: SoundMoment[];
+    /** RS-1286: text burned in (avoided), bars (cropped off), shake (steadied when not from an iPhone) */
+    flaws?: FootageFlaws;
   };
   /** RS-109: what the clip shows, from the local visual model (absent when the model is not installed) */
   shot?: { top: ShotTag; confidence: number; scores: Record<ShotTag, number> };

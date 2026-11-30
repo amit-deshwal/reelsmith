@@ -5,6 +5,10 @@ import { execFile, spawn } from 'node:child_process';
 import { ffmpegBin, ffprobeBin } from '../media-binaries';
 import type { ClipFeatures, WindowFeatures } from '../../src/reelsmith/assembler/scoring';
 import { clipSounds } from './clipSounds.ts';
+import { footageFlaws } from './footageFlaws.ts';
+import { textIn } from '../../shared/reelsmith/footageFlaws.ts';
+import { addFrame, addSums, colorOf, emptySums, type ColorSums, type ShotColor } from '../../shared/reelsmith/shotColor.ts';
+import { HDR_TO_SDR_FILTERS } from '../media-normalization.ts';
 
 const W = 64;
 const H = 64;
@@ -50,6 +54,37 @@ function readMeanColor(file: string, maxSec: number, stillImage = false): Promis
     });
   });
 }
+
+const COLOR_FPS = 2;
+const COLOR_EDGE = 32;
+
+/**
+ * RS-1287: colour sums of each sampled frame (COLOR_FPS a second, 32x32), HDR tone-mapped after shrinking as the import
+ * does, so a shot's colour can be read for the stretch it plays. Empty when ffmpeg cannot read it.
+ */
+function readColorFrames(file: string, maxSec: number, hdr: boolean): Promise<ColorSums[]> {
+  return new Promise((resolve) => {
+    const filters = [`fps=${COLOR_FPS}`, `scale=${COLOR_EDGE}:${COLOR_EDGE}:flags=area`, ...(hdr ? HDR_TO_SDR_FILTERS : []), 'format=rgb24'];
+    const ff = spawn(ffmpegBin(), ['-v', 'error', ...decodeArgs(false), '-t', String(maxSec), '-i', file, '-an', '-vf', filters.join(','), '-f', 'rawvideo', '-']);
+    const chunks: Buffer[] = [];
+    ff.stdout.on('data', (d: Buffer) => chunks.push(d));
+    ff.stderr.resume();
+    ff.on('error', () => resolve([]));
+    ff.on('close', () => {
+      const all = Buffer.concat(chunks);
+      const size = COLOR_EDGE * COLOR_EDGE * 3;
+      const out: ColorSums[] = [];
+      for (let o = 0; o + size <= all.length; o += size) { const s = emptySums(); addFrame(s, all.subarray(o, o + size)); out.push(s); }
+      resolve(out);
+    });
+  });
+}
+
+/** The colour of the frames from `fromSec` to `toSec`. */
+const colorBetween = (frames: readonly ColorSums[], fromSec: number, toSec: number): ShotColor | undefined => {
+  const a = Math.max(0, Math.floor(fromSec * COLOR_FPS)), b = Math.min(frames.length, Math.max(a + 1, Math.ceil(toSec * COLOR_FPS)));
+  return a < frames.length ? colorOf(frames.slice(a, b).reduce(addSums, emptySums())) : undefined;
+};
 
 /** Variance of the 4-neighbour Laplacian, squashed to 0..1. */
 export function sharpnessOf(f: Buffer): number {
@@ -276,7 +311,7 @@ export function dHashOf(f: Buffer): string {
 
 interface ClipMetadata {
   format?: { tags?: Record<string, string>; duration?: string };
-  streams?: Array<{ codec_type?: string; duration?: string; tags?: Record<string, string> }>;
+  streams?: Array<{ codec_type?: string; duration?: string; color_transfer?: string; tags?: Record<string, string> }>;
 }
 
 /** Prefer the camera's QuickTime date over the container's creation date. Missing zones mean UTC. */
@@ -294,9 +329,18 @@ export function captureTimeFromMetadata(metadata: ClipMetadata): number | undefi
   return undefined;
 }
 
+/** RS-1287: the camera that filmed the clip (make and model from the QuickTime or Android tags), to match phones to each other. */
+export function cameraFromMetadata(metadata: ClipMetadata): string | undefined {
+  const tags = Object.fromEntries(Object.entries(metadata.format?.tags ?? {}).map(([key, value]) => [key.toLowerCase(), value.trim()]));
+  const make = tags['com.apple.quicktime.make'] || tags['com.android.manufacturer'] || tags['make'] || '';
+  const model = tags['com.apple.quicktime.model'] || tags['com.android.model'] || tags['model'] || '';
+  const name = model.toLowerCase().startsWith(make.toLowerCase()) ? model : `${make} ${model}`.trim();
+  return name || undefined;
+}
+
 function readMetadata(file: string): Promise<ClipMetadata> {
   return new Promise((resolve) => {
-    execFile(ffprobeBin(), ['-v', 'error', '-show_entries', 'format=duration:format_tags:stream=codec_type,duration:stream_tags', '-of', 'json', file],
+    execFile(ffprobeBin(), ['-v', 'error', '-show_entries', 'format=duration:format_tags:stream=codec_type,duration,color_transfer:stream_tags', '-of', 'json', file],
       { timeout: 10_000, maxBuffer: 1024 * 1024 }, (error, stdout) => {
         if (error) { resolve({}); return; }
         try { resolve(JSON.parse(stdout) as ClipMetadata); } catch { resolve({}); }
@@ -305,18 +349,23 @@ function readMetadata(file: string): Promise<ClipMetadata> {
 }
 
 export async function extractClipFeatures(
-  file: string, assetId: string, fps: number, opts: { maxSec?: number; captureTimeMs?: number; stillImage?: boolean; sounds?: boolean } = {},
+  file: string, assetId: string, fps: number, opts: { maxSec?: number; captureTimeMs?: number; stillImage?: boolean; sounds?: boolean; flaws?: boolean } = {},
 ): Promise<ClipFeatures> {
   const maxSec = opts.stillImage ? 1 / SAMPLE_FPS : opts.maxSec ?? 120;
-  const [frames, pcm, metadata, color, sounds] = await Promise.all([
+  const [frames, pcm, metadata, color, sounds, flaws] = await Promise.all([
     readGrayFrames(file, maxSec, opts.stillImage),
     opts.stillImage ? Promise.resolve(new Int16Array(0)) : readSpeechBand(file, maxSec),
     readMetadata(file),
     readMeanColor(file, Math.min(maxSec, 4), opts.stillImage),
     // RS-1285: what is heard in it (laughter, a splash, cheering), on a Mac
     opts.stillImage || opts.sounds === false ? Promise.resolve(undefined) : clipSounds(file, maxSec),
+    // RS-1286: text burned in, bars around the picture, shake (cached per file)
+    opts.stillImage || opts.flaws === false ? Promise.resolve(undefined) : footageFlaws(file).catch(() => undefined),
   ]);
   if (!frames.length) throw new Error('No video frames could be analysed');
+  // RS-1287: each window's colour (mean, greys, skin), for matching shots to each other
+  const transfer = metadata.streams?.find((stream) => stream.codec_type === 'video')?.color_transfer;
+  const colorFrames = opts.stillImage ? [] : await readColorFrames(file, maxSec, transfer === 'arib-std-b67' || transfer === 'smpte2084');
   const durationSec = Number(metadata.streams?.find((stream) => stream.codec_type === 'video')?.duration ?? metadata.format?.duration);
   const lastFrame = Number.isFinite(durationSec) && durationSec > 0 ? Math.floor(durationSec * fps) : Infinity;
   const isSpeech = speechDetector(pcm);
@@ -341,6 +390,8 @@ export async function extractClipFeatures(
         motion: mean(motions),
         subject: mean(slice.map(subjectOf)),
         speech: isSpeech(s / SAMPLE_FPS, (s + slice.length) / SAMPLE_FPS),
+        ...(textIn(flaws, s / SAMPLE_FPS, (s + slice.length) / SAMPLE_FPS) ? { text: true } : {}),
+        ...(() => { const c = colorBetween(colorFrames, s / SAMPLE_FPS, (s + slice.length) / SAMPLE_FPS); return c ? { color: c } : {}; })(),
         ...(() => { const level = levelOf(s / SAMPLE_FPS, (s + slice.length) / SAMPLE_FPS); return level === undefined ? {} : { level }; })(),
       });
     }
@@ -348,8 +399,10 @@ export async function extractClipFeatures(
   const mid = frames[Math.floor(frames.length / 2)];
   const motion = opts.stillImage ? undefined : motionCurveOf(frames);
   return {
-    assetId, dHash: mid ? dHashOf(mid) : '0'.repeat(16), captureTimeMs: opts.captureTimeMs ?? captureTimeFromMetadata(metadata), windows, ...(color ? { color } : {}),
+    assetId, dHash: mid ? dHashOf(mid) : '0'.repeat(16), captureTimeMs: opts.captureTimeMs ?? captureTimeFromMetadata(metadata), windows,
+    ...(() => { const camera = cameraFromMetadata(metadata); return camera ? { camera } : {}; })(), ...(color ? { color } : {}),
     ...(motion ? { motionCurve: { hz: SAMPLE_FPS, values: motion } } : {}), ...(sounds ? { sounds } : {}),
+    ...(flaws && Object.keys(flaws).length ? { flaws } : {}),
     shotBoundariesFrame: cuts.map((i) => Math.round((i / SAMPLE_FPS) * fps)),
   };
 }

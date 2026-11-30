@@ -74,3 +74,22 @@ export function fillTransformForFocus(
     ? { scale, x: pan, y: 0 }
     : { scale, x: 0, y: pan };
 }
+
+/**
+ * RS-1286: a clip with bars around its picture (a re-shared video padded to another shape) is scaled until the picture
+ * inside the bars covers the canvas, centred on that picture, so no bar shows. `content` is the picture's rect in 0..1 of
+ * the source frame. Null when the size is unknown or the rect is empty.
+ */
+export function fillTransformForContent(
+  sourceWidth: number, sourceHeight: number, canvasWidth: number, canvasHeight: number, content: FocusRect,
+): FillTransform | null {
+  if (!(sourceWidth > 0 && sourceHeight > 0 && canvasWidth > 0 && canvasHeight > 0 && content.w > 0 && content.h > 0)) return null;
+  // the clip is drawn contained in the canvas, then scaled about the canvas centre
+  const k = Math.min(canvasWidth / sourceWidth, canvasHeight / sourceHeight);
+  const shownW = content.w * sourceWidth * k, shownH = content.h * sourceHeight * k;
+  const scale = Math.max(canvasWidth / shownW, canvasHeight / shownH);
+  const offX = (content.x + content.w / 2 - 0.5) * sourceWidth * k * scale;
+  const offY = (content.y + content.h / 2 - 0.5) * sourceHeight * k * scale;
+  const r = (v: number) => Math.round(v * 1000) / 1000 + 0;
+  return { scale: r(scale), x: r((-offX / canvasWidth) * 100), y: r((-offY / canvasHeight) * 100) };
+}

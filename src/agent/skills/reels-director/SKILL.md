@@ -22,7 +22,7 @@ Work in four stages, each with its own tool. Do the thinking each stage asks for
 ## Stage 1: watch the footage (`reels_director_options`)
 
 Call it once, with `find`: a phrase per thing the story names to see ("climbing a rock face", "the view from the top"), `songFrom` when the user named a start (0:54 → 54), `seconds` their length, `loop` for a replay reel, `reference`: a reel to match. It returns:
-- **the shot log**: each clip as `#n`, length, shape, what it shows, **who** (`with P1`: plan `people`), its **best moments** (`best @12 @3`: sharp, lit, a subject, some life; best first), where it **moves**, where someone **talks**, the **soft/dark** seconds to avoid, and cuts inside it;
+- **the shot log**: each clip as `#n`, length, shape, what it shows, **who** (`with P1`: plan `people`), its **best moments** (`best @12 @3`: sharp, lit, a subject, some life; best first), where it **moves**, where someone **talks**, the **soft/dark** seconds to avoid, a **watermark**, **text burned in** or **screen recording** (seconds of a forwarded clip to keep out: the build avoids them, the review names a shot on one), **bars** (cropped off by the build), **shaky** (another phone's clip, steadied by the build), and cuts inside it;
 - **contact sheets** at those moments (cells "n·seconds");
 - **songs** with bpm and `suggest`: start (the reel's best part; 3 in `bestParts`), length, drop, phrase boundaries (song seconds, reel beats), energy by beat (1-5), `vocalsAtBeat` (the singer starts a phrase). No music: a beat is 0.5 s.
 

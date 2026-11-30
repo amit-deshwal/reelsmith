@@ -22,6 +22,7 @@
 //   POST /api/reelsmith/point-still    { id, jpegBase64 } -> RS-1277: the still of the frame the user circled
 //   POST /api/reelsmith/song-model     { op: status|install|analyze, src?, wait? } -> RS-1294: the local song model and a song's sections
 //   POST /api/reelsmith/taste          { op: list|remember|edit|delete, ... } -> RS-1275: the user's taste rules (<profile>/taste.json)
+//   POST /api/reelsmith/stabilize      { src, startSec, seconds } -> RS-1286: a steadied copy of a shaky span (vidstab), shake before/after
 //   POST /api/reelsmith/people         { op: find|name, clips?: [{ id, src }], thumbs?, name?, centroid?, was? } -> RS-1282: the people across the clips (`{ available:false }` without the helper)
 import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -43,6 +44,8 @@ import { extractStill, frameJpeg } from './stillFrame.ts';
 import { frameScores } from './frameScore.ts';
 import { reverseSpan } from './reverseClip.ts';
 import { motionBlurSpan, smoothSlowSpan } from './smoothSlow.ts';
+import { stabilizeSpan } from './stabilize.ts';
+import { measureShake } from './footageFlaws.ts';
 import { smoothCutSpan } from './smoothCut.ts';
 import { depthMapFor, depthPackInstalled } from './depthMap.ts';
 import { depthTrackFor } from './depthTrack.ts';
@@ -168,6 +171,16 @@ export function reelsmithAnalyzePlugin(): Plugin {
         if (typeof file !== 'string') throw new Error(file.error);
         const r = await reverseSpan(file, Number(body.startSec), Math.round(Number(body.frames)), Number(body.fps), uploadDir(), uploadNameOfSource(String(body.src))!);
         return { src: `/media/uploads/${encodeURIComponent(r.name)}`, width: r.width, height: r.height, frames: r.frames, hasAudio: r.hasAudio, cached: r.cached };
+      });
+      route('/api/reelsmith/stabilize', async (body) => {
+        const file = localFile(body.src);
+        if (typeof file !== 'string') throw new Error(file.error);
+        const startSec = Number(body.startSec), seconds = Number(body.seconds);
+        const r = await stabilizeSpan(file, startSec, seconds, uploadDir(), uploadNameOfSource(String(body.src))!);
+        if (!r) return { skipped: 'this ffmpeg has no vidstab' };
+        // the shake before and after, for the build report (a few seconds of small grey frames each)
+        const [before, after] = await Promise.all([measureShake(file, startSec, seconds).catch(() => undefined), measureShake(join(uploadDir(), r.name)).catch(() => undefined)]);
+        return { src: `/media/uploads/${encodeURIComponent(r.name)}`, width: r.width, height: r.height, frames: r.frames, fps: r.fps, cached: r.cached, ...(before !== undefined ? { before } : {}), ...(after !== undefined ? { after } : {}) };
       });
       route('/api/reelsmith/smooth-slow', async (body) => {
         const file = localFile(body.src);

@@ -8,7 +8,7 @@ import type { Recipe } from '../../../shared/reelsmith/recipe';
 import { RATIO_SIZES } from '../../../shared/reelsmith/ratios';
 import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
 import { dbToGain, fpsOf } from '../assembler/common';
-import { pickMoment } from '../assembler/moments';
+import { clearOfText, pickMoment } from '../assembler/moments';
 import { fitAction } from '../assembler/actionFit';
 import { stableId } from '../assembler/rng';
 import type { AssembleInput, AssembleReport, AssembleResult, AssemblyClip, AssemblyMusic } from '../assembler/types';
@@ -245,7 +245,7 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
       }
       const len = Math.max(1, Math.min(frames, clip.durationInFrames));
       const key = clip.baseAssetId ?? clip.assetId;
-      const s0 = livelyFor(move.id, plan, clip.sourceAnalysis?.motionCurve, pickMoment(clip, len, used.get(key) ?? [], Math.round(fps * 0.5), fps) ?? 0, len, clip.durationInFrames, fps, used.get(key) ?? []);
+      const picked = pickMoment(clip, len, used.get(key) ?? [], Math.round(fps * 0.5), fps) ?? 0, s0 = clearOfText(clip, livelyFor(move.id, plan, clip.sourceAnalysis?.motionCurve, picked, len, clip.durationInFrames, fps, used.get(key) ?? []), picked, len);
       used.set(key, [...(used.get(key) ?? []), [s0, s0 + len]]);
       return { inFrame: s0, loop: clip.durationInFrames - s0 < frames };
     };
