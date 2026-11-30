@@ -5,6 +5,7 @@ import type { ExternalApprovalMode } from '../../src/agent/external-edit-session
 import { setImmediate as delayImmediate } from 'node:timers/promises';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { SESSION_LIFECYCLE_TOOLS } from '../reelsmith/dispatchDrift.ts';
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
@@ -156,6 +157,8 @@ async function callTool(
     allowRevisionDrift,
     MCP_CONTROL_TOOL_NAMES[name] !== true,
     carriesSession,
+    // Reelsmith: only a draft tool carries its session across an outside revision; lifecycle calls stay strict
+    SESSION_LIFECYCLE_TOOLS.has(name) ? undefined : args.editSessionId,
   );
   if (!session.id) throw new ExternalEditorCallError('failed', 'MCP session initialization is incomplete.');
   const binding = bindBrowserForCall(session, args.editorProjectId, allowRevisionDrift);

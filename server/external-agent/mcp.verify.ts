@@ -275,16 +275,16 @@ try {
   await boundA.client.callTool({ name: 'target_project', arguments: { projectId: projectA } });
   const listPending = boundA.client.callTool({ name: 'list_edit_sessions', arguments: {} });
   const listing = await nextEditorCall(projectA, editorA, 'v2-mcp-project-a', AbortSignal.timeout(1_000));
-  settleEditorCall(listing!.id, 'applied', [{ editSessionId: 'recovery-draft', status: 'drafting', stale: true }]);
+  settleEditorCall(listing!.id, 'applied', [{ editSessionId: 'recovery-draft', status: 'drafting' }]);
   const listed = (await listPending).structuredContent?.result as Array<{ orphaned: boolean; ownerOnline: boolean; recoveryActions: string[] }>;
   assert.ok(Array.isArray(listed));
-  assert.equal(listed[0]!.orphaned, true, 'adopting a new revision must not strand the old draft under a live owner');
-  assert.equal(listed[0]!.ownerOnline, false);
-  assert.deepEqual(listed[0]!.recoveryActions, ['discard'], 'stale drafts can only be explicitly discarded');
-  const discardPending = boundA.client.callTool({ name: 'recover_edit_session', arguments: { editSessionId: 'recovery-draft', action: 'discard' } });
+  // Reelsmith: a live draft follows the same editor onto a revision its owner did not make (the editor rebases an
+  // untouched one or reports a drafted one stale), so its owner keeps it instead of recovering it
+  assert.equal(listed[0]!.orphaned, false, 'a live draft follows the same editor to its new revision');
+  const discardPending = boundA.client.callTool({ name: 'discard_edit_session', arguments: { editSessionId: 'recovery-draft' } });
   const discard = await nextEditorCall(projectA, editorA, 'v2-mcp-project-a', AbortSignal.timeout(1_000));
-  assert.equal(discard?.name, 'recover_edit_session');
-  settleEditorCall(discard!.id, 'applied', { editSessionId: 'recovery-draft', status: 'discarded' });
+  assert.equal(discard?.name, 'discard_edit_session');
+  settleEditorCall(discard!.id, 'applied', { editSessionId: 'recovery-draft', status: 'cancelled' });
   assert.notEqual((await discardPending).isError, true);
   const healthyPending = boundA.client.callTool({ name: 'begin_edit_session', arguments: {} });
   const healthy = await nextEditorCall(projectA, editorA, 'v2-mcp-project-a', AbortSignal.timeout(1_000));

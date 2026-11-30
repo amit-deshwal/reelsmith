@@ -12,7 +12,8 @@ import {
   type ExternalToolSchema,
 } from './broker-types.ts';
 import { waitForBrokerWake, wakeBrokerWaiters } from './broker-waiters.ts';
-import { EditSessionOwnershipRegistry } from './edit-session-ownership.ts';
+import { editSessionOwnership as sessionOwnership } from './edit-session-ownership.ts';
+import { adoptQueuedDrift, waitsToAdopt } from '../reelsmith/dispatchDrift.ts';
 
 export { ExternalEditorCallError } from './broker-types.ts';
 export type {
@@ -59,7 +60,6 @@ const MAX_TIMEOUT_MS = 600_000;
 const queues = new Map<string, QueuedCall[]>();
 const pending = new Map<string, QueuedCall>();
 const waiters = new Map<string, Set<() => void>>();
-const sessionOwnership = new EditSessionOwnershipRegistry();
 const cancellationQueues = new Map<string, ExternalEditorCancellation[]>();
 const cancellationWaiters = new Map<string, Set<() => void>>();
 
@@ -139,7 +139,7 @@ const registry = new EditorConnectionRegistry({
   bindingReplaced(binding, sameEditor) {
     cancelCalls(
       (call) => sameEditor
-        ? sameBinding(call.binding, binding) && !call.allowRevisionDrift
+        ? sameBinding(call.binding, binding) && !call.allowRevisionDrift && !waitsToAdopt(call)
         : sameEditorIdentity(call.binding, binding),
       sameEditor ? 'stale' : 'cancelled',
       sameEditor
@@ -149,7 +149,7 @@ const registry = new EditorConnectionRegistry({
   },
   revisionChanged(binding) {
     cancelCalls(
-      (call) => sameBinding(call.binding, binding) && !call.allowRevisionDrift,
+      (call) => sameBinding(call.binding, binding) && !call.allowRevisionDrift && !waitsToAdopt(call),
       'stale',
       `Project ${binding.projectId} changed while the editor call was pending.`,
     );
@@ -352,7 +352,7 @@ function takeNextCall(projectId: string, binding: EditorBinding): QueuedCall | u
     }
     if (
       !sameBinding(call.binding, binding)
-      && !(call.allowRevisionDrift && sameEditorIdentity(call.binding, binding))
+      && !(call.allowRevisionDrift && sameEditorIdentity(call.binding, binding)) && !adoptQueuedDrift(call, binding) // Reelsmith
     ) {
       finishCall(
         call,

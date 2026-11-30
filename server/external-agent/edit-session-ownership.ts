@@ -39,6 +39,8 @@ export class EditSessionOwnershipRegistry {
   private readonly owners = new Map<string, EditSessionOwner>();
   private readonly orphans = new Map<string, EditorBinding>();
   private readonly recoveryClaims = new Map<string, RecoveryClaim>();
+  /** Reelsmith: sessions a call result reported finished (applied, rejected, ...); they never follow a new revision. */
+  private readonly finished = new Set<string>();
 
   owns(ownerId: string, binding: EditorBinding, editSessionId: unknown): boolean {
     if (typeof editSessionId !== 'string') return false;
@@ -91,6 +93,9 @@ export class EditSessionOwnershipRegistry {
   }
 
   finishApplied(call: EditSessionOwnershipCall, value: unknown): unknown {
+    const reported = sessionIdFrom(value);
+    const status = value && typeof value === 'object' ? (value as Record<string, unknown>).status : undefined;
+    if (reported && typeof status === 'string' && status !== 'drafting') this.finished.add(reported);
     if (call.name === 'list_edit_sessions') {
       return this.projectSessionList(call.ownerId, call.binding, value);
     }
@@ -154,7 +159,28 @@ export class EditSessionOwnershipRegistry {
     }
   }
 
+  /** Reelsmith: the same editor moved to a revision this owner did not make (media still being probed after an import):
+   *  the owner's live drafts follow the editor's new binding and the editor decides (an untouched draft rebases, a drafted
+   *  one goes stale); finished sessions stay behind (orphanStaleOwnedSessions orphans them). */
+  carryLiveDrafts(ownerId: string, binding: EditorBinding): void {
+    for (const [sessionId, owner] of this.owners) {
+      if (owner.ownerId === ownerId && sameEditorIdentity(owner.binding, binding) && !this.finished.has(sessionId)
+        && owner.binding.ownershipEpoch === binding.ownershipEpoch) owner.binding = { ...binding };
+    }
+  }
+
+  /** carryLiveDrafts when `editSessionId` is this owner's live draft on the same editor; true then. */
+  carryOwnedSessions(ownerId: string, binding: EditorBinding, editSessionId: unknown): boolean {
+    const id = typeof editSessionId === 'string' ? editSessionId.trim() : '';
+    const owner = this.owners.get(id);
+    if (!owner || owner.ownerId !== ownerId || !sameEditorIdentity(owner.binding, binding) || this.finished.has(id)
+      || owner.binding.ownershipEpoch !== binding.ownershipEpoch) return false;
+    this.carryLiveDrafts(ownerId, binding);
+    return true;
+  }
+
   reset(): void {
+    this.finished.clear();
     this.owners.clear();
     this.orphans.clear();
     this.recoveryClaims.clear();
@@ -190,3 +216,9 @@ export class EditSessionOwnershipRegistry {
     });
   }
 }
+
+/** Reelsmith: the broker's registry, shared so the MCP binding can carry live drafts (carryOwnedSessions). */
+export const editSessionOwnership = new EditSessionOwnershipRegistry();
+export const carryOwnedEditorSessions = (ownerId: string, binding: EditorBinding, editSessionId: unknown): boolean =>
+  editSessionOwnership.carryOwnedSessions(ownerId, binding, editSessionId);
+export const carryLiveEditorDrafts = (ownerId: string, binding: EditorBinding): void => editSessionOwnership.carryLiveDrafts(ownerId, binding);

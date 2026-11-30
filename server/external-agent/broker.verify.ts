@@ -100,10 +100,15 @@ assert.equal(pendingEditorCallsForTest().length, 0, 'project close settles queue
 registrationCapability = registerEditor(projectId, editorId, revision, tools, undefined, null);
 const staleBinding = editorBinding(projectId);
 assert(staleBinding);
+// Reelsmith (server/reelsmith/dispatchDrift.ts): a call queued before the same editor moved to a new revision runs at
+// the new revision instead of coming back stale
 const stalePromise = invokeEditorTool('owner-stale', staleBinding, 'read_timeline', {});
 registerEditor(projectId, editorId, 'v2-project-check', tools, undefined, registrationCapability);
-await assert.rejects(stalePromise, hasOutcome('stale'));
-assert.equal(pendingEditorCallsForTest().length, 0, 'revision changes remove stale calls from the dequeue path');
+const carriedCall = await nextEditorCall(projectId, editorId, 'v2-project-check', AbortSignal.timeout(1_000), registrationCapability);
+assert.equal(carriedCall?.name, 'read_timeline', 'a queued call follows the same editor to its new revision');
+settleEditorCall(carriedCall!.id, 'applied', { ok: true }, registrationCapability);
+assert.deepEqual(await stalePromise, { ok: true });
+assert.equal(pendingEditorCallsForTest().length, 0, 'the carried call is settled');
 // Same-editor revision advance now adopts the registry's current binding
 // instead of rejecting the call (autosave/registry-sync progression is
 // legitimate, not a stale takeover). The adopted call runs normally.

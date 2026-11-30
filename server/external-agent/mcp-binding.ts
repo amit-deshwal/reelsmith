@@ -9,6 +9,7 @@ import {
   type EditorBinding,
 } from './broker.ts';
 import { sameEditorIdentity } from './broker-registry.ts';
+import { carryLiveEditorDrafts, carryOwnedEditorSessions } from './edit-session-ownership.ts';
 import { OfflineExternalEditRuntime, type OfflineEditorBinding } from './offline-runtime.ts';
 
 const VALID_STORED_PROJECT_ID = /^[a-zA-Z0-9_-]{1,160}$/;
@@ -63,6 +64,7 @@ export function validateBrowserBinding(
   allowRevisionDrift = false,
   adoptSameIdentity = true,
   requireSameRevisionForAdopt = false,
+  editSessionId?: unknown,
 ): EditorBinding | null {
   if (session.staleReason) throw new ExternalEditorCallError('stale', session.staleReason);
   if (!session.binding) return null;
@@ -75,15 +77,26 @@ export function validateBrowserBinding(
   // progression, not a stale takeover: re-bind to the registry's current
   // snapshot. Explicit edit-session calls retain their revision guard.
   const current = editorBinding(session.binding.projectId);
+  // Reelsmith: a call carrying a live draft keeps it across a revision someone else made (an import still being probed
+  // moved it twice in one run, 2026-11-30, and each cost the agent a reconnect); the editor's session snapshot is the
+  // guard: an untouched draft rebases, a drafted one comes back stale, an apply checks its proposal. A finished session
+  // keeps the strict rule.
+  const drifted = !!current && current.baseRevision !== session.binding.baseRevision;
   if (adoptSameIdentity
     && current
     && sameEditorIdentity(current, session.binding)
-    && (!requireSameRevisionForAdopt || current.baseRevision === session.binding.baseRevision || session.appliedOwnEdit)
     && editorBindingMatches(current)) {
-    if (session.id) orphanStaleEditorSessions(session.id, current);
-    session.binding = current;
-    session.appliedOwnEdit = false;
-    return current;
+    const strict = requireSameRevisionForAdopt && drifted && !session.appliedOwnEdit;
+    const carried = strict && !!session.id && carryOwnedEditorSessions(session.id, current, editSessionId);
+    if (!strict || carried) {
+      if (session.id && !carried) {
+        if (!session.appliedOwnEdit) carryLiveEditorDrafts(session.id, current);
+        orphanStaleEditorSessions(session.id, current);
+      }
+      session.binding = current;
+      session.appliedOwnEdit = false;
+      return current;
+    }
   }
   const message = `MCP session binding for project ${session.binding.projectId} is stale. Call target_project with the same project id to reconnect; old edit sessions still require explicit recovery.`;
   markMcpSessionStale(session, message);
@@ -149,6 +162,8 @@ export async function targetMcpProject(
     if (!browser || !editorBindingMatches(browser)) {
       throw new ExternalEditorCallError('rejected', `Project ${projectId} is not open in a connected OpenChatCut editor.`);
     }
+    // Reelsmith: reconnecting to the same editor keeps the live draft (carryLiveDrafts); a new editor orphans it
+    if (session.id && sameEditorIdentity(session.binding, browser)) carryLiveEditorDrafts(session.id, browser);
     if (session.id) orphanStaleEditorSessions(session.id, browser);
     session.binding = browser;
     session.staleReason = null;
