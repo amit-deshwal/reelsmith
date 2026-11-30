@@ -45,7 +45,7 @@ export interface AnalyzeApi {
    * `startSec` at speed `rate`; `skipped` when it is not needed or not possible here (`unavailable`), its error on failure
    */
   /** RS-1286: a steadied copy of `seconds` of a shaky clip from `startSec` (vidstab), with its shake before and after (% of the width) */
-  stabilize?(src: string, startSec: number, seconds: number): Promise<{ src: string; width: number; height: number; frames: number; fps: number; before?: number; after?: number } | { skipped: string } | { error: string }>;
+  stabilize?(src: string, startSec: number, seconds: number): Promise<{ src: string; width: number; height: number; frames: number; fps: number; /** where the copy starts in the source (s); it can cover more than asked */ startSec?: number; before?: number; after?: number } | { skipped: string } | { error: string }>;
   smoothSlow?(src: string, startSec: number, rate: number, frames: number, fps: number): Promise<{ src: string; width: number; height: number; frames: number } | { skipped: string; unavailable?: boolean } | { error: string }>;
   /** RS-1259 follow-up: a copy of a sped-up clip's span (`rate` over 1) with motion blur of `strength` (1-100) along the motion, played at 1x */
   motionBlur?(src: string, startSec: number, rate: number, frames: number, fps: number, strength: number): Promise<{ src: string; width: number; height: number; frames: number } | { skipped: string; unavailable?: boolean } | { error: string }>;

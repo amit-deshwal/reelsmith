@@ -48,10 +48,10 @@ export function createAnalyzeApi(fetcher: typeof fetch = fetch, subjects: typeof
     },
     stabilize: async (src, startSec, seconds) => {
       const response = await fetcher('/api/reelsmith/stabilize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ src, startSec, seconds }) });
-      const r = await response.json().catch(() => ({})) as { src?: string; width?: number; height?: number; frames?: number; fps?: number; before?: number; after?: number; skipped?: string; error?: string };
+      const r = await response.json().catch(() => ({})) as { src?: string; width?: number; height?: number; frames?: number; fps?: number; startSec?: number; before?: number; after?: number; skipped?: string; error?: string };
       if (response.ok && r.skipped) return { skipped: r.skipped };
       return response.ok && r.src && r.width && r.height && r.frames && r.fps
-        ? { src: r.src, width: r.width, height: r.height, frames: r.frames, fps: r.fps, ...(r.before !== undefined ? { before: r.before } : {}), ...(r.after !== undefined ? { after: r.after } : {}) }
+        ? { src: r.src, width: r.width, height: r.height, frames: r.frames, fps: r.fps, ...(typeof r.startSec === 'number' ? { startSec: r.startSec } : {}), ...(r.before !== undefined ? { before: r.before } : {}), ...(r.after !== undefined ? { after: r.after } : {}) }
         : { error: r.error ?? `steadying failed (${response.status})` };
     },
     smoothSlow: async (src, startSec, rate, frames, fps) => {

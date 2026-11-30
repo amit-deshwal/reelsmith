@@ -48,8 +48,7 @@ import { motionBlurSpan, smoothSlowSpan } from './smoothSlow.ts';
 import { rewindClips } from '../../src/reelsmith/agent/rewindClips.ts';
 import { smoothSlowClips } from '../../src/reelsmith/agent/smoothSlowClips.ts';
 import { steadyClips } from '../../src/reelsmith/agent/steadyClips.ts';
-import { stabilizeSpan } from './stabilize.ts';
-import { measureShake } from './footageFlaws.ts';
+import { steadyWithShake } from './stabilize.ts';
 import { REEL_PRESETS, presetForCanvas } from '../../shared/reelsmith/instagramPreset.ts';
 import type { ClipFeatures } from '../../src/reelsmith/assembler/scoring.ts';
 import { reviewMoments, sheetSidecarName } from '../../src/reelsmith/exportReview.ts';
@@ -122,10 +121,9 @@ const api: AnalyzeApi = {
   },
   // RS-1286: shaky clips from other phones steadied (vidstab), with the shake before and after
   stabilize: async (src, startSec, seconds) => {
-    const r = await stabilizeSpan(byFile({ src }), startSec, seconds);
+    const r = await steadyWithShake(byFile({ src }), startSec, seconds);
     if (!r) return { skipped: 'this ffmpeg has no vidstab' };
-    const [before, after] = await Promise.all([measureShake(byFile({ src }), startSec, seconds), measureShake(byFile({ src: upload(r.name) }))]);
-    return { src: upload(r.name), width: r.width, height: r.height, frames: r.frames, fps: r.fps, ...(before !== undefined ? { before } : {}), ...(after !== undefined ? { after } : {}) };
+    return { src: upload(r.name), width: r.width, height: r.height, frames: r.frames, fps: r.fps, startSec: r.startSec, ...(r.before !== undefined ? { before: r.before } : {}), ...(r.after !== undefined ? { after: r.after } : {}) };
   },
   motionBlur: async (src, startSec, rate, frames, fps, strength) => {
     const r = await motionBlurSpan(byFile({ src }), startSec, rate, frames, fps, strength);

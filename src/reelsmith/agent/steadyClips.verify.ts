@@ -44,4 +44,24 @@ assert.deepEqual(notes, ['Steadied a shaky clip from another phone: shaky.mp4 (s
   assert.deepEqual(n, ['shaky clips stay shaky: this ffmpeg has no vidstab']);
 }
 
+// a short clip is steadied whole: the copy starts at 0 s, so the clip plays it from its own start; two clips of one
+// source share the copy (asked side by side)
+{
+  const two = [add('pair', { rsShaky: 1.7 }, 120), add('pair', { rsShaky: 1.7 }, 30)];
+  const whole = { src: '/media/uploads/pair.steady-0-6000.mp4', width: 1080, height: 1920, frames: 180, fps: 30, startSec: 0, before: 1.7, after: 0.4 };
+  let inFlight = 0, most = 0;
+  await steadyClips(two, { stabilize: async () => { inFlight += 1; most = Math.max(most, inFlight); await new Promise((r) => setTimeout(r, 5)); inFlight -= 1; return whole; } }, fps);
+  assert.equal(most, 2, 'the clips are steadied side by side');
+  assert.deepEqual(two.map((a) => [(a as Extract<AtomicAction, { type: 'add' }>).item.src, (a as Extract<AtomicAction, { type: 'add' }>).item.srcInFrame]),
+    [[whole.src, 120], [whole.src, 30]]);
+}
+
+// steadying that does not lower the shake leaves the clip as shot (it would only crop it)
+{
+  const flat = [add('flat', { rsShaky: 0.74 })];
+  const n = await steadyClips(flat, { stabilize: async () => ({ src: '/media/uploads/flat.steady-0-6000.mp4', width: 1080, height: 1920, frames: 180, fps: 30, startSec: 0, before: 0.74, after: 0.76 }) }, fps);
+  assert.equal((flat[0] as Extract<AtomicAction, { type: 'add' }>).item.src, '/media/uploads/flat.mp4');
+  assert.deepEqual(n, ['Left a shaky clip as shot (steadying did not lower the shake): flat.mp4 (shake 0.74 -> 0.76).']);
+}
+
 console.log('steadyClips.verify: ok');
