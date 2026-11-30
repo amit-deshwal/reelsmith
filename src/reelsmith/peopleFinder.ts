@@ -68,7 +68,10 @@ export async function findPeople(shot: AimShot): Promise<FoundPerson[]> {
   const ready = await load();
   if (!ready) return [];
   const signal = AbortSignal.timeout(TIMEOUT_MS);
-  const canvas = await frameOf(shot, signal);
+  return peopleIn(ready, await frameOf(shot, signal));
+}
+
+async function peopleIn(ready: { people: ObjectDetector; faces: FaceDetector }, canvas: HTMLCanvasElement): Promise<FoundPerson[]> {
   const W = canvas.width, H = canvas.height;
   const faces = ready.faces.detect(canvas).detections.flatMap((d) => (d.boundingBox ? [{ x: d.boundingBox.originX / W, y: d.boundingBox.originY / H, w: d.boundingBox.width / W, h: d.boundingBox.height / H }] : []));
   const people = ready.people.detect(canvas).detections.flatMap((d) => {
@@ -85,4 +88,39 @@ export async function findPeople(shot: AimShot): Promise<FoundPerson[]> {
   // a face with no body box (cropped out of frame, a close selfie) is a person too
   for (const [j, f] of faces.entries()) if (!used.has(j)) out.push({ x: f.x - f.w * 0.5, y: f.y, w: f.w * 2, h: Math.min(1 - f.y, f.h * 4), score: 0.5, face: f });
   return out.sort((a, b) => b.w * b.h - a.w * a.h);
+}
+
+// ---- RS-1288: hands, for keeping captions off them (captionPlace.ts) ----
+
+const HAND_MODEL = '/mediapipe/hand_landmarker.task';
+let handDetector: Promise<import('@mediapipe/tasks-vision').HandLandmarker | null> | null = null;
+
+function loadHands() {
+  handDetector ??= (async () => {
+    const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
+    const files = await FilesetResolver.forVisionTasks(WASM_PATH);
+    return HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: HAND_MODEL, delegate: 'CPU' }, runningMode: 'IMAGE', numHands: 6, minHandDetectionConfidence: 0.4 });
+  })().catch(() => { handDetector = null; return null; });
+  return handDetector;
+}
+
+/** Each hand's box (its 21 points, grown by a fifth), as fractions of the picture. */
+export function handBoxes(hands: ReadonlyArray<ReadonlyArray<{ x: number; y: number }>>): Array<{ x: number; y: number; w: number; h: number }> {
+  return hands.filter((pts) => pts.length).map((pts) => {
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const gx = (x1 - x0) * 0.1, gy = (y1 - y0) * 0.1;
+    return { x: Math.max(0, x0 - gx), y: Math.max(0, y0 - gy), w: Math.min(1, x1 + gx) - Math.max(0, x0 - gx), h: Math.min(1, y1 + gy) - Math.max(0, y0 - gy) };
+  });
+}
+
+/** One look at a shot for the captions: the people, their hands and the pixels (one decoded frame for all three). */
+export async function lookAtShot(shot: AimShot): Promise<{ people: FoundPerson[]; hands: Array<{ x: number; y: number; w: number; h: number }>; pixels: { width: number; height: number; data: Uint8ClampedArray } } | null> {
+  if (typeof document === 'undefined') return null;
+  const [ready, hands] = await Promise.all([load(), loadHands()]);
+  const canvas = await frameOf(shot, AbortSignal.timeout(TIMEOUT_MS));
+  const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+  const people = ready ? await peopleIn(ready, canvas) : [];
+  const found = hands ? handBoxes(hands.detect(canvas).landmarks) : [];
+  return { people, hands: found, pixels: { width: pixels.width, height: pixels.height, data: pixels.data } };
 }

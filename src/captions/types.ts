@@ -1,6 +1,7 @@
 import type { TranscriptWord } from '../transcript/types.js';
 import type { CaptionStyleOverride } from './styles.js';
 import { segmentWords } from './segmenter.js';
+import type { RsCaptionSmart } from '../reelsmith/captionSmart.js';
 
 /** 3×3 title-safe anchors + shorthands (edit_captions action=layout preset). */
 export type CaptionAnchor =
@@ -45,6 +46,8 @@ export interface CaptionsData {
   enabled: boolean;
   /** Reelsmith RS-502: the words sit behind the person (a cut-out copy of the clips under them is painted above). */
   rsBehind?: boolean;
+  /** Reelsmith RS-1288: number forms, Hinglish, page breaks at cuts, scrim on busy pictures (unset = off). */
+  rsSmart?: RsCaptionSmart;
   template: CaptionTemplate;
   pacing: CaptionPacing;
   /** Optional frame-derived motion. Missing and `none` both preserve the static legacy render. */
@@ -182,6 +185,8 @@ export interface CaptionPage {
   words: TranscriptWord[];
   start: number; // ms
   end: number; // ms
+  /** Reelsmith RS-1288: taken off screen by this ms at the latest (the next hard cut) */
+  until?: number;
 }
 
 const MAX_PHRASE_WORDS = 6;
@@ -238,7 +243,7 @@ function paginateContentAware(words: TranscriptWord[], maxPhraseWords: number, b
 export function activePage(pages: CaptionPage[], ms: number): CaptionPage | null {
   for (let i = pages.length - 1; i >= 0; i--) {
     if (ms >= pages[i].start) {
-      const until = Math.min(pages[i + 1]?.start ?? Infinity, pages[i].end + LINGER_MS);
+      const until = Math.min(pages[i + 1]?.start ?? Infinity, pages[i].end + LINGER_MS, pages[i].until ?? Infinity);
       return ms < until ? pages[i] : null;
     }
   }

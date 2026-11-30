@@ -4,6 +4,7 @@
 
 The plan:
 - `voiceover`: its assetId. It plays whole from the reel start at full level on its own track; its words become word-timed captions on their own (`captions`: a caption style id, default `highlight-word`; `false` only if the user asks for none). `voiceoverStart` skips a false start (seconds of the file).
+- Captions write numbers the way people do (₹5,000, ₹1 lakh, 40%), start a new caption at every hard cut, and get a soft scrim only over a busy or bright picture; nothing to set. For Hindi speech, `captionScript: "roman"` writes them in Latin letters (Hinglish) when the user asks for Hinglish or English letters.
 - Two takes of the same script: use the one the user names; otherwise the complete, tighter one, and say which in the report.
 - `music` is optional: a song the user imported plays under the voice, dipped wherever it speaks. With no other song, leave `music` out; never pick a library song unless they ask.
 - **Cut to the lines, not to beats.** Give sections `seconds`, one section (or two) per line, starting where the line starts, so each line plays over shots of what it says: "nobody makes a profit" over the group, "strangers became close friends" over laughter and hugs, "see you on the trail" over the trail and the end card. The sections must add up to at least the voiceover's seconds plus 0.5 s (the build refuses a reel that would cut the last words). Hold the end card after the last word.

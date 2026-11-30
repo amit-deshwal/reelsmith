@@ -68,8 +68,9 @@ export function withScriptFonts(actions: AtomicAction[]): AtomicAction[] {
       return { ...a, item: { ...a.item, props: patchFonts(a.item.props, text) as typeof a.item.props } };
     }
     if (a.type === 'setCaptions' && hasDevanagari(spoken)) {
-      const c = a.captions as { styleOverride?: { fontFamily?: string; fontWeight?: number } } | null;
-      if (!c) return a;
+      const c = a.captions as { styleOverride?: { fontFamily?: string; fontWeight?: number }; rsSmart?: { script?: string } } | null;
+      // RS-1288: Hinglish captions are drawn in Latin letters, in the style's own font
+      if (!c || c.rsSmart?.script === 'roman') return a;
       const style = c.styleOverride ?? {};
       const weight = style.fontWeight === undefined ? {} : { fontWeight: scriptWeight(style.fontWeight, spoken) };
       return { ...a, captions: { ...c, styleOverride: { ...style, fontFamily: withScriptFont(style.fontFamily, spoken), ...weight } } } as AtomicAction;

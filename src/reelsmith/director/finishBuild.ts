@@ -8,7 +8,10 @@ import { rewindClips } from '../agent/rewindClips';
 import { smoothSlowClips } from '../agent/smoothSlowClips';
 import { steadyClips } from '../agent/steadyClips';
 import { clearCaptionsOfPeople } from './clearOfPeople';
-import { findPeople } from '../peopleFinder';
+import { findPeople, lookAtShot } from '../peopleFinder';
+import { placeSmartCaptions, withSmartPlacement, type ShotLooker } from '../captionPlace';
+import type { CaptionsData } from '../../captions/types';
+import type { TimelineItem } from '../../editor/types';
 import { DIRECTOR_PROP, type SavedDirector } from './directorSession';
 import { depthSrcOf, depthTrackSrcOf, wantsDepthTrack, wantsStillDepth, withDepthMap } from '../depthMaps';
 
@@ -46,9 +49,28 @@ export async function finishDirectorActions(actions: AtomicAction[], assets: rea
   notes.push(...await rewindClips(actions, api, fps, onProgress));
   const canvas = actions.find((a): a is Extract<AtomicAction, { type: 'setCanvas' }> => a.type === 'setCanvas');
   if (canvas) { onProgress?.('Keeping captions off faces'); notes.push(...(await clearCaptionsOfPeople(actions, assets, canvas, fps, findPeople)).stuck); }
+  if (canvas) notes.push(...await placeCaptionOverlay(actions, assets, canvas, fps, lookAtShot, onProgress));
   notes.push(...await smoothSlowClips(actions, api, fps, onProgress));
   notes.push(...await attachDepthMaps(actions, fps, onProgress));
   return notes;
+}
+
+/**
+ * RS-1288: the spoken captions (voiceover, lyrics) moved off faces and hands, and the scrim measured page by page.
+ * Patches the setCaptions action in place. Returns a note only when it moved the block.
+ */
+export async function placeCaptionOverlay(actions: AtomicAction[], assets: readonly Pick<MediaAsset, 'id' | 'src'>[], canvas: { width: number; height: number }, fps: number, look: ShotLooker, onProgress?: (text: string) => void): Promise<string[]> {
+  const set = actions.find((a): a is Extract<AtomicAction, { type: 'setCaptions' }> => a.type === 'setCaptions');
+  const captions = set?.captions as CaptionsData | null | undefined;
+  if (!set || !captions?.enabled || !captions.rsSmart || captions.rsBehind) return [];
+  const srcOf = new Map(assets.map((a) => [a.id, a.src]));
+  const items = actions.flatMap((a) => a.type === 'add'
+    ? [{ ...a.item, startFrame: a.startFrame ?? 0, src: a.item.src ?? srcOf.get(String(a.item.sourceAssetId ?? '')) } as TimelineItem] : []);
+  onProgress?.('Placing captions off faces and hands');
+  const placed = await placeSmartCaptions(captions, items, canvas, fps, look).catch(() => null);
+  if (!placed) return [];
+  (set as { captions: unknown }).captions = withSmartPlacement(captions, placed);
+  return placed.moved ? [`captions moved to keep off faces and hands (${placed.looked} shots looked at); scrim on ${placed.scrimAt.length} page${placed.scrimAt.length === 1 ? '' : 's'} over a busy or bright picture`] : [];
 }
 
 /** Each section's span in seconds on the timeline, from the items it added. */

@@ -55,7 +55,14 @@ import { reviewMoments, sheetSidecarName } from '../../src/reelsmith/exportRevie
 import { coverCandidates, coverMoment, coverSidecarName, paintCover, pickCover } from '../../src/reelsmith/exportCover.ts';
 import { frameScores } from './frameScore.ts';
 import { buildSelectionSheets } from './selectionSheet.ts';
-import { sectionSpans, stampDirector } from '../../src/reelsmith/director/finishBuild.ts';
+import { placeCaptionOverlay, sectionSpans, stampDirector } from '../../src/reelsmith/director/finishBuild.ts';
+import { ffmpegBin } from '../media-binaries.ts';
+import { HDR_TO_SDR_FILTERS } from '../media-normalization.ts';
+import type { ShotLooker } from '../../src/reelsmith/captionPlace.ts';
+import { buildCaptionPages } from '../../src/captions/captionPages.ts';
+import { joinCaptionWords } from '../../src/captions/types.ts';
+import { pageHasScrim } from '../../src/reelsmith/captionSmart.ts';
+import { captionTrackEntries } from '../../src/editor/types.ts';
 import { frameJpeg } from './stillFrame.ts';
 import { clipFaces, peopleOf } from './facePeople.ts';
 import { withFaceFocus } from './faceFocus.ts';
@@ -88,6 +95,10 @@ const assets: MediaAsset[] = files.map((f, i) => {
 const songFile = resolve(songArg);
 link(songFile, `song${extname(songFile).toLowerCase()}`);
 const song = { id: 'song', name: basename(songFile), kind: 'audio', src: `/media/uploads/song${extname(songFile).toLowerCase()}`, durationInFrames: Math.floor(Number(probe(songFile).format.duration) * FPS) } as MediaAsset;
+// RS-1288: RS_VOICEOVER=<audio> RS_VOICE_WORDS=<words.json> plays a narration whose words become the captions
+const voiceFile = process.env.RS_VOICEOVER ? resolve(process.env.RS_VOICEOVER) : undefined;
+if (voiceFile) link(voiceFile, `voice${extname(voiceFile).toLowerCase()}`);
+const voiceAsset = voiceFile ? { id: 'voice', name: basename(voiceFile), kind: 'audio', src: `/media/uploads/voice${extname(voiceFile).toLowerCase()}`, durationInFrames: Math.floor(Number(probe(voiceFile).format.duration) * FPS) } as MediaAsset : undefined;
 const byFile = (a: Pick<MediaAsset, 'src'>) => join(media, decodeURIComponent(a.src.replace('/media/uploads/', '')));
 const upload = (name: string) => `/media/uploads/${encodeURIComponent(name)}`;
 const analysed = new Map<string, ClipFeatures>();
@@ -166,7 +177,7 @@ const visual = assets;
 for (const s of rawPlan.sections ?? []) if (s.clips) s.clips = s.clips.map((r: string) => resolveClipRef(r, visual) ?? r);
 // RS-1281: RS_FLOW_OFF=1 keeps every section's clips in the order cast or listed (the baseline for the shot-flow order)
 if (process.env.RS_FLOW_OFF === '1') for (const s of rawPlan.sections ?? []) s.order ??= 'as-listed';
-const parsed = parsePlan({ ...rawPlan, music: 'song' });
+const parsed = parsePlan({ ...rawPlan, music: 'song', ...(voiceAsset ? { voiceover: 'voice' } : {}) });
 if (!parsed.ok) throw new Error(parsed.errors.join('; '));
 const plan = parsed.plan;
 const recipe = directorRecipe(plan);
@@ -176,7 +187,9 @@ values.media.music = [{ assetId: song.id, kind: 'audio' }];
 const started = Date.now();
 const vocalStarts = wordsArg ? vocalPhraseStarts(JSON.parse(readFileSync(resolve(wordsArg), 'utf8'))) : [];
 if (wordsArg) console.log(`singer: ${vocalStarts.length} phrases (${vocalStarts.slice(0, 12).join(', ')}${vocalStarts.length > 12 ? '...' : ''} s)`);
-const out = await runRecipe(api, { recipe, values, assets: [...assets, song], fps: FPS, replaceTimeline: true, plan, seed: 7, ...(vocalStarts.length ? { vocalStarts } : {}) });
+const voiceover = voiceAsset && voiceFile ? { assetId: voiceAsset.id, name: voiceAsset.name, src: voiceAsset.src, kind: 'audio' as const, durationSec: voiceAsset.durationInFrames / FPS,
+  transcript: process.env.RS_VOICE_WORDS ? JSON.parse(readFileSync(resolve(process.env.RS_VOICE_WORDS), 'utf8')) : undefined } : undefined;
+const out = await runRecipe(api, { recipe, values, assets: [...assets, song, ...(voiceAsset ? [voiceAsset] : [])], fps: FPS, replaceTimeline: true, plan, seed: 7, ...(vocalStarts.length ? { vocalStarts } : {}), ...(voiceover ? { voiceover } : {}) });
 if (!out.action) throw new Error(out.messages.join('; '));
 for (const m of out.messages) console.log(`note: ${m}`);
 for (const e of out.result.report.lineEntries ?? []) console.log(`line with the singer: section ${e.section} comes in ${e.afterSec} s after its cut`);
@@ -198,6 +211,22 @@ for (const f of out.result.report.actionFits ?? []) console.log(`start moved for
 {
   const at = Date.now();
   const notes = [...await steadyClips(out.action.actions, api, FPS), ...await rewindClips(out.action.actions, api, FPS), ...await smoothSlowClips(out.action.actions, api, FPS)];
+  // RS-1288: the captions' scrim measured page by page on the shots (no faces or hands here: the app finds those in-page)
+  const canvasAction = out.action.actions.find((a): a is Extract<typeof a, { type: 'setCanvas' }> => a.type === 'setCanvas');
+  if (canvasAction) {
+    const hdr = new Map<string, boolean>();
+    const look: ShotLooker = async (shot) => {
+      const file = byFile(shot);
+      if (!hdr.has(file)) hdr.set(file, ['arib-std-b67', 'smpte2084'].includes(probe(file).streams.find((s: { codec_type: string }) => s.codec_type === 'video')?.color_transfer));
+      const w = 360, h = Math.round((360 * shot.height) / shot.width / 2) * 2;
+      const raw = execFileSync(ffmpegBin(), ['-v', 'error', ...(shot.kind === 'video' ? ['-ss', String(shot.sec)] : []), '-i', file, '-frames:v', '1',
+        '-vf', [`scale=${w}:${h}`, ...(hdr.get(file) ? HDR_TO_SDR_FILTERS : []), 'format=rgba'].join(','), '-f', 'rawvideo', '-'], { maxBuffer: 1 << 26 });
+      return { people: [], hands: [], pixels: { width: w, height: h, data: raw } };
+    };
+    notes.push(...await placeCaptionOverlay(out.action.actions, [...assets, song], canvasAction, FPS, look));
+    const set = out.action.actions.find((a) => a.type === 'setCaptions') as { captions?: { rsSmart?: { scrimAt?: Array<[number, number]> }; layout?: unknown } } | undefined;
+    if (set?.captions?.rsSmart) console.log(`captions: scrim on ${set.captions.rsSmart.scrimAt?.length ?? 0} pages ${JSON.stringify(set.captions.rsSmart.scrimAt ?? [])}`);
+  }
   for (const m of notes) console.log(`note: ${m}`);
   const copies = out.action.actions.flatMap((a) => {
     const from = a.type === 'add' ? (a.item.props as { rsSmooth?: { playbackRate: number; motionBlur?: number } } | undefined)?.rsSmooth : undefined;
@@ -252,12 +281,19 @@ if (people) {
   console.log(`colour match: ${matched} shots${process.env.RS_MATCH_OFF === '1' ? ' (at strength 0 for the baseline)' : ''}`);
 }
 let h: History = { past: [], present: emptyProjectDoc(), future: [] };
-h = historyReduce(h, { type: 'batch', label: 'pool', actions: [...assets, song].map((asset) => ({ type: 'addAsset', asset })) } as never);
+h = historyReduce(h, { type: 'batch', label: 'pool', actions: [...assets, song, ...(voiceAsset ? [voiceAsset] : [])].map((asset) => ({ type: 'addAsset', asset })) } as never);
 // the run goes with the reel on its canvas, as the agent's build stamps it (the sheet and the cover read its sections)
 out.action.actions = stampDirector(out.action.actions, { v: 1, fps: FPS, build: { plan, spans: sectionSpans(out.action.actions, plan.sections.length, FPS), builds: 1 } });
 h = historyReduce(h, bindTracks(out.action, activeTimeline(h.present)));
 const doc = h.present;
 const tl = activeTimeline(doc);
+// RS-1288: the caption pages as the export draws them, and which get the scrim
+for (const { captions } of captionTrackEntries(tl)) {
+  if (!captions?.rsSmart) continue;
+  const pages = buildCaptionPages(captions, tl.items, FPS);
+  console.log(`caption pages: ${pages.map(({ page }) => `${(page.start / 1000).toFixed(2)}${page.until ? `-${(page.until / 1000).toFixed(2)}cut` : ''} "${joinCaptionWords(page.words).replaceAll('\u00a0', ' ')}"${pageHasScrim(captions, page) ? ' [scrim]' : ''}`).join(' | ')}`);
+}
+if (process.env.RS_PAGES_ONLY === '1') process.exit(0);
 // depth and sky maps, as the app's export fills them in (withDepthMaps), made here directly instead of through its route
 // (the render reads the project's timeline, so the project carries them too)
 const depthFetcher = async (url: string, init: RequestInit) => {

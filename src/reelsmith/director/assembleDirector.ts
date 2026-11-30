@@ -460,10 +460,10 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
         ...(duck.length ? { keyframes: { volume: duck } } : {}),
       } as never,
     });
-    if (lyricWords.length) actions.push(lyricsCaptions(lyricWords, { style: plan.lyrics!.style, color: plan.lyrics!.color }));
+    if (lyricWords.length) actions.push(lyricsCaptions(lyricWords, { style: plan.lyrics!.style, color: plan.lyrics!.color, script: plan.captionScript }));
   }
   // RS-1251: the narration, whole, with its words as captions (a lyric reel's captions are the lyrics)
-  if (voice) actions.push(...voiceoverActions(voice, { startSec: voiceStart, fps, total, id: stableId('rs-dir', tag, seed, 'voiceover'), captions: lyricWords.length ? false : plan.captions }));
+  if (voice) actions.push(...voiceoverActions(voice, { startSec: voiceStart, fps, total, id: stableId('rs-dir', tag, seed, 'voiceover'), captions: lyricWords.length ? false : plan.captions, script: plan.captionScript }));
   // RS-1217: how long each shot runs, for the pace check against a reference. A cut is a new shot on the base lane (V2);
   // a velocity or speed ramp splits one shot into rate segments that carry on in the same clip, which is not a cut.
   const base = actions.filter((a): a is AtomicAction & Add => isFootage(a) && a.item.track === 'V2' && !a.item.props?.rsFront).sort((x, y) => x.startFrame - y.startFrame);

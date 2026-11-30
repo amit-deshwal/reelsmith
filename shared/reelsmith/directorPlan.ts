@@ -127,6 +127,8 @@ export interface ReelPlan {
   voiceoverStart?: number;
   /** caption style id for the voiceover's words (Reels caption styles; default highlight-word), or false for none */
   captions?: string | false;
+  /** RS-1288: 'roman' writes Hindi captions and lyrics in Latin letters (Hinglish: "kya baat hai") */
+  captionScript?: 'roman';
   /**
    * RS-1253: the song's sung words on screen, one at a time as they are sung (a lyric video). They come from the song's
    * transcript (transcribed at build in `language`), or from `text` (the lyrics the user gave) laid onto the sung timing.
@@ -180,6 +182,7 @@ export function parsePlan(raw: unknown): { ok: true; plan: ReelPlan } | { ok: fa
   if (raw.voiceover !== undefined && (typeof raw.voiceover !== 'string' || !raw.voiceover)) errors.push('voiceover must be the assetId of the user\'s narration');
   if (raw.voiceoverStart !== undefined && !(typeof raw.voiceoverStart === 'number' && Number.isFinite(raw.voiceoverStart) && raw.voiceoverStart >= 0)) errors.push('voiceoverStart must be a second of the voiceover (0 or more)');
   if (raw.captions !== undefined && raw.captions !== false && typeof raw.captions !== 'string') errors.push('captions must be a caption style id or false');
+  if (raw.captionScript !== undefined && raw.captionScript !== 'roman' && raw.captionScript !== 'devanagari') errors.push("captionScript must be 'roman' (Hindi in Latin letters) or 'devanagari'");
   if (typeof raw.voiceover === 'string' && raw.voiceover === raw.music) errors.push('the voiceover cannot also be the song: leave music out, or give a song to play under the voice');
   const ly = raw.lyrics as Record<string, unknown> | boolean | undefined;
   let lyrics: PlanLyrics | undefined;
@@ -325,6 +328,7 @@ export function parsePlan(raw: unknown): { ok: true; plan: ReelPlan } | { ok: fa
       ...(typeof raw.voiceover === 'string' && raw.voiceover ? { voiceover: raw.voiceover } : {}),
       ...(typeof raw.voiceoverStart === 'number' && raw.voiceoverStart > 0 ? { voiceoverStart: raw.voiceoverStart } : {}),
       ...(raw.captions === false || typeof raw.captions === 'string' ? { captions: raw.captions as string | false } : {}),
+      ...(raw.captionScript === 'roman' ? { captionScript: 'roman' as const } : {}),
       ...(lyrics ? { lyrics } : {}),
       ...(typeof raw.look === 'string' ? { look: raw.look } : {}), ...(overlays.length ? { overlays } : {}), ...(graphics.length ? { graphics } : {}),
       ...(raw.sfx === 'auto' || raw.sfx === 'subtle' || raw.sfx === 'off' ? { sfx: raw.sfx } : {}),

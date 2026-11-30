@@ -54,8 +54,8 @@ export function reelLyrics(words: readonly LyricWord[], startSec: number, totalM
 }
 
 /** The caption track of the lyrics: its own words at reel times, in the lyric style (the word and its highlight one colour). */
-export function lyricsCaptions(words: readonly LyricWord[], opts: { style?: string; color?: string }): AtomicAction {
-  const look = captionsFor(opts.style || LYRICS_CAPTION_STYLE);
+export function lyricsCaptions(words: readonly LyricWord[], opts: { style?: string; color?: string; script?: 'roman' }): AtomicAction {
+  const look = captionsFor(opts.style || LYRICS_CAPTION_STYLE, { script: opts.script });
   return {
     type: 'setCaptions',
     captions: {

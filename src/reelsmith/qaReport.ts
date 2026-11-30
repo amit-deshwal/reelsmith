@@ -111,7 +111,7 @@ export function wordsCheck(probes: readonly DeletedProbe[], expected: readonly T
 export interface TextBox { kind: 'caption' | 'title'; text: string; atSec: number; box: Rect }
 
 /** Caption page box in canvas px, from the template's size and the block layout (as containerStyle places it). */
-function captionBox(captions: CaptionsData, text: string, canvas: Canvas): Rect {
+export function captionBox(captions: CaptionsData, text: string, canvas: Canvas): Rect {
   const preset = effectivePreset(captions);
   const layout = captions.layout;
   const font = canvas.height * (preset.fontSize || 0.04) * (layout?.scale ?? 1);

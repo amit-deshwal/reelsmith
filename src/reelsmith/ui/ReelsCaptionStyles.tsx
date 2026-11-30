@@ -4,11 +4,13 @@ import { captionTemplatePatch } from '../../captions/captionTemplatePatch';
 import type { TimelineItem } from '../../editor/types';
 import { behindCaptionLayout } from '../captionBehindPlace';
 import { captionsFor, REELS_CAPTION_STYLES } from '../captionStyles';
-import { findPeople } from '../peopleFinder';
+import { placeSmartCaptions, withSmartPlacement } from '../captionPlace';
+import { findPeople, lookAtShot } from '../peopleFinder';
 
 /** Apply appearance in one editor update, preserving words, timing and translation. */
 export function reelsCaptionPatch(captions: CaptionsData, id: string): Partial<CaptionsData> {
-  const look = captionsFor(id);
+  // a Hinglish choice made before stays with the new style
+  const look = captionsFor(id, { script: captions.rsSmart?.script });
   return {
     ...captionTemplatePatch(captions, look.template, look.styleOverride),
     ...look,
@@ -27,13 +29,23 @@ export function ReelsCaptionStyles({ captions, onApply, scene }: {
   const [placing, setPlacing] = useState(false);
   const apply = async (id: string) => {
     const patch = reelsCaptionPatch(captions, id);
-    if (!patch.rsBehind || !scene) { onApply(patch); return; }
+    if (!scene) { onApply(patch); return; }
     setPlacing(true);
-    // one update: the style and the height of the speaker's head (the style's own height when nobody is found)
-    const layout = await behindCaptionLayout(scene.items, { ...captions, ...patch }, scene.canvas, scene.fps, findPeople).catch(() => null);
+    if (patch.rsBehind) {
+      // one update: the style and the height of the speaker's head (the style's own height when nobody is found)
+      const layout = await behindCaptionLayout(scene.items, { ...captions, ...patch }, scene.canvas, scene.fps, findPeople).catch(() => null);
+      setPlacing(false);
+      onApply(layout ? { ...patch, layout } : patch);
+      return;
+    }
+    // RS-1288: off faces and hands, and the scrim only on the pages over a busy or bright picture
+    const next = { ...captions, ...patch } as CaptionsData;
+    const placed = await placeSmartCaptions(next, scene.items, scene.canvas, scene.fps, lookAtShot).catch(() => null);
+    const done = withSmartPlacement(next, placed);
     setPlacing(false);
-    onApply(layout ? { ...patch, layout } : patch);
+    onApply({ ...patch, layout: done.layout, rsSmart: done.rsSmart });
   };
+  const roman = captions.rsSmart?.script === 'roman';
   return (
     <div>
       <div className="cc-cap-label">Reels caption styles</div>
@@ -49,7 +61,12 @@ export function ReelsCaptionStyles({ captions, onApply, scene }: {
           </button>
         ))}
       </div>
-      <p className="cc-cap-hint">{placing ? 'Finding the speaker…' : 'Applies the style, animation and Instagram-safe placement.'}</p>
+      <label className="cc-cap-hint" title="Hindi words written in Latin letters (kya baat hai), numbers stay ₹5,000">
+        <input type="checkbox" checked={roman} disabled={placing}
+          onChange={() => onApply({ rsSmart: { ...(captions.rsSmart ?? {}), script: roman ? undefined : 'roman' } })} />{' '}
+        Hindi in Latin letters (Hinglish)
+      </label>
+      <p className="cc-cap-hint">{placing ? 'Looking at the shots…' : 'Applies the style, animation and Instagram-safe placement, off faces and hands.'}</p>
     </div>
   );
 }

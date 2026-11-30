@@ -9,6 +9,7 @@ import { activeCaptionPages, buildCaptionPages } from './captionPages';
 import { captionFlowStyle, captionTextStyle, containerStyle, effectivePreset } from './renderStyles';
 import { buildCaptionWordRuns } from './captionWordRuns';
 import { captionPageMotionStyle, captionWordMotionStyle } from './captionMotion';
+import { pageHasScrim, scrimStyle } from '../reelsmith/captionSmart';
 
 const CAPTION_OVERLAY_STYLE = { pointerEvents: 'none', zIndex: 1 } as const;
 const CAPTION_WORD_RUN_STYLE = {
@@ -41,7 +42,7 @@ function SingleStreamCaptions({ captions, items, ms, width, height, fps }: { cap
   return (
     <AbsoluteFill style={CAPTION_OVERLAY_STYLE}>
       <div style={containerStyle(preset, captions.template, width, height, captions.layout)}>
-        <div style={captionPageMotionStyle(captions.motionPreset, page, ms)}>
+        <div style={pageHasScrim(captions, page) ? { ...captionPageMotionStyle(captions.motionPreset, page, ms), ...scrimStyle(height) } : captionPageMotionStyle(captions.motionPreset, page, ms)}>
           {preset.wholeLine ? (
             <WholeLineCaption
               page={page}
@@ -174,6 +175,7 @@ function MultiLaneCaptions({ captions, items, ms, width, height }: { captions: C
             {g.lanes.map((lane, li) => (
               <LaneCaption
                 key={lane.entry.id || li}
+                scrim={pageHasScrim(captions, lane.page)}
                 lane={lane}
                 basePreset={basePreset}
                 height={height}
@@ -194,7 +196,9 @@ function LaneCaption({
   height,
   motionPreset,
   ms,
+  scrim,
 }: {
+  scrim?: boolean;
   lane: LanePage;
   basePreset: CaptionStyle;
   height: number;
@@ -220,5 +224,5 @@ function LaneCaption({
       ms={ms}
     />
   );
-  return <div style={captionPageMotionStyle(motionPreset, lane.page, ms)}>{content}</div>;
+  return <div style={scrim ? { ...captionPageMotionStyle(motionPreset, lane.page, ms), ...scrimStyle(height) } : captionPageMotionStyle(motionPreset, lane.page, ms)}>{content}</div>;
 }

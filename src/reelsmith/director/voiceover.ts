@@ -54,7 +54,7 @@ export function voiceLines(words: ReadonlyArray<{ text: string; start: number; e
 
 /** The narration on its own lane from the reel start, whole, at full level, carrying its transcript for the captions. */
 export function voiceoverActions(voice: AssemblyVoiceover, opts: {
-  startSec: number; fps: number; total: number; id: string; captions?: string | false;
+  startSec: number; fps: number; total: number; id: string; captions?: string | false; script?: 'roman';
 }): AtomicAction[] {
   const { startSec, fps, total } = opts;
   const actions: AtomicAction[] = [{
@@ -67,7 +67,7 @@ export function voiceoverActions(voice: AssemblyVoiceover, opts: {
     } as never,
   }];
   if (voice.transcript?.length && opts.captions !== false) {
-    actions.push({ type: 'setCaptions', captions: { enabled: true, ...captionsFor(opts.captions || VOICE_CAPTION_STYLE), sourceMode: 'timeline' } as never });
+    actions.push({ type: 'setCaptions', captions: { enabled: true, ...captionsFor(opts.captions || VOICE_CAPTION_STYLE, { script: opts.script }), sourceMode: 'timeline' } as never });
   }
   return actions;
 }

@@ -2,6 +2,7 @@
 // preset and a placement that keeps the block above Instagram's caption/buttons area (bottom ~19% of the frame).
 import type { CaptionStyleOverride } from '../captions/styles';
 import type { CaptionLayout, CaptionMotionPreset, CaptionPacing, CaptionTemplate, CaptionsData } from '../captions/types';
+import { SMART_DEFAULTS, type RsCaptionSmart } from './captionSmart';
 import { DEFAULT_SAFE_ZONE } from './safeZone';
 
 export type ReelsCaptionStyleId = 'clean-white' | 'highlight-word' | 'boxed' | 'karaoke' | 'pop-word' | 'minimal-lower' | 'behind-speaker' | 'lyrics-behind';
@@ -81,8 +82,12 @@ export function reelsCaptionStyle(id: string | undefined): ReelsCaptionStyle {
   return REELS_CAPTION_STYLES.find((s) => s.id === id) ?? REELS_CAPTION_STYLES[1]!;
 }
 
-/** The CaptionsData fields to set (or patch) for a Reels caption style. */
-export function captionsFor(id: string | undefined): Pick<CaptionsData, 'template' | 'pacing' | 'motionPreset' | 'styleOverride' | 'layout' | 'rsBehind'> {
+/** The CaptionsData fields to set (or patch) for a Reels caption style. RS-1288: smart captions on (numbers, page
+ *  breaks at cuts, scrim where measured); `script: 'roman'` writes Hindi in Latin letters. */
+export function captionsFor(id: string | undefined, opts: { script?: RsCaptionSmart['script'] } = {}): Pick<CaptionsData, 'template' | 'pacing' | 'motionPreset' | 'styleOverride' | 'layout' | 'rsBehind' | 'rsSmart'> {
   const s = reelsCaptionStyle(id);
-  return { template: s.template, pacing: s.pacing, motionPreset: s.motionPreset, styleOverride: { ...s.styleOverride }, layout: { ...s.layout }, rsBehind: s.behind === true };
+  return {
+    template: s.template, pacing: s.pacing, motionPreset: s.motionPreset, styleOverride: { ...s.styleOverride }, layout: { ...s.layout }, rsBehind: s.behind === true,
+    rsSmart: { ...SMART_DEFAULTS, ...(opts.script ? { script: opts.script } : {}) },
+  };
 }

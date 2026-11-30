@@ -666,3 +666,11 @@ When something other than the agent moves the project's revision on the same edi
 - `server/external-agent/broker.ts`: the ownership registry is the shared `editSessionOwnership`. `takeNextCall` lets a queued call follow the same editor to its new revision (`adoptQueuedDrift`), and the `bindingReplaced`/`revisionChanged` hooks no longer cancel such queued calls (`waitsToAdopt`). Both live in `server/reelsmith/dispatchDrift.ts`.
 - `server/external-agent/edit-session-ownership.ts`: `carryLiveDrafts`, `carryOwnedSessions`, the shared `editSessionOwnership` and its helpers. `finishApplied` records sessions that a result reported as no longer drafting (`finished`); those are never carried.
 - `server/external-agent/mcp.verify.ts`, `server/external-agent/broker.verify.ts`: the cases that expected a live draft orphaned, or a queued call staled, after a same-editor revision move now expect them carried. Check: `server/reelsmith/mcpApplyRebind.verify.ts`.
+
+## Smarter captions (RS-1288, 2026-11-30)
+
+Everything is gated on the new `CaptionsData.rsSmart` (set by the Reels caption styles); captions without it paginate and render as before.
+- `src/captions/types.ts`: `CaptionsData.rsSmart?: RsCaptionSmart` and `CaptionPage.until?: number` (one field each); `activePage` also ends a page at its `until`.
+- `src/captions/captionPages.ts`: the single-stream and lane paths run `smartCaptionWords` (number phrases merged into one word, Hinglish, page breaks at hard cuts) after the cue edits and `holdUntilCuts` after `paginate`; `activeCaptionPages` ends a page at its `until`.
+- `src/captions/CaptionsLayer.tsx`: a page with `pageHasScrim` gets `scrimStyle` on its page wrapper (single stream and each lane).
+- `scripts/sync-mediapipe.mjs`: adds `hand_landmarker.task` (7.8 MB, pinned sha256) for keeping captions off hands.

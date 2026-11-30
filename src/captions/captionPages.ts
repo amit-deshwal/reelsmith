@@ -8,6 +8,7 @@ import {
   type CaptionProjection,
 } from './resolve.js';
 import { orderedCaptionSourceEntries } from './sourceOrder.js';
+import { captionCuts, holdUntilCuts, smartCaptionWords } from '../reelsmith/captionSmart.js';
 import {
   CAPTION_MAX_CHARS_PER_LINE,
   CAPTION_MAX_VISUAL_LINES,
@@ -94,12 +95,13 @@ function lanePages(
   laneOrder: number,
   projection: CaptionProjection,
   globalIndexByRef: ReadonlyMap<string, number>,
+  cuts: readonly number[] | null = null,
 ): CaptionPageIdentity[] {
   const { words, wordRefs: refs } = projection;
   // Stable source identity is authoritative. Numeric legacy positions are only
   const sourceIndices = refs.map((ref) => globalIndexByRef.get(ref) ?? -1);
   const indices = isStableIdentity(entry.id) ? sourceIndices.map(() => -1) : sourceIndices;
-  const applied = withCueEdits(applyWordOverrides(words, indices, captions.wordOverrides, refs), captions.cueEdits);
+  const applied = smartCaptionWords(withCueEdits(applyWordOverrides(words, indices, captions.wordOverrides, refs), captions.cueEdits), captions, cuts);
   const requestedLines = captions.perSource?.[entry.id]?.maxLines;
   const validLines = typeof requestedLines === 'number' && Number.isFinite(requestedLines)
     ? Math.floor(requestedLines)
@@ -110,7 +112,7 @@ function lanePages(
   const manual = isManualCaptionEntry(entry);
   const pages = manual
     ? applied.words.map((word) => ({ words: [word], start: word.start, end: word.end }))
-    : paginate(applied.words, captions.pacing, perPage, applied.breakBefore, CAPTION_MAX_CHARS_PER_LINE, lines);
+    : holdUntilCuts(paginate(applied.words, captions.pacing, perPage, applied.breakBefore, CAPTION_MAX_CHARS_PER_LINE, lines), cuts, LINGER_MS);
   let cursor = 0;
   return pages.map((page) => {
     const wordRefs = applied.wordRefs.slice(cursor, cursor + page.words.length);
@@ -149,14 +151,15 @@ export function buildCaptionPages(captions: CaptionsData, items: TimelineItem[],
 
 function computeCaptionPages(captions: CaptionsData, items: TimelineItem[], fps: number): CaptionPageIdentity[] {
   const projection = resolveCaptionProjection(captions, items, fps);
+  const cuts = captionCuts(captions, items, fps);
   if (captions.sourceEntries?.length) {
     const entries = orderedCaptionSourceEntries(captions.sourceEntries).filter((entry) => entry.visible !== false);
     const globalIndexByRef = new Map(projection.wordRefs.map((ref, index) => [ref, index]));
-    return entries.flatMap((entry, laneOrder) => lanePages(captions, entry, laneOrder, projection.entries!.get(entry)!, globalIndexByRef))
+    return entries.flatMap((entry, laneOrder) => lanePages(captions, entry, laneOrder, projection.entries!.get(entry)!, globalIndexByRef, cuts))
       .sort((left, right) => left.page.start - right.page.start || left.laneOrder - right.laneOrder || left.page.end - right.page.end || left.id.localeCompare(right.id));
   }
-  const applied = withCueEdits(applyWordOverrides(projection.words, projection.indices, captions.wordOverrides, projection.wordRefs), captions.cueEdits);
-  const pages = paginate(applied.words, captions.pacing, effectivePreset(captions).wordsPerPage, applied.breakBefore, CAPTION_MAX_CHARS_PER_LINE, CAPTION_MAX_VISUAL_LINES);
+  const applied = smartCaptionWords(withCueEdits(applyWordOverrides(projection.words, projection.indices, captions.wordOverrides, projection.wordRefs), captions.cueEdits), captions, cuts);
+  const pages = holdUntilCuts(paginate(applied.words, captions.pacing, effectivePreset(captions).wordsPerPage, applied.breakBefore, CAPTION_MAX_CHARS_PER_LINE, CAPTION_MAX_VISUAL_LINES), cuts, LINGER_MS);
   let cursor = 0;
   return pages.map((page) => {
     const wordRefs = applied.wordRefs.slice(cursor, cursor + page.words.length);
@@ -209,7 +212,7 @@ export function activeCaptionPages(pages: readonly CaptionPageIdentity[], ms: nu
     const i = lastStartedIndex(lane, ms);
     if (i < 0) return [];
     const active = lane[i].page;
-    const until = Math.min(lane[i + 1]?.page.start ?? Infinity, active.end + LINGER_MS);
+    const until = Math.min(lane[i + 1]?.page.start ?? Infinity, active.end + LINGER_MS, active.until ?? Infinity);
     return ms < until ? [lane[i]] : [];
   }).sort((left, right) => left.laneOrder - right.laneOrder || left.id.localeCompare(right.id));
 }

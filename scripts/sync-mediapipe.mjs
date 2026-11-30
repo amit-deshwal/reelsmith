@@ -44,6 +44,13 @@ const MODELS = [
     bytes: 7_254_339,
     sha256: '4b59100025bea1235a84c1038879a6cccc9f6c49f5e41144e91e74d99e780993',
   },
+  {
+    // Reelsmith RS-1288: hands, so captions keep off them as well as off faces (src/reelsmith/peopleFinder.ts)
+    file: 'hand_landmarker.task',
+    url: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+    bytes: 7_819_105,
+    sha256: 'fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1',
+  },
 ];
 
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
