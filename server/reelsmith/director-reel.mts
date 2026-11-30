@@ -57,7 +57,8 @@ import { frameScores } from './frameScore.ts';
 import { buildSelectionSheets } from './selectionSheet.ts';
 import { sectionSpans, stampDirector } from '../../src/reelsmith/director/finishBuild.ts';
 import { frameJpeg } from './stillFrame.ts';
-import { peopleOf } from './facePeople.ts';
+import { clipFaces, peopleOf } from './facePeople.ts';
+import { withFaceFocus } from './faceFocus.ts';
 import { clipPeopleText, peopleFindings, peopleSummary, screenSeconds, type PeopleOf } from '../../src/reelsmith/director/people.ts';
 import { homedir } from 'node:os';
 
@@ -91,7 +92,11 @@ const byFile = (a: Pick<MediaAsset, 'src'>) => join(media, decodeURIComponent(a.
 const upload = (name: string) => `/media/uploads/${encodeURIComponent(name)}`;
 const analysed = new Map<string, ClipFeatures>();
 const api: AnalyzeApi = {
-  clipFeatures: async (a, fps) => { const f = await extractClipFeatures(byFile(a), a.id, fps, { maxSec: 90 }); if (f) analysed.set(a.id, f); return f; },
+  clipFeatures: async (a, fps) => {
+    const f = withFaceFocus(await extractClipFeatures(byFile(a), a.id, fps, { maxSec: 90 }), a.kind === 'video' ? await clipFaces(byFile(a), a.id).catch(() => null) : null, fps);
+    if (f) analysed.set(a.id, f);
+    return f;
+  },
   musicGrid: async (a) => {
     const pcm = await decodeMono(byFile(a));
     // RS-1294: the song model's sections, beats and bars (waited for here: about a minute the first time, then cached)
@@ -159,6 +164,8 @@ if (people) {
 }
 const visual = assets;
 for (const s of rawPlan.sections ?? []) if (s.clips) s.clips = s.clips.map((r: string) => resolveClipRef(r, visual) ?? r);
+// RS-1281: RS_FLOW_OFF=1 keeps every section's clips in the order cast or listed (the baseline for the shot-flow order)
+if (process.env.RS_FLOW_OFF === '1') for (const s of rawPlan.sections ?? []) s.order ??= 'as-listed';
 const parsed = parsePlan({ ...rawPlan, music: 'song' });
 if (!parsed.ok) throw new Error(parsed.errors.join('; '));
 const plan = parsed.plan;
@@ -173,6 +180,20 @@ const out = await runRecipe(api, { recipe, values, assets: [...assets, song], fp
 if (!out.action) throw new Error(out.messages.join('; '));
 for (const m of out.messages) console.log(`note: ${m}`);
 for (const e of out.result.report.lineEntries ?? []) console.log(`line with the singer: section ${e.section} comes in ${e.afterSec} s after its cut`);
+// RS-1281: sections whose shots were put in a new order so the cuts flow, and the eye trace and direction after the build
+for (const f of out.result.report.flowOrders ?? []) console.log(`flow: section ${f.section}: ${f.moved} shots moved, subject jump ${f.eyeBefore ?? '-'} -> ${f.eyeAfter ?? '-'}, direction flips ${f.flipsBefore} -> ${f.flipsAfter}`);
+{
+  const r = out.result.report;
+  const bySection = new Map<number, number[]>();
+  for (const j of r.eyeJumps ?? []) bySection.set(j.section, [...(bySection.get(j.section) ?? []), j.jump]);
+  for (const [k, js] of bySection) {
+    const sorted = [...js].sort((a, b) => a - b);
+    console.log(`eye trace: section ${k}: ${js.length} fast cuts measured, median jump ${sorted[Math.floor(sorted.length / 2)]}, ${(r.flips ?? []).filter((x) => x.section === k).length} direction flips`);
+  }
+  const found = reviewDirectorPlan({ plan, spans: sectionSpans(out.action.actions, plan.sections.length, FPS), ...(r.eyeJumps?.length ? { eyeJumps: r.eyeJumps } : {}), ...(r.flips?.length ? { flips: r.flips } : {}) })
+    .filter((f) => /jumps across the frame|turns round/.test(f.issue));
+  for (const f of found) console.log(`eye trace: ${f.issue} -> ${f.fix}`);
+}
 for (const f of out.result.report.actionFits ?? []) console.log(`start moved for the movement: section ${f.section} ${assets.find((a) => a.id === f.assetId)?.name} ${f.shiftSec > 0 ? '+' : ''}${f.shiftSec} s`);
 {
   const at = Date.now();

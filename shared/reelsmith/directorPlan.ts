@@ -43,6 +43,12 @@ export interface PlanSection {
    * where filling the frame keeps a third of the picture ("a chin and a hat brim", runs of 2026-11-06). Default: fill.
    */
   fit?: 'whole';
+  /**
+   * RS-1281: who orders the clips of a cut section. Fast cuts (shots under a second) and cast sections are put in the
+   * order that flows (the subject where the last one was, movement one way); 'as-listed' keeps the plan's order there,
+   * 'flow' lets the build reorder the plan's own clips on slower cuts too.
+   */
+  order?: 'flow' | 'as-listed';
 }
 
 export const NATURAL_SOUNDS = ['under', 'solo'] as const;
@@ -266,6 +272,7 @@ export function parsePlan(raw: unknown): { ok: true; plan: ReelPlan } | { ok: fa
         sounds.push({ id: x.id, ...(typeof x.beat === 'number' ? { beat: x.beat } : {}) });
       });
     }
+    if (s.order !== undefined && s.order !== 'flow' && s.order !== 'as-listed') errors.push(`${w}.order must be flow or as-listed`);
     const speed = s.speed === undefined ? undefined : typeof s.speed === 'number' && s.speed >= 0.25 && s.speed <= 2 ? s.speed : (errors.push(`${w}.speed must be 0.25 to 2 (0.5 = half speed)`), undefined);
     const natural = s.naturalSound === undefined || s.naturalSound === false ? undefined : s.naturalSound === true ? 'under'
       : (NATURAL_SOUNDS as readonly unknown[]).includes(s.naturalSound) ? s.naturalSound as NaturalSound : (errors.push(`${w}.naturalSound must be under or solo`), undefined);
@@ -276,6 +283,7 @@ export function parsePlan(raw: unknown): { ok: true; plan: ReelPlan } | { ok: fa
       ...(typeof s.look === 'string' ? { look: s.look } : {}), ...(sounds.length ? { sounds } : {}), ...(s.textBehind === true ? { textBehind: true } : {}),
       ...(natural ? { naturalSound: natural } : {}), ...(speed !== undefined && speed !== 1 ? { speed } : {}),
       ...(s.fit === 'whole' ? { fit: 'whole' as const } : {}),
+      ...(s.order === 'flow' || s.order === 'as-listed' ? { order: s.order } : {}),
     });
   });
   const overlays: PlanOverlay[] = [];

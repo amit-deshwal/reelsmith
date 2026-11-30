@@ -270,19 +270,38 @@ export async function speechShareOf(file: string): Promise<number | null> {
  * leftover difference.
  */
 export function residualMotion(a: Buffer, b: Buffer, reach = 4): number {
-  let best = Infinity;
+  return shiftBetween(a, b, reach).motion;
+}
+
+/** Sum of absolute differences of b shifted by (dx, dy) against a, over the inner area every shift can reach. */
+function diffAt(a: Buffer, b: Buffer, dx: number, dy: number, reach: number, stopAt = Infinity): number {
+  let d = 0;
+  for (let y = reach; y < H - reach; y += 1) {
+    const ra = y * W, rb = (y + dy) * W + dx;
+    for (let x = reach; x < W - reach; x += 1) d += Math.abs(a[ra + x]! - b[rb + x]!);
+    if (d >= stopAt) break;
+  }
+  return d;
+}
+
+/**
+ * The whole-frame shift that lines b up with a (what the picture did between the samples: +dx = it moved right, so the
+ * camera turned left), to a tenth of a pixel of 64, and the movement left over at that shift (residualMotion).
+ */
+export function shiftBetween(a: Buffer, b: Buffer, reach = 4): { motion: number; dx: number; dy: number } {
+  let best = Infinity, bx = 0, by = 0;
   for (let dy = -reach; dy <= reach; dy += 1) {
     for (let dx = -reach; dx <= reach; dx += 1) {
-      let d = 0;
-      for (let y = reach; y < H - reach; y += 1) {
-        const ra = y * W, rb = (y + dy) * W + dx;
-        for (let x = reach; x < W - reach; x += 1) d += Math.abs(a[ra + x]! - b[rb + x]!);
-        if (d >= best) break;
-      }
-      if (d < best) best = d;
+      const d = diffAt(a, b, dx, dy, reach, best);
+      if (d < best) { best = d; bx = dx; by = dy; }
     }
   }
-  return Math.min(1, (best / ((W - 2 * reach) * (H - 2 * reach)) / 255) * 4);
+  // RS-1281: a parabola through the neighbours places the shift between whole pixels (a slow pan moves under one a sample)
+  const refine = (lo: number, hi: number) => { const den = lo - 2 * best + hi; return den > 0 ? Math.max(-0.5, Math.min(0.5, (lo - hi) / (2 * den))) : 0; };
+  const rx = bx > -reach && bx < reach ? refine(diffAt(a, b, bx - 1, by, reach), diffAt(a, b, bx + 1, by, reach)) : 0;
+  const ry = by > -reach && by < reach ? refine(diffAt(a, b, bx, by - 1, reach), diffAt(a, b, bx, by + 1, reach)) : 0;
+  // b[x + d] matches a[x]: what was at x in a is at x + d in b, so the picture moved by d
+  return { motion: Math.min(1, (best / ((W - 2 * reach) * (H - 2 * reach)) / 255) * 4), dx: bx + rx, dy: by + ry };
 }
 
 /**
@@ -290,8 +309,27 @@ export function residualMotion(a: Buffer, b: Buffer, reach = 4): number {
  * sample i-1 to i (the first reads 0). A hard cut inside the clip reads high, as it is: not a calm place to cut.
  */
 export function motionCurveOf(frames: readonly Buffer[]): number[] | undefined {
+  return motionAndPanOf(frames)?.values;
+}
+
+/** Above this leftover movement nothing lines up between two samples (a cut, a flash, a whip): the shift is noise. */
+const PAN_LOST = 0.45;
+
+/**
+ * motionCurveOf, plus RS-1281's pan: how far the picture moved at each sample, in 0..1 of the frame's width (dx, + =
+ * right) and height (dy, + = down), three places; 0 where nothing lines up. A shot's direction across the screen.
+ */
+export function motionAndPanOf(frames: readonly Buffer[]): { values: number[]; dx: number[]; dy: number[] } | undefined {
   if (frames.length < 3) return undefined;
-  return frames.map((f, i) => (i === 0 ? 0 : Math.round(residualMotion(frames[i - 1]!, f) * 100) / 100));
+  const values = [0], dx = [0], dy = [0];
+  for (let i = 1; i < frames.length; i += 1) {
+    const s = shiftBetween(frames[i - 1]!, frames[i]!);
+    values.push(Math.round(s.motion * 100) / 100);
+    const lost = s.motion > PAN_LOST;
+    dx.push(lost ? 0 : Math.round((s.dx / W) * 1000) / 1000);
+    dy.push(lost ? 0 : Math.round((s.dy / H) * 1000) / 1000);
+  }
+  return { values, dx, dy };
 }
 
 /** 64-bit dHash on a 9x8 box-downsample of a 64x64 gray frame. */
@@ -397,11 +435,11 @@ export async function extractClipFeatures(
     }
   }
   const mid = frames[Math.floor(frames.length / 2)];
-  const motion = opts.stillImage ? undefined : motionCurveOf(frames);
+  const motion = opts.stillImage ? undefined : motionAndPanOf(frames);
   return {
     assetId, dHash: mid ? dHashOf(mid) : '0'.repeat(16), captureTimeMs: opts.captureTimeMs ?? captureTimeFromMetadata(metadata), windows,
     ...(() => { const camera = cameraFromMetadata(metadata); return camera ? { camera } : {}; })(), ...(color ? { color } : {}),
-    ...(motion ? { motionCurve: { hz: SAMPLE_FPS, values: motion } } : {}), ...(sounds ? { sounds } : {}),
+    ...(motion ? { motionCurve: { hz: SAMPLE_FPS, values: motion.values }, panCurve: { hz: SAMPLE_FPS, dx: motion.dx, dy: motion.dy } } : {}), ...(sounds ? { sounds } : {}),
     ...(flaws && Object.keys(flaws).length ? { flaws } : {}),
     shotBoundariesFrame: cuts.map((i) => Math.round((i / SAMPLE_FPS) * fps)),
   };

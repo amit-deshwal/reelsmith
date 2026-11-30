@@ -48,6 +48,8 @@ export interface AssemblyClip {
     shotBoundariesFrame: number[];
     /** M12: the clip's motion at each sample, so a shot holds a whole action */
     motionCurve?: { hz: number; values: number[] };
+    /** RS-1281: where the picture moves at each sample (0..1 of the frame each way, + = right and down) */
+    panCurve?: { hz: number; dx: number[]; dy: number[] };
     /** RS-1285: what is heard in it, source seconds */
     sounds?: SoundMoment[];
     /** RS-1286: text burned in (avoided), bars (cropped off), shake (steadied when not from an iPhone) */
@@ -146,6 +148,8 @@ export interface AssembleReport {
   shotSec?: number[];
   /** RS-1228: how far the subject jumps across the frame at each fast cut (0..1 of the frame), by section */
   eyeJumps?: Array<{ section: number; at: number; jump: number }>;
+  /** RS-1281: fast cuts where the movement turns round across the cut */
+  flips?: Array<{ section: number; at: number }>;
   /** RS-1225: shots where someone talks while the clip's sound is off under the song */
   voices?: Array<{ section: number; at: number; seconds: number }>;
   /** RS-1285: a laugh, cheer or splash on screen with its sound off; heard shots whose own sound is music */
@@ -155,6 +159,9 @@ export interface AssembleReport {
   lineEntries?: Array<{ section: number; afterSec: number }>;
   /** M12: the agent's pinned starts moved so a clear action completes inside the shot (s; + later, - earlier) */
   actionFits?: Array<{ section: number; assetId: string; shiftSec: number }>;
+  /** RS-1281: sections whose shots the build put in a new order (or moved the starts of) so the cuts flow: how many
+   * shots moved, the median subject jump across the cuts (0..1 of the frame) and direction flips, before and after */
+  flowOrders?: Array<{ section: number; moved: number; eyeBefore?: number; eyeAfter?: number; flipsBefore: number; flipsAfter: number }>;
 }
 
 /** Stored with the project (RS-108) so the run can be repeated. */

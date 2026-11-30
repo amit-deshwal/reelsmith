@@ -20,6 +20,8 @@ export interface ReviewInput {
   songMap?: SongMap;
   /** RS-1228: how far the subject jumps across the frame at each fast cut (0 = same place, 1 = the frame's width) */
   eyeJumps?: ReadonlyArray<{ section: number; at: number; jump: number }>;
+  /** RS-1281: fast cuts where the movement turns round across the cut */
+  flips?: ReadonlyArray<{ section: number; at: number }>;
   /** RS-1225: shots where someone talks while their sound is off under the song */
   voices?: ReadonlyArray<{ section: number; at: number; seconds: number }>;
   /** RS-1285: a laugh, cheer or splash on screen with its sound off, and heard shots whose own sound is music */
@@ -145,8 +147,19 @@ export function reviewDirectorPlan(r: ReviewInput): ReviewFinding[] {
     const sorted = [...jumps].sort((a, b) => a - b);
     const median = sorted[Math.floor(sorted.length / 2)]!;
     if (jumps.length >= 2 && median > EYE_JUMP) {
-      out.push({ section: k, issue: `in section ${k} (${plan.sections[k]?.move}) the subject jumps across the frame at each fast cut (${Math.round(median * 100)}% of the frame on the median cut): the eye cannot follow`, fix: 'order its clips so each subject sits near where the last one was (left after left, centre after centre), or cut every 2 beats there' });
+      out.push({ section: k, issue: `in section ${k} (${plan.sections[k]?.move}) the subject jumps across the frame at each fast cut (${Math.round(median * 100)}% of the frame on the median cut): the eye cannot follow`, fix: plan.sections[k]?.order === 'as-listed'
+        ? 'order its clips so each subject sits near where the last one was (left after left, centre after centre), or drop order "as-listed" so the build orders them'
+        : 'the build already put these clips in the best order it could: cast clips whose subjects sit in the same part of the frame, or cut every 2 beats there' });
     }
+  }
+  // RS-1281: the movement turning round at fast cuts (a walk to the right, then a pan to the left) reads as a stutter
+  const flipsBy = new Map<number, number[]>();
+  for (const f of r.flips ?? []) flipsBy.set(f.section, [...(flipsBy.get(f.section) ?? []), f.at]);
+  for (const [k, ats] of flipsBy) {
+    if (ats.length < 2) continue;
+    out.push({ section: k, issue: `in section ${k} (${plan.sections[k]?.move}) the movement turns round at ${ats.length} fast cuts (${ats.map((a) => `${a} s`).join(', ')}): left, then right, then left again`, fix: plan.sections[k]?.order === 'as-listed'
+      ? 'order its clips so the movement keeps one way, or drop order "as-listed" so the build orders them'
+      : 'cast clips that move the same way across the frame (or hold still); the build already ordered the ones given' });
   }
   // RS-1225: someone talks for most of a shot with their voice off: a muted mouth reads as a mistake. Phone footage
   // talks a lot (half the trek clips did), so only the longest such shot is named, and only when nothing is heard yet

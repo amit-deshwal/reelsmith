@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { bandLevel, cameraFromMetadata, captureTimeFromMetadata, extractClipFeatures } from './clipFeatures.ts';
+import { bandLevel, cameraFromMetadata, captureTimeFromMetadata, extractClipFeatures, motionAndPanOf } from './clipFeatures.ts';
 import { sourcePlacement } from '../../src/reelsmith/assembler/sourcePlacement';
 import { pickClips } from '../../src/reelsmith/assembler/strobe';
 import { toAssemblyClips, groupNearDuplicates } from '../../src/reelsmith/assembler/scoring.ts';
@@ -117,6 +117,19 @@ try {
     assert.equal(level(0, 0.1), undefined, 'too short to say');
   }
 
+  // RS-1281: the pan: which way the picture moves, to a fraction of a pixel; nothing read where nothing lines up
+  {
+    const pattern = (shift: number) => { const b = Buffer.alloc(64 * 64); for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) b[y * 64 + x] = Math.round(128 + 60 * Math.sin((x - shift) / 3) * Math.cos(y / 4)); return b; };
+    const right = motionAndPanOf([0, 1.5, 3, 4.5].map((t) => pattern(t)))!;
+    assert.ok(right.dx.slice(1).every((d) => Math.abs(d - 1.5 / 64) < 0.004), `picture moving right 1.5 px a sample: ${right.dx}`);
+    assert.ok(right.dy.slice(1).every((d) => Math.abs(d) < 0.004), String(right.dy));
+    const leftward = motionAndPanOf([0, -0.6, -1.2].map((t) => pattern(t)))!;
+    assert.ok(leftward.dx.slice(1).every((d) => d < 0 && Math.abs(d + 0.6 / 64) < 0.004), `a slow move left, under a pixel: ${leftward.dx}`);
+    // a cut: nothing lines up, no direction
+    const cut = Buffer.alloc(64 * 64); for (let i = 0; i < cut.length; i++) cut[i] = (i * 7919) % 251;
+    const across = motionAndPanOf([pattern(0), cut, pattern(0)])!;
+    assert.deepEqual(across.dx, [0, 0, 0]);
+  }
   console.log('clipFeatures.verify: ok');
 } finally {
   rmSync(dir, { recursive: true, force: true });

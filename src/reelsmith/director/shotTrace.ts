@@ -5,25 +5,12 @@
 import type { AssemblyClip } from '../assembler/types';
 import { focusForRange } from '../titleClear';
 import { LIVELY, soundCover, soundWord } from '../../../shared/reelsmith/clipSounds';
+import { flips as turnsRound, flowEnd, subjectOnCanvas } from './shotFlow';
 
 /** Shots this short (seconds) are fast cuts, where eye trace matters. */
 const FAST_CUT_SEC = 0.9;
 
-/**
- * Where a subject sits on the canvas (0..1 each way) once its shot is cover-fitted: on the axis the picture overflows,
- * crop focus slides it to centre the subject as far as the picture allows.
- */
-export function subjectOnCanvas(rect: { x: number; y: number; w: number; h: number }, src: { width: number; height: number }, W: number, H: number): { x: number; y: number } | undefined {
-  // a rect covering most of the frame is "nothing found"
-  if (rect.w * rect.h > 0.8) return undefined;
-  const scale = Math.max(W / src.width, H / src.height);
-  const axis = (centre: number, drawn: number, size: number) => {
-    const px = centre * drawn;
-    const off = drawn > size ? Math.min(drawn - size, Math.max(0, px - size / 2)) : (drawn - size) / 2;
-    return Math.round(((px - off) / size) * 1000) / 1000;
-  };
-  return { x: axis(rect.x + rect.w / 2, src.width * scale, W), y: axis(rect.y + rect.h / 2, src.height * scale, H) };
-}
+export { subjectOnCanvas };
 
 export interface TracedShot {
   startFrame: number;
@@ -32,6 +19,8 @@ export interface TracedShot {
 
 export interface ShotTrace {
   eyeJumps: Array<{ section: number; at: number; jump: number }>;
+  /** RS-1281: fast cuts where the movement turns round (both shots clearly moving sideways, opposite ways) */
+  flips: Array<{ section: number; at: number }>;
   voices: Array<{ section: number; at: number; seconds: number }>;
   /** RS-1285: a laugh, cheer, shout or splash the shot shows while its sound is off under the song (reel seconds) */
   heard: Array<{ section: number; at: number; sound: string; peak: number }>;
@@ -55,13 +44,18 @@ export function traceShots(base: readonly TracedShot[], cuts: readonly number[],
     return rect ? subjectOnCanvas(rect, { width: c.width, height: c.height }, o.W, o.H) : undefined;
   };
   const eyeJumps: ShotTrace['eyeJumps'] = [];
+  const flips: ShotTrace['flips'] = [];
+  const half = Math.round(fps * 0.5);
   base.forEach((a, k) => {
     const prev = base[k - 1];
     if (!prev || !cuts.includes(a.startFrame) || prev.startFrame + prev.item.durationInFrames !== a.startFrame) return;
     if (Math.min(prev.item.durationInFrames, a.item.durationInFrames) > fps * FAST_CUT_SEC) return;
     const p = subjectAt(prev, true), q = subjectAt(a, false);
     const section = sectionOf(a);
-    if (p && q && section >= 0) eyeJumps.push({ section, at: sec(a.startFrame), jump: Math.round(Math.hypot(p.x - q.x, p.y - q.y) * 100) / 100 });
+    if (section < 0) return;
+    if (p && q) eyeJumps.push({ section, at: sec(a.startFrame), jump: Math.round(Math.hypot(p.x - q.x, p.y - q.y) * 100) / 100 });
+    const cp = clipOf(prev), ca = clipOf(a);
+    if (cp && ca && turnsRound(flowEnd(cp, Math.max(span(prev).from, span(prev).to - half), half, o), flowEnd(ca, span(a).from, half, o))) flips.push({ section, at: sec(a.startFrame) });
   });
   const voices: ShotTrace['voices'] = [];
   if (o.music) for (const a of base) {
@@ -92,5 +86,5 @@ export function traceShots(base: readonly TracedShot[], cuts: readonly number[],
     const m = moments.filter((x) => LIVELY.has(x.tag) && Math.min(s1, x.to) - Math.max(s0, x.from) >= 0.5).sort((x, y) => y.peak - x.peak)[0];
     if (m) heard.push({ section, at: Math.round((a.startFrame / fps + Math.max(0, m.from - s0) / (a.item.playbackRate ?? 1)) * 10) / 10, sound: soundWord(m.tag), peak: m.peak });
   }
-  return { eyeJumps, voices, heard, musicHeard };
+  return { eyeJumps, flips, voices, heard, musicHeard };
 }

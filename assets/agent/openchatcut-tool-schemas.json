@@ -6333,6 +6333,14 @@
                       ],
                       "description": "whole shows this section's footage uncropped over a blurred copy of itself. For a landscape shot of people in a tall reel, where filling the frame would keep only a third of the picture."
                     },
+                    "order": {
+                      "type": "string",
+                      "enum": [
+                        "flow",
+                        "as-listed"
+                      ],
+                      "description": "Who orders the clips of a cut, flash-cuts, zoom-punch, postcard-band or match-cut section. The build already orders fast cuts (shots under a second) and cast sections so each subject sits where the last one was and the movement keeps one way; as-listed keeps your order there; flow lets it reorder your clips on slower cuts too."
+                    },
                     "speed": {
                       "type": "number",
                       "description": "Playback speed of this section's footage, 0.25-2: 0.5 is the user's \"slow motion 50%\". Slowed footage is silent."

@@ -212,6 +212,9 @@ export async function runBuild(args: Record<string, unknown>, ctx: AgentContext,
   const entries = out.result.report.lineEntries ?? [];
   const fits = out.result.report.actionFits ?? [];
   if (fits.length) out.messages.push(`${fits.length === 1 ? 'A start was' : `${fits.length} starts were`} moved so the movement finishes inside the shot: ${fits.map((f) => `section ${f.section} ${f.shiftSec > 0 ? '+' : ''}${f.shiftSec} s`).join(', ')}.`);
+  // RS-1281: sections whose shots the build reordered so the cuts flow, with the measure before and after
+  const flows = out.result.report.flowOrders ?? [];
+  if (flows.length) out.messages.push(`Shots reordered so the cuts flow (subject jump at the cuts, direction flips; before -> after): ${flows.map((f) => `section ${f.section} ${f.eyeBefore !== undefined && f.eyeAfter !== undefined ? `${Math.round(f.eyeBefore * 100)}% -> ${Math.round(f.eyeAfter * 100)}%` : `${f.moved} moved`}${f.flipsBefore || f.flipsAfter ? `, ${f.flipsBefore} -> ${f.flipsAfter} flips` : ''}`).join('; ')}.`);
   if (entries.length) out.messages.push(`${entries.length === 1 ? 'A line comes' : `${entries.length} lines come`} in with the singer, after the cut: ${entries.map((e) => `section ${e.section} +${e.afterSec} s`).join(', ')}.`);
   out.messages.push(...await finishDirectorActions(out.action.actions, assets, deps.api, state.fps, ctx.onToolProgress));
   step('finishing (reversed, slowed and depth copies)');
@@ -230,7 +233,7 @@ export async function runBuild(args: Record<string, unknown>, ctx: AgentContext,
   const payoff = hero ? { at: Math.round((hero.songSec - report.musicStartSec) * 100) / 100, name: hero.drop ? 'drop' : 'chorus' } : undefined;
   const findings = reviewDirectorPlan({
     plan, spans, musicStartSec: report.musicStartSec, ...(song ? { song } : {}), ...(map ? { songMap: map } : {}), ...(payoff ? { payoff } : {}),
-    ...(report.eyeJumps?.length ? { eyeJumps: report.eyeJumps } : {}), ...(report.voices?.length ? { voices: report.voices } : {}), ...(report.heard?.length ? { heard: report.heard } : {}), ...(report.musicHeard?.length ? { musicHeard: report.musicHeard } : {}),
+    ...(report.eyeJumps?.length ? { eyeJumps: report.eyeJumps } : {}), ...(report.flips?.length ? { flips: report.flips } : {}), ...(report.voices?.length ? { voices: report.voices } : {}), ...(report.heard?.length ? { heard: report.heard } : {}), ...(report.musicHeard?.length ? { musicHeard: report.musicHeard } : {}),
   });
   // RS-1255: are the picks the best of the footage? Soft or dark stretches, and strong clips left out
   {
