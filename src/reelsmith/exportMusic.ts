@@ -19,7 +19,8 @@ export function songOnTimeline(state: Pick<TimelineState, 'items' | 'fps'>): Tim
   return { id: song.id, name: song.name.replace(/\.(mp3|m4a|wav|aac)$/i, ''), ...((song as { src?: string }).src ? { src: (song as { src?: string }).src } : {}), fromSec: Math.max(0, src / state.fps), atReelSec: song.startFrame / state.fps };
 }
 
-export const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+/** to the nearest second: Instagram's picker starts on whole seconds, and 64.8 s floored to 1:04 put the beat 0.8 s early */
+export const clock = (sec: number) => { const t = Math.round(sec); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
 /** "In Instagram, add “Believer” and start it at 0:51; the cuts follow its beat." */
 export function musicNote(song: TimelineSong): string {

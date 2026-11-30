@@ -4,7 +4,7 @@ import type { TimelineState } from '../editor/types';
 import { ratioOf } from '../../shared/reelsmith/ratios';
 import type { ExportJobResult } from '../export/exportWorkflowTypes';
 
-export interface InstagramExportPreference { enabled: boolean; silent: boolean; srt: boolean; /** RS-1232: <name>.sheet.jpg next to the video */ sheet: boolean; /** RS-1234: <name>.cover.jpg */ cover: boolean; /** RS-1241: <name>.no-song.mp4 when the reel has a song */ noSound: boolean }
+export interface InstagramExportPreference { enabled: boolean; silent: boolean; srt: boolean; /** RS-1232: <name>.sheet.jpg next to the video */ sheet: boolean; /** RS-1234: <name>.cover.jpg */ cover: boolean; /** RS-1241: <name>.no-song.mp4 when the reel has a song */ noSound: boolean; /** RS-1291: <name>.post.txt (caption, hashtags, alt text, song start) */ post: boolean }
 interface Check { id: string; status: 'PASS' | 'WARN' | 'FAIL'; detail: string }
 export interface InstagramExportReport {
   status: 'running' | 'passed' | 'fixed' | 'failed' | 'error' | 'skipped';
@@ -19,6 +19,8 @@ export interface InstagramExportReport {
   cover?: string;
   /** RS-1241: the no-song copy and where to start the song in Instagram */
   music?: string;
+  /** RS-1291: outcome of the publish pack */
+  post?: string;
   /** RS-1266: the QA report's one-line outcome (clicks, deleted words heard, captions over faces or Instagram's UI) */
   qa?: string;
 }
@@ -27,8 +29,8 @@ const KEY = 'reelsmith:instagram-export';
 export function loadInstagramPreference(): InstagramExportPreference {
   try {
     const v = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? 'null') as Partial<InstagramExportPreference> | null;
-    return { enabled: v?.enabled !== false, silent: v?.silent === true, srt: v?.srt === true, sheet: v?.sheet !== false, cover: v?.cover !== false, noSound: v?.noSound !== false };
-  } catch { return { enabled: true, silent: false, srt: false, sheet: true, cover: true, noSound: true }; }
+    return { enabled: v?.enabled !== false, silent: v?.silent === true, srt: v?.srt === true, sheet: v?.sheet !== false, cover: v?.cover !== false, noSound: v?.noSound !== false, post: v?.post !== false };
+  } catch { return { enabled: true, silent: false, srt: false, sheet: true, cover: true, noSound: true, post: true }; }
 }
 export function saveInstagramPreference(p: InstagramExportPreference): void {
   try { globalThis.localStorage?.setItem(KEY, JSON.stringify(p)); } catch { /* storage unavailable */ }
@@ -42,6 +44,8 @@ export const instagramReportStore = {
   get: () => last,
   subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
   set: (r: InstagramExportReport | null) => { last = r; emit(); },
+  /** adds one sidecar's outcome to the report (a report that never ran counts as skipped) */
+  patch: (p: Partial<InstagramExportReport>) => { last = { ...(last ?? { status: 'skipped' as const }), ...p }; emit(); },
 };
 
 export const isVertical = (s: Pick<TimelineState, 'width' | 'height'>) => Math.abs(s.width / s.height - 9 / 16) < 0.01;

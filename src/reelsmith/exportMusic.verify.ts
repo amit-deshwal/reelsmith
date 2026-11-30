@@ -9,6 +9,8 @@ const song = songOnTimeline({ fps, items: [video, director] as never });
 assert.deepEqual(song, { id: 'rs-dir-abc-1-music', name: 'Believer', fromSec: 51.2, atReelSec: 0 });
 assert.equal(clock(51.2), '0:51');
 assert.equal(clock(125), '2:05');
+assert.equal(clock(64.8), '1:05', 'nearest second, not floored');
+assert.equal(clock(59.6), '1:00');
 assert.match(musicNote(song!), /add “Believer” from Instagram's music, start it at 0:51; the cuts follow its beat/);
 // a song dragged in by hand: the longest audio that covers most of the reel; a short sound effect is not a song
 assert.equal(songOnTimeline({ fps, items: [video, { id: 'x', kind: 'audio', name: 'track.m4a', startFrame: 15, durationInFrames: 880 }] as never })?.atReelSec, 0.5);

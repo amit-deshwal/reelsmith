@@ -5,6 +5,7 @@ import { deliverReviewSheet } from '../reelsmith/exportReview';
 import { appQaDeps, runQaReport } from '../reelsmith/qaReport';
 import { deliverCover } from '../reelsmith/exportCover';
 import { deliverNoSoundCopy, withoutSong } from '../reelsmith/exportMusic';
+import { deliverPublishPack } from '../reelsmith/publishPack';
 import { retakeIfStalled } from '../reelsmith/exportRetake';
 import { withRenderMaps } from '../reelsmith/personMattes';
 import type { BackgroundExportJobSetters, ExportJobStore } from './backgroundExportStore';
@@ -232,11 +233,9 @@ async function deliverSrtSidecar(
       state: context.options.state, src: completed.path, seconds: completed.durationSeconds ?? 0, videoName,
       write,
     });
-    instagramReportStore.set({
-      ...(instagramReportStore.get() ?? { status: 'skipped' as const }),
-      cover: cover.status === 'written' ? `Cover saved as ${cover.name} (at ${cover.pick.atSec.toFixed(1)} s${cover.pick.title ? `, titled "${cover.pick.title}"` : ''}).` : `No cover: ${cover.message}`,
-    });
+    instagramReportStore.patch({ cover: cover.status === 'written' ? `Cover saved as ${cover.name} (at ${cover.pick.atSec.toFixed(1)} s${cover.pick.title ? `, titled "${cover.pick.title}"` : ''}).` : `No cover: ${cover.message}` });
   }
+  if (pref.post) await deliverPublishPack({ state: context.options.state, seconds: completed.durationSeconds ?? 0, videoName, projectId: context.options.projectId, write }); // RS-1291
   // RS-1241: a copy without the song for adding it from Instagram's licensed library, and where to start it
   if (pref.noSound && !pref.silent) {
     const copy = await deliverNoSoundCopy({
@@ -251,10 +250,7 @@ async function deliverSrtSidecar(
         return { src: stem.completed.path, done: () => retireAndDeleteExportJob(stem.renderId) };
       },
     });
-    if (copy.status !== 'none') instagramReportStore.set({
-      ...(instagramReportStore.get() ?? { status: 'skipped' as const }),
-      music: copy.status === 'written' ? `Saved ${copy.name}. ${copy.note}` : `No no-song copy: ${copy.message}`,
-    });
+    if (copy.status !== 'none') instagramReportStore.patch({ music: copy.status === 'written' ? `Saved ${copy.name}. ${copy.note}` : `No no-song copy: ${copy.message}` });
   }
 }
 

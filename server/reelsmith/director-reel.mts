@@ -68,6 +68,7 @@ import { clipFaces, peopleOf } from './facePeople.ts';
 import { withFaceFocus } from './faceFocus.ts';
 import { clipPeopleText, peopleFindings, peopleSummary, screenSeconds, type PeopleOf } from '../../src/reelsmith/director/people.ts';
 import { homedir } from 'node:os';
+import { publishPack, publishPackInput, postSidecarName } from '../../src/reelsmith/publishPack.ts';
 
 const FPS = 30;
 const [folderArg, songArg, planArg, outArg, wordsArg] = process.argv.slice(2);
@@ -283,7 +284,8 @@ if (people) {
 let h: History = { past: [], present: emptyProjectDoc(), future: [] };
 h = historyReduce(h, { type: 'batch', label: 'pool', actions: [...assets, song, ...(voiceAsset ? [voiceAsset] : [])].map((asset) => ({ type: 'addAsset', asset })) } as never);
 // the run goes with the reel on its canvas, as the agent's build stamps it (the sheet and the cover read its sections)
-out.action.actions = stampDirector(out.action.actions, { v: 1, fps: FPS, build: { plan, spans: sectionSpans(out.action.actions, plan.sections.length, FPS), builds: 1 } });
+// RS_STORY: the user's story, saved as the treatment's (the publish pack's caption reads it)
+out.action.actions = stampDirector(out.action.actions, { v: 1, fps: FPS, ...(process.env.RS_STORY ? { treatment: { story: process.env.RS_STORY } as never } : {}), build: { plan, spans: sectionSpans(out.action.actions, plan.sections.length, FPS), builds: 1 } });
 h = historyReduce(h, bindTracks(out.action, activeTimeline(h.present)));
 const doc = h.present;
 const tl = activeTimeline(doc);
@@ -345,6 +347,15 @@ try {
   paintCover(canvas.getContext('2d') as never, image, pick.title, (w, h) => createCanvas(w, h).getContext('2d') as never);
   writeFileSync(join(dirname(file), coverSidecarName(basename(file))), await canvas.encode('jpeg', 92));
   console.log(`cover: ${pick.atSec.toFixed(2)} s${pick.title ? `, titled "${pick.title}"` : ', no title'}`);
+}
+// RS-1291: the publish pack, as the app's export writes it (people from this run's face groups)
+{
+  const file = resolve(outArg);
+  const input = publishPackInput(tl, out.result.report.totalFrames / FPS);
+  const named = people?.people.map((p) => p.name).filter((n): n is string => !!n) ?? [];
+  const pack = publishPack({ ...input, people: named, ...(people?.people.length ? { peopleCount: people.people.length } : {}) });
+  writeFileSync(join(dirname(file), postSidecarName(basename(file))), pack.text);
+  console.log(`post: ${postSidecarName(basename(file))}\n${pack.text}`);
 }
 // RS-1241/1264: the copy for Instagram's music, as the app's export makes it: the sound rendered again without the song
 {
