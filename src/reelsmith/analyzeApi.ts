@@ -8,6 +8,7 @@ import type { TasteResponse } from '../../shared/reelsmith/taste';
 import type { SongModelStatus } from '../../shared/reelsmith/songStructure';
 import { transcribePath } from '../transcript/provider';
 import type { PeopleOf } from './director/people';
+import type { PointTrack } from '../../shared/reelsmith/pointTrack';
 
 export function createAnalyzeApi(fetcher: typeof fetch = fetch, subjects: typeof analyzeSubjects = analyzeSubjects, tags?: AnalyzeApi['shotTags']): AnalyzeApi {
   async function post<T>(path: string, body: unknown): Promise<T | null> {
@@ -45,6 +46,13 @@ export function createAnalyzeApi(fetcher: typeof fetch = fetch, subjects: typeof
       const response = await fetcher('/api/reelsmith/reverse-clip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ src, startSec, frames, fps }) });
       const r = await response.json().catch(() => ({})) as { src?: string; width?: number; height?: number; frames?: number; error?: string };
       return response.ok && r.src && r.width && r.height && r.frames ? { src: r.src, width: r.width, height: r.height, frames: r.frames } : { error: r.error ?? `reverse failed (${response.status})` };
+    },
+    trackPoint: async (src, atSec, fromSec, toSec, box) => {
+      const response = await fetcher('/api/reelsmith/track-point', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ src, atSec, fromSec, toSec, box }) });
+      const r = await response.json().catch(() => ({})) as Partial<PointTrack> & { error?: string };
+      return response.ok && Array.isArray(r.samples) && typeof r.atSec === 'number'
+        ? { atSec: r.atSec, samples: r.samples, ...(r.lostBefore !== undefined ? { lostBefore: r.lostBefore } : {}), ...(r.lostAfter !== undefined ? { lostAfter: r.lostAfter } : {}) }
+        : { error: r.error ?? `tracking failed (${response.status})` };
     },
     stabilize: async (src, startSec, seconds) => {
       const response = await fetcher('/api/reelsmith/stabilize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ src, startSec, seconds }) });

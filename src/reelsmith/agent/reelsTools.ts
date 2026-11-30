@@ -18,6 +18,7 @@ import { customGraphicTool } from './customGraphicTool';
 import { parseTimeEffectArgs, planTimedEffect } from './timeEffectTool';
 import { freezeFrameTool } from './freezeFrameTool';
 import { reverseTool } from './reverseTool';
+import { pinTextTool } from './pinTextTool';
 import { parseCleanSpeechArgs, planCleanSpeech } from './cleanSpeechTool';
 import { smoothCutActions } from '../smoothCuts';
 import { reduce } from '../../editor/reducerTimeline';
@@ -119,6 +120,13 @@ export async function execReelsTool(name: string, args: Args, ctx: AgentContext,
       if ('error' in out) return out;
       commit(ctx, out.actions, out.label);
       return { ok: true, itemId: out.itemId, fromSec: out.from / state.fps, toSec: out.to / state.fps, forwards: args.forwards === true };
+    }
+
+    case 'reels_pin_text': {
+      const out = await pinTextTool(args, state, deps.api);
+      if ('error' in out) return out;
+      if (out.actions.length) commit(ctx, out.actions, out.label);
+      return { ok: true, items: out.items, ...(out.clipId ? { clipId: out.clipId } : {}), ...(out.notes.length ? { notes: out.notes } : {}) };
     }
 
     case 'reels_clean_speech': {

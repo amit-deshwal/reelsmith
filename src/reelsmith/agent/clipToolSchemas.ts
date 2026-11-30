@@ -1,5 +1,5 @@
-// Schemas of the clip tools that work on what is already on the timeline (RS-1223 reverse, RS-204 speech cleanup);
-// executors in reverseTool.ts and cleanSpeechTool.ts. Part of REELS_TOOL_SCHEMAS.
+// Schemas of the clip tools that work on what is already on the timeline (RS-1223 reverse, RS-204 speech cleanup,
+// RS-1290 pinned labels); executors in reverseTool.ts, cleanSpeechTool.ts and pinTextTool.ts. Part of REELS_TOOL_SCHEMAS.
 import type { AgentToolSchema } from '../../agent/tool-schema';
 
 export const CLIP_TOOL_SCHEMAS: AgentToolSchema[] = [
@@ -39,6 +39,33 @@ export const CLIP_TOOL_SCHEMAS: AgentToolSchema[] = [
         level: { type: 'string', enum: ['light', 'balanced', 'tight'] },
         pauses: { type: 'boolean', description: 'Also shorten long pauses.' },
         smoothCuts: { type: 'boolean', description: 'Morph over each jump cut in a video (default true).' },
+      },
+    },
+  },
+  {
+    name: 'reels_pin_text',
+    description: [
+      'Pin an on-screen line (a label, name, sticker) to something moving in the video so it follows it, as one undo step ("put',
+      '\'Rohan\' on him as he walks", "make \'the red Thar\' follow the car"). Name the line by its words or itemIds; box is where the',
+      'thing is at atSec (0..1 of the canvas, top-left origin; from the circle the user drew, or a frame you looked at), tight around it.',
+      'The label keeps the offset it has from the thing at atSec, so place it first (edit_item position) where it should sit. The thing is',
+      'tracked both ways through the clip; where the track is lost the label fades out. Returns where it follows and where it was lost.',
+      'off true unpins (the label stands still again). A person\'s name drawn by the director is the follow-tag text style instead.',
+    ].join(' '),
+    input_schema: {
+      type: 'object',
+      properties: {
+        text: { type: 'string', description: 'The line\'s words as they read now.' },
+        itemIds: { type: 'array', items: { type: 'string' } },
+        box: {
+          type: 'object', description: 'The thing to follow at atSec, 0..1 of the canvas.',
+          properties: { x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' } },
+          required: ['x', 'y', 'w', 'h'],
+        },
+        point: { type: 'object', description: 'Instead of box: one point on the thing (a small box around it is tracked).', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'] },
+        atSec: { type: 'number', description: 'Reel second the box is on (default: when the line appears).' },
+        clipId: { type: 'string', description: 'The video clip to track (default: the top video under the box).' },
+        off: { type: 'boolean', description: 'true: unpin.' },
       },
     },
   },

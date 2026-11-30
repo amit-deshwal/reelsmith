@@ -26,7 +26,7 @@ const DRAFT_EDIT_TOOL_NAMES = new Set([
   // itself is a library write, reviewed in offline-tool-authorization.ts.
   'import_asset', 'import_assets', 'import_folder',
   // Reelsmith: timeline edits through the draft's commands (browser-side; they call the local analysis routes)
-  'reels_director_build', 'reels_director_fix', 'reels_director_reshape', 'reels_custom_shader', 'reels_custom_graphic', 'reels_time_effect', 'reels_freeze_frame', 'reels_reverse', 'reels_clean_speech', 'reels_restyle_text', 'reels_apply_look', 'reels_apply_signature', 'reels_snap_cuts_to_beats', 'reels_strobe', 
+  'reels_director_build', 'reels_director_fix', 'reels_director_reshape', 'reels_custom_shader', 'reels_custom_graphic', 'reels_time_effect', 'reels_freeze_frame', 'reels_reverse', 'reels_clean_speech', 'reels_restyle_text', 'reels_pin_text', 'reels_apply_look', 'reels_apply_signature', 'reels_snap_cuts_to_beats', 'reels_strobe', 
 ]);
 
 const SERVER_DIRECT_READ_TOOL_NAMES: Record<string, true> = {

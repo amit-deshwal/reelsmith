@@ -674,3 +674,7 @@ Everything is gated on the new `CaptionsData.rsSmart` (set by the Reels caption 
 - `src/captions/captionPages.ts`: the single-stream and lane paths run `smartCaptionWords` (number phrases merged into one word, Hinglish, page breaks at hard cuts) after the cue edits and `holdUntilCuts` after `paginate`; `activeCaptionPages` ends a page at its `until`.
 - `src/captions/CaptionsLayer.tsx`: a page with `pageHasScrim` gets `scrimStyle` on its page wrapper (single stream and each lane).
 - `scripts/sync-mediapipe.mjs`: adds `hand_landmarker.task` (7.8 MB, pinned sha256) for keeping captions off hands.
+
+## RS-1290 Text that follows something (2026-12-01)
+- `src/agent/external-tool-policy.ts`: `reels_pin_text` added to the Reelsmith edit tools.
+- `assets/agent/openchatcut-tool-schemas.json`: regenerated (the new tool's schema).

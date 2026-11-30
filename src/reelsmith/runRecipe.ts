@@ -1,5 +1,6 @@
 // Turns what the Recipes panel has (pool assets + setup values) into an AssembleInput, runs the assembler,
 // and returns one batch action ready for `commands.batch`. Analysis calls are injected so this stays testable.
+import type { NormBox, PointTrack } from '../../shared/reelsmith/pointTrack';
 import type { ReelPlan } from '../../shared/reelsmith/directorPlan';
 import { recipeForRatio, type Recipe } from '../../shared/reelsmith/recipe';
 import type { RatioId } from '../../shared/reelsmith/ratios';
@@ -39,6 +40,8 @@ export interface AnalyzeApi {
   /** A still image of one moment of a video, saved as a new upload (freeze frames); null when it cannot be read */
   stillFrame?(asset: Pick<MediaAsset, 'src'>, atSec: number): Promise<{ src: string; width: number; height: number } | null>;
   /** RS-1223: a reversed copy of `frames` frames of the source from `startSec` (its error message on failure) */
+  /** RS-1290: follow a thing (box in 0..1 of the source frame at atSec) through fromSec..toSec of a video's source */
+  trackPoint?(src: string, atSec: number, fromSec: number, toSec: number, box: NormBox): Promise<PointTrack | { error: string }>;
   reverseClip?(src: string, startSec: number, frames: number, fps: number): Promise<{ src: string; width: number; height: number; frames: number } | { error: string }>;
   /**
    * RS-1259: a smooth copy (in-between frames, already slowed, at `fps`) of the `frames` reel frames a clip shows from

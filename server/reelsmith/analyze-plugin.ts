@@ -23,6 +23,7 @@
 //   POST /api/reelsmith/song-model     { op: status|install|analyze, src?, wait? } -> RS-1294: the local song model and a song's sections
 //   POST /api/reelsmith/taste          { op: list|remember|edit|delete, ... } -> RS-1275: the user's taste rules (<profile>/taste.json)
 //   POST /api/reelsmith/stabilize      { src, startSec, seconds } -> RS-1286: a steadied copy of a shaky span (vidstab), shake before/after
+//   POST /api/reelsmith/track-point    { src, atSec, fromSec, toSec, box } -> RS-1290: a thing followed both ways from atSec (Apple Vision tracker)
 //   POST /api/reelsmith/people         { op: find|name, clips?: [{ id, src }], thumbs?, name?, centroid?, was? } -> RS-1282: the people across the clips (`{ available:false }` without the helper)
 import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -55,6 +56,7 @@ import { fetchBrandKit } from './brandFetch.ts';
 import { tasteFile, tasteOp } from './tasteStore.ts';
 import { faceThumb, nameFace, peopleFile, peopleOf } from './facePeople.ts';
 import { facesHelper } from './facePeopleHelper.ts';
+import { trackPoint } from './pointTrack.ts';
 import { pointStillDir, savePointStill } from './pointStills.ts';
 import { runtimeProfile } from '../runtime-profile.ts';
 import { noSoundCopy } from './noSoundCopy.ts';
@@ -176,6 +178,17 @@ export function reelsmithAnalyzePlugin(): Plugin {
         if (typeof file !== 'string') throw new Error(file.error);
         const r = await reverseSpan(file, Number(body.startSec), Math.round(Number(body.frames)), Number(body.fps), uploadDir(), uploadNameOfSource(String(body.src))!);
         return { src: `/media/uploads/${encodeURIComponent(r.name)}`, width: r.width, height: r.height, frames: r.frames, hasAudio: r.hasAudio, cached: r.cached };
+      });
+      route('/api/reelsmith/track-point', async (body) => {
+        const file = localFile(body.src);
+        if (typeof file !== 'string') throw new Error(file.error);
+        const b = (body.box ?? {}) as Record<string, unknown>;
+        const box = { x: Number(b.x), y: Number(b.y), w: Number(b.w), h: Number(b.h) };
+        if (![box.x, box.y, box.w, box.h].every(Number.isFinite) || !(box.w > 0) || !(box.h > 0)) throw new Error('box must be { x, y, w, h } in 0..1 of the frame');
+        const atSec = Number(body.atSec), fromSec = Number(body.fromSec ?? body.atSec), toSec = Number(body.toSec ?? body.atSec);
+        if (![atSec, fromSec, toSec].every((v) => v >= 0)) throw new Error('atSec, fromSec and toSec must be source seconds');
+        const { samples, atSec: at, lostBefore, lostAfter, ms } = await trackPoint({ file, atSec, fromSec, toSec, box });
+        return { atSec: at, samples, ms, ...(lostBefore !== undefined ? { lostBefore } : {}), ...(lostAfter !== undefined ? { lostAfter } : {}) };
       });
       route('/api/reelsmith/stabilize', async (body) => {
         const file = localFile(body.src);
