@@ -500,6 +500,12 @@ The Apex fine-tune emits no timestamp tokens, so whisper.cpp spread the words ev
 - Still not taken: `5cac33fa` (AAC encoder delay, reverted in `bb2a9321`, ours does it), `d9b517ae` (Portuguese ASR), `ee45a703`/`526dbfb4` (Windows only), `5b542cf7` (Doubao), README "Pro" links.
 - `server/media-binaries.ts` `whisperCliBin()`: reads `process.resourcesPath` through a local cast. The server tsconfig has no Electron types, so `tsc -b` (and with it `npm run build` / `desktop:dist`) failed with TS2339 on those two lines.
 
+## Upstream sync 2026-12-01 (cherry-picked)
+
+- Taken: `f827f601` (long audio waveforms aligned; the old 12,000-peak cap reported 100 peaks/s, so a 3.5 min song drew squeezed into 2 min), `4afab36c` (a failed Remotion bundle build is retried instead of replayed until restart), `197ac589` (timecode labels one centisecond short). `package.json`: ours kept; the new `media-preview-transforms.verify.ts` is discovered automatically.
+- Checked and not needed: `5d07cbad` (our `addTextClip` and director text already use the canvas box), `34b8e817` (Bedrock/Vertex/Foundry CLI auth), `bc281a90` (offline MCP binding), `26eefb5f` (QSV only), `cff91279` (paid video slices), `91ccfb03` (dev cold-load 500), `e9aec2ea`/`f06c796a` (timeline zoom/edge scroll).
+- Not taken (larger or off-scope): `e49ecd99`/`15c51ebf` (word edits; overlap ours), `52fd23c2`, `b4749d66`, `c3bc74dc`, `f90254e9`, `b6b814f4` (Remotion 4.0.542), `5209c39c`/`404162b8`, new providers, locales, Docker, JianYing, Windows fixes, docs. A full merge conflicts in 41 files.
+
 ## Faster test loop (2026-11-02)
 
 - `scripts/run-affected-verifies.mjs`: selection follows a reverse import graph (our `scripts/import-graph.mjs`) instead of the nearest directory; the directory rule is only the fallback for files nothing reaches. `shared/` and imported `assets/` files are no longer automatic full-gate refusals; top-level and `reelsmith-docs/` Markdown count as docs; skill folder files select the skill suites plus the tool-catalog check; `EXTRA_COMMANDS` are selected like suites. Runs through the shared pool in our `scripts/verify-timings.mjs`.
