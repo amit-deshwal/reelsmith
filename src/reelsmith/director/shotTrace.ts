@@ -76,8 +76,9 @@ export function traceShots(base: readonly TracedShot[], cuts: readonly number[],
     const { from, to } = span(a);
     const s0 = from / fps, s1 = to / fps;
     if ((a.item.volume ?? 0) > 0) {
-      // music with people heard over it (a laugh in the car) is what the section is for, not a second song
-      const people = moments.some((x) => LIVELY.has(x.tag) && Math.min(s1, x.to) - Math.max(s0, x.from) >= 0.5)
+      // music with people heard over it (a laugh in the car) is what the section is for, not a second song; RS-1293: so is
+      // talking the classifier hears under it (the build plays only the voice of such a clip)
+      const people = moments.some((x) => (LIVELY.has(x.tag) || x.tag === 'talking') && Math.min(s1, x.to) - Math.max(s0, x.from) >= 0.5)
         || (clipOf(a)?.sourceAnalysis?.windows ?? []).some((w) => w.speech && w.endFrame > from && w.startFrame < to);
       if (!people && soundCover(moments, 'music', s0, s1) > (s1 - s0) * 0.6) musicHeard.push({ section, at: sec(a.startFrame) });
       continue;

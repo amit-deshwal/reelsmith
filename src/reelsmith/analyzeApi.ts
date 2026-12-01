@@ -62,6 +62,14 @@ export function createAnalyzeApi(fetcher: typeof fetch = fetch, subjects: typeof
         ? { src: r.src, width: r.width, height: r.height, frames: r.frames, fps: r.fps, ...(typeof r.startSec === 'number' ? { startSec: r.startSec } : {}), ...(r.before !== undefined ? { before: r.before } : {}), ...(r.after !== undefined ? { after: r.after } : {}) }
         : { error: r.error ?? `steadying failed (${response.status})` };
     },
+    voiceSplit: async (src, part) => {
+      const response = await fetcher('/api/reelsmith/voice-split', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ src, part }) });
+      const r = await response.json().catch(() => ({})) as { available?: boolean; src?: string; voiceDb?: number; restDb?: number; cached?: boolean; error?: string };
+      if (response.ok && r.available === false) return null;
+      return response.ok && r.src && typeof r.voiceDb === 'number' && typeof r.restDb === 'number'
+        ? { src: r.src, voiceDb: r.voiceDb, restDb: r.restDb, cached: !!r.cached }
+        : { error: r.error ?? `the voice split failed (${response.status})` };
+    },
     smoothSlow: async (src, startSec, rate, frames, fps) => {
       const response = await fetcher('/api/reelsmith/smooth-slow', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ src, startSec, rate, frames, fps }) });
       const r = await response.json().catch(() => ({})) as { src?: string; width?: number; height?: number; frames?: number; skipped?: string; unavailable?: boolean; error?: string };

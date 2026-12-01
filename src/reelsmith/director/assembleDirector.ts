@@ -21,7 +21,7 @@ import { lookById, lookEffects } from '../looks';
 import { focusForRange } from '../titleClear';
 import { buildGraphics, coverFocus } from './graphics';
 import { MOTION_RULES, applyMotionRules, toneParams } from './motionRules';
-import { continuingSound, heardClip, jCutLeadIn, levelNatural, songDuck, sourceLevel, type NaturalWindow } from './naturalSound';
+import { continuingSound, heardClip, jCutLeadIn, levelNatural, musicUnderVoice, songDuck, sourceLevel, VOICE_ONLY_PROP, type NaturalWindow } from './naturalSound';
 import { overSpeech, speechWindows, voiceFrames, voiceoverActions } from './voiceover';
 import { lyricsCaptions, reelLyrics } from './lyrics';
 import { lineEntryBeats, reelVocalStarts } from './vocalEntry';
@@ -424,9 +424,12 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
       const it = item as { sourceAssetId?: string; srcInFrame?: number; durationInFrames: number; playbackRate?: number };
       const clip = input.clips.find((x) => x.assetId === it.sourceAssetId);
       const from = it.srcInFrame ?? 0;
-      const lv = levelNatural(sourceLevel(clip?.sourceAnalysis?.windows, from, from + it.durationInFrames * (it.playbackRate ?? 1)));
+      const to = from + it.durationInFrames * (it.playbackRate ?? 1);
+      const lv = levelNatural(sourceLevel(clip?.sourceAnalysis?.windows, from, to));
       window.songFactor = Math.min(window.songFactor ?? 1, lv.songFactor);
-      return heardClip(item, lv.clipGain);
+      const heard = heardClip(item, lv.clipGain);
+      // RS-1293: talking over the clip's own music under the song: only the voice plays (split before the commit)
+      return !window.solo && musicUnderVoice(clip?.sourceAnalysis, from, to, fps) ? { ...heard, props: { ...heard.props, [VOICE_ONLY_PROP]: true } } : heard;
     });
     if (!any) warnings.push(`sections[${i}] (${r!.move.id}): naturalSound needs video footage; its photos have no sound.`);
     // RS-1258: a J-cut: the first clip's sound comes in a moment before its picture (the song is already down for it)
@@ -434,6 +437,8 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
     const lead = first && first.item.kind === 'video' && !first.item.props?.rsRewind ? jCutLeadIn(first as never, fps, stableId('rs-dir', tag, seed, 'jcut', i)) : null;
     if (first && lead) {
       actions[actions.indexOf(first)] = { ...first, item: continuingSound(first.item as never) } as AtomicAction;
+      // the lead-in plays the same sound as its clip (its voice only, when the clip has it)
+      if (first.item.props?.[VOICE_ONLY_PROP]) lead.item.props = { ...(lead.item.props as Record<string, unknown>), [VOICE_ONLY_PROP]: true };
       actions.push(lead as unknown as AtomicAction);
       if (!window.solo) window.from = lead.startFrame;
     }

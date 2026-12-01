@@ -48,7 +48,9 @@ import { motionBlurSpan, smoothSlowSpan } from './smoothSlow.ts';
 import { rewindClips } from '../../src/reelsmith/agent/rewindClips.ts';
 import { smoothSlowClips } from '../../src/reelsmith/agent/smoothSlowClips.ts';
 import { steadyClips } from '../../src/reelsmith/agent/steadyClips.ts';
+import { voiceClips } from '../../src/reelsmith/agent/voiceClips.ts';
 import { steadyWithShake } from './stabilize.ts';
+import { voiceCopy, voiceSplitAvailable } from './voiceSplit.ts';
 import { REEL_PRESETS, presetForCanvas } from '../../shared/reelsmith/instagramPreset.ts';
 import type { ClipFeatures } from '../../src/reelsmith/assembler/scoring.ts';
 import { reviewMoments, sheetSidecarName } from '../../src/reelsmith/exportReview.ts';
@@ -142,6 +144,14 @@ const api: AnalyzeApi = {
     if (!r) return { skipped: 'this ffmpeg has no vidstab' };
     return { src: upload(r.name), width: r.width, height: r.height, frames: r.frames, fps: r.fps, startSec: r.startSec, ...(r.before !== undefined ? { before: r.before } : {}), ...(r.after !== undefined ? { after: r.after } : {}) };
   },
+  // RS-1293: talking over a clip's own music: the voice-only copy (Demucs, with the song model); RS_VOICE_SPLIT=off for a before
+  voiceSplit: async (src, part) => {
+    if (!voiceSplitAvailable() || process.env.RS_VOICE_SPLIT === 'off') return null;
+    const file = byFile({ src });
+    const r = await voiceCopy(file, part, dirname(file), basename(file));
+    console.log(`voice split: ${basename(file)} -> ${r.name} (voice ${r.voiceDb} dB, rest ${r.restDb} dB, ${r.cached ? 'cached' : `${(r.ms / 1000).toFixed(1)} s`})`);
+    return { src: upload(r.name), voiceDb: r.voiceDb, restDb: r.restDb, cached: r.cached };
+  },
   motionBlur: async (src, startSec, rate, frames, fps, strength) => {
     const r = await motionBlurSpan(byFile({ src }), startSec, rate, frames, fps, strength);
     return 'skipped' in r ? r : { src: upload(r.name), width: r.width, height: r.height, frames: r.frames };
@@ -211,7 +221,7 @@ for (const f of out.result.report.flowOrders ?? []) console.log(`flow: section $
 for (const f of out.result.report.actionFits ?? []) console.log(`start moved for the movement: section ${f.section} ${assets.find((a) => a.id === f.assetId)?.name} ${f.shiftSec > 0 ? '+' : ''}${f.shiftSec} s`);
 {
   const at = Date.now();
-  const notes = [...await steadyClips(out.action.actions, api, FPS), ...await rewindClips(out.action.actions, api, FPS), ...await smoothSlowClips(out.action.actions, api, FPS)];
+  const notes = [...await steadyClips(out.action.actions, api, FPS), ...await voiceClips(out.action.actions, api), ...await rewindClips(out.action.actions, api, FPS), ...await smoothSlowClips(out.action.actions, api, FPS)];
   // RS-1288: the captions' scrim measured page by page on the shots (no faces or hands here: the app finds those in-page)
   const canvasAction = out.action.actions.find((a): a is Extract<typeof a, { type: 'setCanvas' }> => a.type === 'setCanvas');
   if (canvasAction) {

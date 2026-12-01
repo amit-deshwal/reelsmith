@@ -3,7 +3,7 @@
 // every 1 s window (0.5 s apart) per label; this file groups its labels into the few that matter in a reel and turns
 // runs of windows into moments. Shared so the server, the shot log, the shot search and the review read the same way.
 
-export type SoundTag = 'laughter' | 'cheering' | 'applause' | 'shouting' | 'splash' | 'waves' | 'wind' | 'fireworks' | 'music';
+export type SoundTag = 'laughter' | 'cheering' | 'applause' | 'shouting' | 'splash' | 'waves' | 'wind' | 'fireworks' | 'music' | 'talking';
 
 /** A stretch of a clip where a sound is heard, in source seconds; `peak` is the classifier's best score in it (0..1). */
 export interface SoundMoment { tag: SoundTag; from: number; to: number; peak: number }
@@ -22,9 +22,11 @@ export const SOUND_LABELS: Record<SoundTag, readonly string[]> = {
   wind: ['wind', 'wind_noise_microphone', 'wind_rustling_leaves'],
   fireworks: ['fireworks', 'firecracker'],
   music: ['music'],
+  // RS-1293: someone talking (scored only where it outscores singing: see talkingScore)
+  talking: ['speech'],
 };
 
-export const ALL_SOUND_LABELS = [...new Set([...Object.values(SOUND_LABELS).flat(), 'crowd'])];
+export const ALL_SOUND_LABELS = [...new Set([...Object.values(SOUND_LABELS).flat(), 'crowd', 'singing'])];
 
 /**
  * A run of windows scoring at least `on` is one moment, kept when its best window reaches `keep`. Set on the 20 Goa clips
@@ -34,7 +36,7 @@ export const ALL_SOUND_LABELS = [...new Set([...Object.values(SOUND_LABELS).flat
  * Music is a bed, not a moment: it needs 0.5 to count, so a passing tune in the background is not "music".
  */
 const ON = 0.3;
-const KEEP: Record<SoundTag, number> = { laughter: 0.45, cheering: 0.45, applause: 0.45, shouting: 0.5, splash: 0.5, waves: 0.45, wind: 0.4, fireworks: 0.5, music: 0.5 };
+const KEEP: Record<SoundTag, number> = { laughter: 0.45, cheering: 0.45, applause: 0.45, shouting: 0.5, splash: 0.5, waves: 0.45, wind: 0.4, fireworks: 0.5, music: 0.5, talking: 0.5 };
 /** Each window is this long (the helper's request). */
 export const SOUND_WINDOW_SEC = 1;
 
@@ -46,16 +48,24 @@ const r2 = (x: number) => Math.round(x * 100) / 100;
  */
 const crowdRoar = (w: SoundWindow) => Math.min(w.c.crowd ?? 0, Math.max(w.c.shout ?? 0, w.c.battle_cry ?? 0, w.c.yell ?? 0));
 
+/**
+ * RS-1293: talking, for the voice split. The clip analysis' own speech finder (syllable-rate loudness) hears nothing under a
+ * car stereo or a café's music; the classifier's `speech` does (Goa clips 2026-12-01: talking over the car's music reads
+ * 0.55-0.71, a clean talking clip 0.9+). Friends singing along read as speech too (0.5-0.85, with `singing` as high), so
+ * a window counts only where speech outscores singing. A club's crowd can still read 0.5-0.67.
+ */
+const talkingScore = (w: SoundWindow) => ((w.c.speech ?? 0) > (w.c.singing ?? 0) ? (w.c.speech ?? 0) : 0);
+
 /** The moments heard in a clip's windows (in time order), for every tag. */
 export function soundMoments(windows: readonly SoundWindow[]): SoundMoment[] {
   const out: SoundMoment[] = [];
   for (const tag of Object.keys(SOUND_LABELS) as SoundTag[]) {
     const labels = SOUND_LABELS[tag];
-    const on = tag === 'music' ? KEEP.music : ON;
+    const on = tag === 'music' ? KEEP.music : tag === 'talking' ? 0.4 : ON;
     let run: SoundMoment | null = null;
     const close = () => { if (run && run.peak >= KEEP[tag]) out.push({ ...run, peak: r2(run.peak) }); run = null; };
     for (const w of [...windows].sort((a, b) => a.t - b.t)) {
-      const score = Math.max(0, ...labels.map((l) => w.c[l] ?? 0), tag === 'cheering' ? crowdRoar(w) : 0);
+      const score = tag === 'talking' ? talkingScore(w) : Math.max(0, ...labels.map((l) => w.c[l] ?? 0), tag === 'cheering' ? crowdRoar(w) : 0);
       if (score < on) { if (run && w.t >= run.to) close(); continue; }
       const to = r2(w.t + SOUND_WINDOW_SEC);
       if (run && w.t <= run.to) { run.to = Math.max(run.to, to); run.peak = Math.max(run.peak, score); } else { close(); run = { tag, from: r2(w.t), to, peak: score }; }
@@ -68,7 +78,7 @@ export function soundMoments(windows: readonly SoundWindow[]): SoundMoment[] {
 /** Sounds worth hearing in a reel: what people do, and what the water does. */
 export const LIVELY: ReadonlySet<SoundTag> = new Set(['laughter', 'cheering', 'applause', 'shouting', 'splash', 'fireworks']);
 
-const WORD: Record<SoundTag, string> = { laughter: 'laughter', cheering: 'cheering', applause: 'applause', shouting: 'a shout', splash: 'splashing', waves: 'waves', wind: 'wind', fireworks: 'fireworks', music: 'music' };
+const WORD: Record<SoundTag, string> = { laughter: 'laughter', cheering: 'cheering', applause: 'applause', shouting: 'a shout', splash: 'splashing', waves: 'waves', wind: 'wind', fireworks: 'fireworks', music: 'music', talking: 'talking' };
 export const soundWord = (tag: SoundTag) => WORD[tag];
 
 /** Seconds of [from, to) covered by moments of `tag`. */

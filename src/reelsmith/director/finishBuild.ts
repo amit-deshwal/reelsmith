@@ -7,6 +7,7 @@ import { aimMarkers } from './aimMarkers';
 import { rewindClips } from '../agent/rewindClips';
 import { smoothSlowClips } from '../agent/smoothSlowClips';
 import { steadyClips } from '../agent/steadyClips';
+import { voiceClips } from '../agent/voiceClips';
 import { clearCaptionsOfPeople } from './clearOfPeople';
 import { findPeople, lookAtShot } from '../peopleFinder';
 import { placeSmartCaptions, withSmartPlacement, type ShotLooker } from '../captionPlace';
@@ -35,17 +36,19 @@ export async function attachDepthMaps(actions: AtomicAction[], fps: number, onPr
 }
 
 /**
- * Markers aimed at the person they name, shaky clips steadied, rewind sections reversed, captions moved off faces, slow motion smoothed and fast parts blurred along their motion (the
+ * Markers aimed at the person they name, shaky clips steadied, talking clips stripped of their own music, rewind sections reversed, captions moved off faces, slow motion smoothed and fast parts blurred along their motion (the
  * copies are not pool media, so finding people under a caption reads the clips before it), depth maps attached (last: a
  * depth track follows the file a clip plays).
  * Returns notes.
  */
-export async function finishDirectorActions(actions: AtomicAction[], assets: readonly MediaAsset[], api: Pick<AnalyzeApi, 'reverseClip' | 'smoothSlow' | 'motionBlur' | 'stabilize'>, fps: number, onProgress?: (text: string) => void): Promise<string[]> {
+export async function finishDirectorActions(actions: AtomicAction[], assets: readonly MediaAsset[], api: Pick<AnalyzeApi, 'reverseClip' | 'smoothSlow' | 'motionBlur' | 'stabilize' | 'voiceSplit'>, fps: number, onProgress?: (text: string) => void): Promise<string[]> {
   const notes: string[] = [];
   if (actions.some((a) => a.type === 'add' && (a.item as { props?: { rsAim?: unknown } }).props?.rsAim)) onProgress?.('Finding who the markers point at');
   notes.push(...await aimMarkers(actions, findPeople));
   // RS-1286: shaky clips from other phones steadied first, so rewinds and slow motion are made from the steady picture
   notes.push(...await steadyClips(actions, api, fps, onProgress));
+  // RS-1293: talking over a clip's own music: the voice-only copy (of the steadied file, when it was steadied)
+  notes.push(...await voiceClips(actions, api, onProgress));
   notes.push(...await rewindClips(actions, api, fps, onProgress));
   const canvas = actions.find((a): a is Extract<AtomicAction, { type: 'setCanvas' }> => a.type === 'setCanvas');
   if (canvas) { onProgress?.('Keeping captions off faces'); notes.push(...(await clearCaptionsOfPeople(actions, assets, canvas, fps, findPeople)).stuck); }

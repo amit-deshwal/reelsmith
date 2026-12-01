@@ -2,6 +2,9 @@
 // at the top, a splash, laughter or a line someone says (or stop it outright for a beat before the drop), which makes a
 // reel feel real. A section's naturalSound gives its base clips their sound back and ducks the song around it.
 
+/** RS-1293: voices the split keeps (Demucs puts a splash, fireworks and clapping with the music, not the voice). */
+const VOICES: ReadonlySet<string> = new Set(['talking', 'laughter', 'cheering', 'shouting']);
+
 /**
  * A stretch where the clips' own sound plays, in reel frames; solo stops the song there. `songFactor` (RS-1258) dips the
  * song further under a quiet clip (1 = the usual -12 dB).
@@ -132,4 +135,29 @@ export function heardClip<T extends { durationInFrames: number }>(item: T, gain 
   const kf = (item as { keyframes?: Record<string, unknown> }).keyframes;
   const g = Math.max(0, Math.min(2, gain));
   return { ...item, volume: g, ...(ramp > 0 ? { keyframes: { ...(kf ?? {}), volume: [{ frame: 0, value: 0 }, { frame: ramp, value: g }, { frame: d - ramp, value: g }, { frame: d, value: 0 }] } } : {}) };
+}
+
+/** RS-1293: a heard clip plays only its voice (a Demucs copy made before the build is committed: agent/voiceClips.ts). */
+export const VOICE_ONLY_PROP = 'rsVoiceOnly';
+
+type VoiceAnalysis = {
+  windows?: ReadonlyArray<{ startFrame: number; endFrame: number; speech?: boolean }>;
+  sounds?: ReadonlyArray<{ tag: string; from: number; to: number }>;
+};
+
+/**
+ * RS-1293: people heard over music in the stretch of source a heard clip plays (`from`..`to` source frames): a café's
+ * or a car's music would clash with the song playing under it, so the clip plays only its voices. Needs people (the
+ * clip analysis' speech, or talking, a laugh, a cheer or a shout from the sound classifier for half a second: what the
+ * split keeps as voice; the speech finder alone misses talking under music) and
+ * a music bed from the sound classifier (RS-1285, 0.5 and up) in that stretch; music with nobody heard over it keeps
+ * its sound (the review already says that is two songs at once).
+ */
+export function musicUnderVoice(analysis: VoiceAnalysis | undefined, from: number, to: number, fps: number): boolean {
+  if (!analysis || !(to > from)) return false;
+  const s0 = from / fps, s1 = to / fps;
+  const talks = (analysis.windows ?? []).some((w) => w.speech && w.endFrame > from && w.startFrame < to)
+    || (analysis.sounds ?? []).some((m) => VOICES.has(m.tag) && Math.min(s1, m.to) - Math.max(s0, m.from) >= 0.5);
+  if (!talks) return false;
+  return (analysis.sounds ?? []).some((m) => m.tag === 'music' && m.to * fps > from && m.from * fps < to);
 }

@@ -23,6 +23,7 @@
 //   POST /api/reelsmith/song-model     { op: status|install|analyze, src?, wait? } -> RS-1294: the local song model and a song's sections
 //   POST /api/reelsmith/taste          { op: list|remember|edit|delete, ... } -> RS-1275: the user's taste rules (<profile>/taste.json)
 //   POST /api/reelsmith/stabilize      { src, startSec, seconds } -> RS-1286: a steadied copy of a shaky span (vidstab), shake before/after
+//   POST /api/reelsmith/voice-split    { src, part: voice|rest } -> RS-1293: the clip with only its voice (or only the rest), Demucs, made once (`{ available:false }` without the song model)
 //   POST /api/reelsmith/track-point    { src, atSec, fromSec, toSec, box } -> RS-1290: a thing followed both ways from atSec (Apple Vision tracker)
 //   POST /api/reelsmith/people         { op: find|name, clips?: [{ id, src }], thumbs?, name?, centroid?, was? } -> RS-1282: the people across the clips (`{ available:false }` without the helper)
 import { existsSync } from 'node:fs';
@@ -46,6 +47,7 @@ import { frameScores } from './frameScore.ts';
 import { reverseSpan } from './reverseClip.ts';
 import { motionBlurSpan, smoothSlowSpan } from './smoothSlow.ts';
 import { presteadyClip, steadyWithShake } from './stabilize.ts';
+import { voiceCopy, voiceSplitAvailable } from './voiceSplit.ts';
 import { isShaky } from '../../shared/reelsmith/footageFlaws.ts';
 import { smoothCutSpan } from './smoothCut.ts';
 import { depthMapFor, depthPackInstalled } from './depthMap.ts';
@@ -198,6 +200,14 @@ export function reelsmithAnalyzePlugin(): Plugin {
         const r = await steadyWithShake(file, startSec, seconds, uploadDir(), uploadNameOfSource(String(body.src))!);
         if (!r) return { skipped: 'this ffmpeg has no vidstab' };
         return { src: `/media/uploads/${encodeURIComponent(r.name)}`, width: r.width, height: r.height, frames: r.frames, fps: r.fps, startSec: r.startSec, cached: r.cached, ...(r.before !== undefined ? { before: r.before } : {}), ...(r.after !== undefined ? { after: r.after } : {}) };
+      });
+      route('/api/reelsmith/voice-split', async (body) => {
+        if (!voiceSplitAvailable()) return { available: false };
+        const file = localFile(body.src);
+        if (typeof file !== 'string') throw new Error(file.error);
+        const part = body.part === 'rest' ? 'rest' : 'voice';
+        const r = await voiceCopy(file, part, uploadDir(), uploadNameOfSource(String(body.src))!);
+        return { available: true, src: `/media/uploads/${encodeURIComponent(r.name)}`, part, voiceDb: r.voiceDb, restDb: r.restDb, seconds: r.seconds, ms: r.ms, cached: r.cached };
       });
       route('/api/reelsmith/smooth-slow', async (body) => {
         const file = localFile(body.src);

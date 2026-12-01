@@ -1,6 +1,6 @@
 // RS-1285: grouping the sound classifier's windows into moments, the shot log's words and the sound words of a search.
 import assert from 'node:assert/strict';
-import { soundCover, soundCueAt, soundLogText, soundMoments, soundTagsOf, type SoundWindow } from './clipSounds';
+import { ALL_SOUND_LABELS, soundCover, soundCueAt, soundLogText, soundMoments, soundTagsOf, type SoundWindow } from './clipSounds';
 import { anySoundQuery, heardShots } from '../../src/reelsmith/director/heardSearch';
 
 // windows 0.5 s apart; `at` gives the scores from a second on
@@ -24,11 +24,19 @@ const track = (seconds: number, at: (t: number) => Record<string, number>): Soun
   assert.equal(soundLogText(m, 12), 'heard laughter 3-6s, splashing 8-9s · own sound is music');
 }
 
-// a run that never reaches its tag's keep score is not a moment; weak laughter in talk is left out
+// a run that never reaches its tag's keep score is not a moment; weak laughter in talk is left out. RS-1293: the talk is
+// a talking moment (for the voice split), which the shot log does not name
 {
   const m = soundMoments(track(6, (t) => ({ speech: 0.8, ...(t >= 1 && t < 3 ? { laughter: 0.38 } : {}) })));
-  assert.deepEqual(m, []);
+  assert.deepEqual(m, [{ tag: 'talking', from: 0, to: 6.5, peak: 0.8 }]);
   assert.equal(soundLogText(m, 6), '');
+}
+
+// RS-1293: singing along reads as speech to the classifier; it is talking only where speech outscores singing
+{
+  const m = soundMoments(track(6, (t) => (t < 3 ? { speech: 0.7, singing: 0.75, music: 0.8 } : { speech: 0.66, singing: 0.1, music: 0.8 })));
+  assert.deepEqual(m.filter((x) => x.tag === 'talking').map((x) => [x.from, x.to]), [[3, 6.5]]);
+  assert.ok(ALL_SOUND_LABELS.includes('singing') && ALL_SOUND_LABELS.includes('speech'));
 }
 
 // wind on the beach is wind, never cheering; with nothing livelier the log names it
