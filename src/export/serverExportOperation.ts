@@ -2,7 +2,7 @@ import { captionTrackEntries } from '../editor/types';
 import { finalizeExportForInstagram, instagramReportStore, loadInstagramPreference, isSupportedShape } from '../reelsmith/instagramExport';
 import { writeSrtSidecar } from '../reelsmith/instagramSrt';
 import { deliverReviewSheet } from '../reelsmith/exportReview';
-import { appQaDeps, runQaReport } from '../reelsmith/qaReport';
+import { appQaDeps, runQaReport, stillNote } from '../reelsmith/qaReport';
 import { deliverCover } from '../reelsmith/exportCover';
 import { deliverNoSoundCopy, withoutSong } from '../reelsmith/exportMusic';
 import { deliverPublishPack } from '../reelsmith/publishPack';
@@ -224,7 +224,7 @@ async function deliverSrtSidecar(
     instagramReportStore.set({
       ...(instagramReportStore.get() ?? { status: 'skipped' as const }),
       qa: own.some((c) => c.status === 'FAIL') ? `QA failed: ${shown.map((c) => c.detail).join('; ')}`
-        : `QA passed${shown.length ? ` (not checked: ${shown.map((c) => `${c.id}: ${c.detail}`).join('; ')})` : ': no clicks at cuts, no deleted words heard, captions clear of faces and the Instagram UI'}.`,
+        : `QA passed${shown.length ? ` (not checked: ${shown.map((c) => `${c.id}: ${c.detail}`).join('; ')})` : ': no clicks at cuts, no deleted words heard, captions clear of faces and the Instagram UI'}.${stillNote(qa.checks)}`,
     });
   }
   // RS-1234: the cover for Instagram, from the same rendered file

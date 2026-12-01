@@ -35,6 +35,8 @@ import { pickFindings } from '../../src/reelsmith/director/pickAudit.ts';
 import { reviewDirectorPlan } from '../../src/reelsmith/director/review.ts';
 import { heroSection, namedSections, reelSections } from '../../src/reelsmith/director/songSections.ts';
 import { finalizeForInstagram } from './instagramFinalize.ts';
+import { qaScan } from './qaScan.ts';
+import { longShots, stillCheck } from '../../src/reelsmith/qaReport.ts';
 import { vocalPhraseStarts } from '../../src/reelsmith/director/vocalEntry.ts';
 import { noSoundCopy } from './noSoundCopy.ts';
 import { musicNote, songOnTimeline, withoutSong } from '../../src/reelsmith/exportMusic.ts';
@@ -349,6 +351,11 @@ try {
   const fin = await finalizeForInstagram(resolve(outArg), preset);
   console.log(`instagram check: ${fin.ok ? (fin.reencoded ? 'fixed (sound re-encoded)' : 'passed as rendered') : 'FAILED'}`);
   for (const c of (fin.second ?? fin.first).checks) console.log(`  ${c.id} ${c.status} ${c.detail}`);
+  // RS-1271: the QA report's still check (long shots whose picture barely moves), on the delivered file
+  const shots = longShots(tl);
+  const { quarters } = await qaScan(resolve(outArg), [], { motion: shots.length > 0 });
+  const still = stillCheck(shots, quarters ?? null);
+  console.log(`  still ${still.status} ${still.detail}${quarters ? ` [long shots ${shots.map(([a, b]) => `${a.toFixed(2)}-${b.toFixed(2)}`).join(', ')}]` : ''}`);
 }
 // RS-1232/1234: the contact sheet and the Instagram cover, as the app's export writes them next to the video
 {

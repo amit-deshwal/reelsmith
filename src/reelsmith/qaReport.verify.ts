@@ -6,7 +6,7 @@ import {
   wordsCheck, type QaDeps,
 } from './qaReport';
 import { REELS_CAPTION_STYLES } from './captionStyles';
-import { safeCheck } from './qaReport';
+import { longShots, safeCheck, STILL_QUARTER, stillCheck, stillNote, stillSpans } from './qaReport';
 
 const FPS = 30;
 const words = [
@@ -68,7 +68,7 @@ assert.match(safeCheck(textBoxes(upstream).filter((b) => b.kind === 'caption'), 
 // ---- the fixture: a deleted word restored, a caption over a face and a hard click fail exactly those three ----
 const faceOnCaption = { x: (cap.x + cap.w / 2 - 80) / 1080, y: (cap.y - 40) / 1920, w: 160 / 1080, h: 200 / 1920 };
 const deps = (o: { click: boolean; um: boolean; face: boolean; sha: string }): QaDeps => ({
-  scan: async (_src, seams) => ({ sha256: o.sha, seams: seams.map((atSec) => ({ atSec, ratio: o.click && atSec === 2 ? 48 : 1.3, click: o.click && atSec === 2 })) }),
+  scan: async (_src, seams, opts) => ({ sha256: o.sha, seams: seams.map((atSec) => ({ atSec, ratio: o.click && atSec === 2 ? 48 : 1.3, click: o.click && atSec === 2 })), ...(opts?.motion ? { quarters: Array(28).fill(5) } : {}) }),
   transcribe: async () => (o.um ? heard(['so', 0], ['um', 0.35], ['we', 0.7], ['went', 1.1], ['up', 1.5]) : heard(['so', 0], ['we', 0.3], ['went', 0.7], ['up', 1.1])),
   faces: async (_src, atSec) => (o.face && atSec < 1 ? [faceOnCaption] : [{ x: 0.05, y: 0.55, w: 0.08, h: 0.05 }]),
 });
@@ -96,7 +96,7 @@ assert.equal(good.pass, 1, 'the export after a failing review is fix pass 1');
 const tool2 = qaReportTool({ sha256: 'a'.repeat(64) }, clean) as Record<string, any>;
 assert.equal(tool2.ok, true);
 assert.match(tool2.sha256Changed, /newer file bbbb/);
-assert.equal(tool2.passed, 'V1 V10 click words faces safe');
+assert.equal(tool2.passed, 'V1 V10 click words faces safe still');
 
 // the title in the header fails the safe area
 const hdr = await runQaReport({ state, src: '/media/uploads/r3.mp4', seconds: 7, videoName: 'Trek.mp4', checks: v, deps: deps({ click: false, um: false, face: false, sha: 'c'.repeat(64) }) });
@@ -126,7 +126,7 @@ assert.match(stale.next, /export again/);
 const blind: QaDeps = { scan: async () => { throw new Error('down'); }, transcribe: async () => { throw new Error('no local model'); }, faces: async () => { throw new Error('no detector'); } };
 qaReportStore.set(null);
 const none = await runQaReport({ state: clean, src: '/media/uploads/x.mp4', seconds: 7, videoName: 'Trek.mp4', checks: v, deps: blind });
-assert.deepEqual(none.checks.filter((c) => c.status === 'WARN').map((c) => c.id), ['click', 'words', 'faces']);
+assert.deepEqual(none.checks.filter((c) => c.status === 'WARN').map((c) => c.id), ['click', 'words', 'faces', 'still']);
 assert.match(none.checks.find((c) => c.id === 'words')!.detail, /no local model/);
 
 // a long list of failures still fits in 2 KB
@@ -134,3 +134,33 @@ qaReportStore.set({ ...none, checks: Array.from({ length: 30 }, (_, i) => ({ id:
 assert.ok(JSON.stringify(qaReportTool({}, clean)).length <= QA_REPORT_MAX_BYTES);
 
 console.log('qaReport: ok');
+
+// RS-1271: a long shot whose picture barely moves (the Goa beach cafe hold read about 1 against 5-9 around it)
+{
+  const reel = {
+    fps: FPS, tracks: { V1: { kind: 'video' }, V2: { kind: 'video', hidden: true } },
+    items: [
+      item('fast', 'V1', 'video', 0, 30), // 1 s: a quick shot, never judged
+      item('cafe', 'V1', 'video', 30, 114), // 1.0-4.8 s: a hold
+      item('photo', 'V1', 'image', 144, 60), // 4.8-6.8 s: a photo stands still on purpose
+      item('freeze', 'V1', 'video', 204, 60, { props: { rsFreeze: { at: 1 } } }),
+      item('hidden', 'V2', 'video', 0, 300),
+    ],
+  } as never;
+  const shots = longShots(reel);
+  assert.deepEqual(shots, [[1.25, 4.55]], JSON.stringify(shots));
+  // quarter seconds: moving, then the cafe goes still from 2.0 to 3.0 s; the photo after it reads 0 and is not judged
+  const q = Array.from({ length: 36 }, (_, k) => (k >= 8 && k < 12 ? 1.0 : k >= 20 ? 0 : 6));
+  const found = stillSpans(shots, q);
+  assert.deepEqual(found, { count: 4, spans: [[2, 3]] });
+  const c = stillCheck(shots, q);
+  assert.equal(c.status, 'WARN');
+  assert.match(c.detail, /barely moves inside a long shot at 2\.00-3\.00s \(4 quarter seconds\)/);
+  assert.equal(stillNote([c]), ' Picture barely moves inside a long shot at 2.00-3.00s (4 quarter seconds).');
+  // a still quarter in the first quarter second of the shot (the cut) is not counted; at the threshold is moving
+  assert.equal(stillCheck(shots, q.map((m, k) => (k === 4 ? 0.5 : k >= 8 && k < 12 ? STILL_QUARTER : m))).status, 'PASS');
+  assert.equal(stillCheck([], q).detail, 'no long shots');
+  assert.equal(stillCheck(shots, null).status, 'WARN');
+  assert.equal(stillNote([stillCheck(shots, null)]), '', 'an unmeasured file is not called still');
+  console.log('qaReport still shots: ok');
+}

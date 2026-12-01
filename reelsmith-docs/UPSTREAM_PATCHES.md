@@ -679,3 +679,4 @@ Everything is gated on the new `CaptionsData.rsSmart` (set by the Reels caption 
 ## RS-1290 Text that follows something (2026-12-01)
 - `src/agent/external-tool-policy.ts`: `reels_pin_text` added to the Reelsmith edit tools.
 - `assets/agent/openchatcut-tool-schemas.json`: regenerated (the new tool's schema).
+- `src/export/serverExportOperation.ts` (2026-12-01, RS-1271): the Export dialog's QA line appends `stillNote(qa.checks)` (`src/reelsmith/qaReport.ts`), naming a long shot whose picture barely moves. One import and one expression.

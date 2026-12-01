@@ -11,6 +11,7 @@ import { captionOverlayVisible, captionTrackEntries, type TimelineItem, type Tim
 import { hasOperationalTranscript, msToFrame, type TranscriptWord } from '../transcript/types';
 import { itemEditOpts, itemWindow, keptSegments, projectMediaWindowWords, projectRetimedWords } from '../transcript/edit';
 import { DEFAULT_SAFE_ZONE, safeAreaFor, textBox, type Rect, type SafeZone } from './safeZone';
+import { LONG_SHOT_SEC } from './director/stillShots';
 
 export type QaStatus = 'PASS' | 'WARN' | 'FAIL';
 export interface QaCheck { id: string; status: QaStatus; detail: string }
@@ -186,6 +187,56 @@ export function safeCheck(boxes: readonly TextBox[], canvas: Canvas, zone: SafeZ
     : { id: 'safe', status: 'PASS', detail: 'captions and titles inside the safe area' };
 }
 
+/**
+ * RS-1271: a quarter second whose picture changes less than this (mean luma difference frame to frame, the file's
+ * full size) inside a long shot reads as frozen. The Goa beach cafe hold (a seated crowd, a steady camera) read about 1
+ * where the shots around it read 5-9; that export had 19 such quarter seconds and a cut the user liked had none.
+ */
+export const STILL_QUARTER = 1.8;
+
+/**
+ * The long shots of the reel in seconds: each video clip on a shown track held LONG_SHOT_SEC or more, less its first and
+ * last quarter second (a transition or a cut changes the picture there anyway). Photos and freeze frames stand still on
+ * purpose and are left out, as V10 leaves them.
+ */
+export function longShots(state: Pick<QaState, 'items' | 'fps' | 'tracks'>): Array<[number, number]> {
+  const fps = state.fps;
+  return state.items
+    .filter((it) => it.kind === 'video' && !state.tracks?.[it.track]?.hidden && (it.props as { rsFreeze?: unknown } | undefined)?.rsFreeze === undefined
+      && it.durationInFrames / fps >= LONG_SHOT_SEC)
+    .map((it): [number, number] => [it.startFrame / fps + 0.25, (it.startFrame + it.durationInFrames) / fps - 0.25])
+    .sort((a, b) => a[0] - b[0]);
+}
+
+/** Still quarter seconds inside long shots, joined into spans (s); `quarters[q]` is the mean change of [q/4, (q+1)/4). */
+export function stillSpans(shots: ReadonlyArray<[number, number]>, quarters: readonly number[]): { count: number; spans: Array<[number, number]> } {
+  const spans: Array<[number, number]> = [];
+  let count = 0;
+  for (const [q, m] of quarters.entries()) {
+    const a = q / 4, b = a + 0.25;
+    if (m < 0 || m >= STILL_QUARTER || !shots.some(([s, e]) => a >= s - 1e-6 && b <= e + 1e-6)) continue;
+    count++;
+    const last = spans.at(-1);
+    if (last && Math.abs(last[1] - a) < 1e-6) last[1] = b; else spans.push([a, b]);
+  }
+  return { count, spans };
+}
+
+/** The Export dialog's note for a still long shot (RS-1271): it never blocks delivery. */
+export const stillNote = (checks: readonly QaCheck[]) => {
+  const c = checks.find((x) => x.id === 'still' && x.status === 'WARN' && x.detail.startsWith('barely'));
+  return c ? ` Picture ${c.detail.split(':')[0]}.` : '';
+};
+
+export function stillCheck(shots: ReadonlyArray<[number, number]>, quarters: readonly number[] | null): QaCheck {
+  if (!shots.length) return { id: 'still', status: 'PASS', detail: 'no long shots' };
+  if (!quarters?.length) return { id: 'still', status: 'WARN', detail: 'picture movement not measured' };
+  const { count, spans } = stillSpans(shots, quarters);
+  if (!count) return { id: 'still', status: 'PASS', detail: `${shots.length} long shot${shots.length > 1 ? 's' : ''}, all moving` };
+  const at = spans.slice(0, 4).map(([a, b]) => `${a.toFixed(2)}-${b.toFixed(2)}s`).join(', ');
+  return { id: 'still', status: 'WARN', detail: `barely moves inside a long shot at ${at} (${count} quarter second${count > 1 ? 's' : ''}): it can read as frozen; start the shot where it moves, or cut it shorter, unless the stillness is meant` };
+}
+
 export function clickCheck(seams: ReadonlyArray<{ atSec: number; ratio: number; click: boolean }> | null, count: number): QaCheck {
   if (!count) return { id: 'click', status: 'PASS', detail: 'no hard audio cuts' };
   if (!seams) return { id: 'click', status: 'WARN', detail: 'audio seams not scanned' };
@@ -229,7 +280,8 @@ export function nextPass(prev: QaReport | null, sha256: string): number {
 }
 
 export interface QaDeps {
-  scan: (src: string, seams: number[]) => Promise<{ sha256: string; seams: Array<{ atSec: number; ratio: number; click: boolean }> }>;
+  /** with `motion`, also the picture's mean change per quarter second (`quarters`) */
+  scan: (src: string, seams: number[], opts?: { motion?: boolean }) => Promise<{ sha256: string; seams: Array<{ atSec: number; ratio: number; click: boolean }>; quarters?: number[] }>;
   /** the export re-transcribed on this machine; null with a reason when it cannot be */
   transcribe: (src: string) => Promise<HeardWord[]>;
   /** face boxes (fractions of the frame) in the exported frame at that second */
@@ -246,7 +298,8 @@ export async function runQaReport(opts: {
   const probes = deletedWordProbes(state);
   const expected = keptWords(state);
   const boxes = textBoxes(state);
-  const scan = await deps.scan(src, seams).catch(() => null);
+  const shots = longShots(state);
+  const scan = await deps.scan(src, seams, { motion: shots.length > 0 }).catch(() => null);
   let heard: HeardWord[] | null = null;
   let why: string | undefined;
   if (probes.length || expected.length) {
@@ -260,6 +313,7 @@ export async function runQaReport(opts: {
     wordsCheck(probes, expected, heard, why),
     facesCheck(boxes, faces, canvas),
     safeCheck(boxes, canvas),
+    stillCheck(shots, scan?.quarters ?? null),
   ];
   const sha256 = scan?.sha256 ?? '';
   const report: QaReport = { file: opts.videoName, sha256, seconds: opts.seconds, checks, timeline: timelineFingerprint(state), pass: nextPass(qaReportStore.get(), sha256) };
@@ -305,11 +359,11 @@ export function qaReportTool(args: Record<string, unknown>, current: Pick<Timeli
 /** The app's own checks: the server scan, the on-device transcriber, the face finder (loaded only when used). */
 export function appQaDeps(fetcher: typeof fetch = fetch): QaDeps {
   return {
-    scan: async (src, seams) => {
-      const res = await fetcher('/api/reelsmith/qa-scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ src, seams }) });
-      const body = await res.json().catch(() => null) as { sha256?: string; seams?: Array<{ atSec: number; ratio: number; click: boolean }>; error?: string } | null;
+    scan: async (src, seams, opts) => {
+      const res = await fetcher('/api/reelsmith/qa-scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ src, seams, ...(opts?.motion ? { motion: true } : {}) }) });
+      const body = await res.json().catch(() => null) as { sha256?: string; seams?: Array<{ atSec: number; ratio: number; click: boolean }>; quarters?: number[]; error?: string } | null;
       if (!res.ok || !body?.sha256) throw new Error(body?.error ?? `qa scan failed (${res.status})`);
-      return { sha256: body.sha256, seams: body.seams ?? [] };
+      return { sha256: body.sha256, seams: body.seams ?? [], ...(Array.isArray(body.quarters) ? { quarters: body.quarters } : {}) };
     },
     transcribe: async (src) => {
       const { localTranscribePath } = await import('../transcript/local-asr');

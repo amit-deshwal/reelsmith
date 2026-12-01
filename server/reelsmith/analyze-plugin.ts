@@ -17,7 +17,7 @@
 //   POST /api/reelsmith/person-matte   { src, fromSec, toSec, rate } -> RS-1274: Apple Vision person mattes of that span, saved in chunks (`{ available:false }` without the helper)
 //   POST /api/reelsmith/no-sound-copy  { src, audioSrc? } -> RS-1241/1264: <name>.no-song.mp4 next to the export (picture copied; audioSrc = the song-free sound)
 //   POST /api/reelsmith/speech-share   { src } -> RS-1251: { share } of seconds that are speech (narration vs song)
-//   POST /api/reelsmith/qa-scan        { src, seams } -> RS-1266: the export's sha256 and a click measure at each audio seam (seconds)
+//   POST /api/reelsmith/qa-scan        { src, seams, motion? } -> RS-1266: the export's sha256 and a click measure at each audio seam (seconds); with motion, the picture's mean change per quarter second (RS-1271)
 //   POST /api/reelsmith/brand-kit      { url } -> RS-1239: name, tagline, lines, facts, actions, links, colours of the one page the user named
 //   POST /api/reelsmith/point-still    { id, jpegBase64 } -> RS-1277: the still of the frame the user circled
 //   POST /api/reelsmith/song-model     { op: status|install|analyze, src?, wait? } -> RS-1294: the local song model and a song's sections
@@ -314,7 +314,7 @@ export function reelsmithAnalyzePlugin(): Plugin {
         const file = localFile(body.src);
         if (typeof file !== 'string') throw new Error(file.error);
         const seams = Array.isArray(body.seams) ? (body.seams as unknown[]).map(Number).filter((t) => Number.isFinite(t) && t >= 0) : [];
-        return await qaScan(file, seams);
+        return await qaScan(file, seams, { motion: body.motion === true });
       });
       route('/api/reelsmith/brand-kit', async (body) => ({ kit: await fetchBrandKit(body.url) }));
       route('/api/reelsmith/taste', (body) => tasteOp(tasteFile(runtimeProfile().rootDir), body));

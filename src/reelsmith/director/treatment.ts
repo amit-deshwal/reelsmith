@@ -13,6 +13,7 @@ import { NAMES_A_GROUP, PLAIN_MOVES, parseBrief, type PlanBrief } from './valida
 import { COPY_FIX, copiedRun } from './copyLines';
 import { varietyFinding } from './moveVariety';
 import { baitFinding, hookFinding } from './hookCheck';
+import { hookSpanFinding } from './hookSpan';
 import { UNSEEN_EXPOSURE, betterStretch, nightClip, stretchOf } from './pickAudit';
 
 export { PLAIN_MOVES };
@@ -334,6 +335,10 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
     const shotsN = Math.max(1, hook.clips?.length ?? 1);
     out.push({ issue: `the hook is ${shotsN} shot${shotsN === 1 ? '' : 's'} of ${hook.move} for ${hookSec.toFixed(1)} s in a ${ctx.brand ? 'promo' : t.tone} reel`, fix: 'open on a burst: flash-cuts or zoom-punch through 4-5 of the best moving shots (every 0.5-1 beat) under the hook line for about 2 s, then let the build breathe' });
   }
+  // RS-1271 (4): a hook of several shots teases the whole trip. Four app runs of the Goa brief opened on the road trip and
+  // the beach and never showed the pool or the club; the plan's `hook` rule only holds the plan to what this promises.
+  const spanFinding = hookSpanFinding(t.parts, (ref) => clipOf(ref, ctx.clips)?.clip.n);
+  if (spanFinding) out.push(spanFinding);
   // RS-1289: five tests on the hook's words (the user's own words are theirs to keep)
   const hookScore = t.quoteUser ? undefined : hookFinding(hook.line, `${t.story}\n${ctx.brand ? `${ctx.brand.name}\n${ctx.brand.words}` : ''}`);
   if (hookScore && hookWords <= 7) out.push(hookScore);

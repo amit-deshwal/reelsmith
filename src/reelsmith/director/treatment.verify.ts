@@ -314,3 +314,24 @@ PART 1 – HOOK + BUILD-UP (0–8s, slow and cinematic)
   assert.ok(bait.some((x) => /engagement bait.*TAG A FRIEND/.test(x.issue) && /dates in bio/.test(x.fix)), bait.map((x) => x.issue).join(' | '));
   console.log('treatment hook check: ok');
 }
+
+// RS-1271 (4): a burst hook that teases one corner of the trip (the app runs opened on the car and the beach, never the
+// pool or the club); a hook of moments cast nowhere else, or of ones only the recap shows again, is not judged
+{
+  const goaParts = (hookClips: string[]): Treatment['parts'] => [
+    { role: 'hook', beats: 4, move: 'zoom-punch', clips: hookClips, line: 'BOYS IN GOA' },
+    { role: 'journey', beats: 8, move: 'cut', clips: ['#1', '#2'] },
+    { role: 'build', beats: 8, move: 'cut', clips: ['#3', '#4'] },
+    { role: 'drop', beats: 4, move: 'velocity', clips: ['#5'] },
+    { role: 'peak', beats: 8, move: 'flash-cuts', clips: ['#6', '#7'] },
+    { role: 'ending', beats: 8, move: 'hold', clips: ['#8@2'] },
+  ];
+  const span = (hookClips: string[]) => checkTreatment({ ...ex, parts: goaParts(hookClips) }, { clips, fps, song }).find((x) => /teases one corner/.test(x.issue));
+  const corner = span(['#1@2', '#2@4', '#3@1', '#1@9']);
+  assert.ok(corner && /preview 2 of the 5 later parts/.test(corner.issue) && /part 3, the drop: #5; part 4, the peak: #6 or #7/.test(corner.fix), corner ? `${corner.issue} / ${corner.fix}` : 'no finding');
+  assert.equal(span(['#1@2', '#3@1', '#5@3', '#6@1']), undefined, 'a hook across four parts passes');
+  assert.equal(span(['#1@2', '#9@1', '#10@1', '#11@1']), undefined, 'moments cast nowhere else are not judged');
+  assert.equal(span(['#1@2', '#2@1']), undefined, 'two shots are not a tease');
+  assert.ok(!checkTreatment({ ...ex, parts: goaParts(['#1@2', '#2@4', '#3@1']), shotList: true }, { clips, fps, song }).some((x) => /teases one corner/.test(x.issue)), 'a shot list is built as written');
+  console.log('treatment hook span: ok');
+}
