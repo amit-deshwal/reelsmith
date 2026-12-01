@@ -128,6 +128,9 @@ assert.equal(sheetSamples(19, 10).length, 3, 'photos take cells too');
   assert.match(directorPrompt('trek', '9:16', 1), /put it to the song I imported\./);
   assert.doesNotMatch(directorPrompt('trek', '9:16', 1), /clips' own sound/);
   assert.match(directorPrompt('trek', '9:16', 0), /no song is imported, so keep the clips' own sound/);
+  // RS-1271 (2): the box does not ask for the brief's words as the lines (that turned the copy rule off)
+  assert.doesNotMatch(directorPrompt('trek', '9:16', 1), /keep my words|my words on screen/i);
+  assert.match(directorPrompt('trek', '9:16', 1), /do not copy my sentence/);
   assert.match(directorPrompt('trek', '9:16', 2), /pick the one that fits the story/);
   // RS-1251: an imported narration is the user's voice, never the song
   assert.match(directorPrompt('trek', '9:16', 1), /my own voiceover .*never cut it/);

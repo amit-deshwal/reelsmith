@@ -32,8 +32,14 @@ export async function frameSheets(picks: Array<{ frame: number; label: string }>
   // a failed render says why (a missing media file, a render error): swallowed, the agent saw "frames unavailable" and
   // called view_timeline_frames only to read the error (5 of 9 runs, 2026-11-06/07)
   let error: string | undefined;
-  const rendered = await Promise.all(chunks.map((chunk) => render(chunk.map((p) => p.frame))
-    .catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) })) as Promise<{ __images?: unknown[]; error?: unknown } | null>));
+  type Out = { __images?: unknown[]; error?: unknown } | null;
+  const once = (chunk: typeof picks) => render(chunk.map((p) => p.frame))
+    .catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) })) as Promise<Out>;
+  // a crash of the render browser fails a sheet that renders fine a moment later: try it once more (Goa run, 2026-12-01)
+  const rendered = await Promise.all(chunks.map(async (chunk) => {
+    const out = await once(chunk);
+    return typeof out?.error === 'string' && RENDERER_CRASH.test(out.error) ? once(chunk) : out;
+  }));
   rendered.forEach((out, i) => {
     if (typeof out?.error === 'string' && out.error) error ??= out.error;
     if (!out?.__images?.length) return;
@@ -43,10 +49,17 @@ export async function frameSheets(picks: Array<{ frame: number; label: string }>
   return { images, sheets, ...(error ? { error } : {}) };
 }
 
-/** What a stage says when its frames did not render: the reason, and that the section is broken until it is fixed. */
-export const framesFailed = (error: string | undefined, fallback: string) => (error
-  ? `frames did not render: ${error.slice(0, 400)}. The reel cannot render or export like this: fix the section that uses that file (drop the effect or move, or cast another clip) with reels_director_fix; do not call view_timeline_frames.`
-  : fallback);
+/** The frame renderer's own browser went away (Remotion "Target closed", a lost session): nothing wrong with the reel. */
+export const RENDERER_CRASH = /target closed|session closed|browser has disconnected|browser (?:was )?closed|page crashed/i;
+
+/**
+ * What a stage says when its frames did not render: the reason, and that the section is broken until it is fixed. A
+ * renderer crash is not the reel's fault: on 2026-12-01 "Target closed" sent the agent to recast three good sections.
+ */
+export const framesFailed = (error: string | undefined, fallback: string) => (!error ? fallback
+  : RENDERER_CRASH.test(error)
+    ? `frames did not render: the frame renderer crashed (${error.slice(0, 160)}), not the reel. Judge from the plan and the checks; do not change sections for this, and do not call view_timeline_frames.`
+    : `frames did not render: ${error.slice(0, 400)}. The reel cannot render or export like this: fix the section that uses that file (drop the effect or move, or cast another clip) with reels_director_fix; do not call view_timeline_frames.`);
 
 /** The checks that need no frames, on the last build: the plan against the treatment, the sound, the reference. */
 function buildChecks(session: NonNullable<ReturnType<typeof directorSession>>) {

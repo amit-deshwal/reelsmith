@@ -246,6 +246,15 @@ const api = { clipFeatures: async () => null, mediaFps: async (s: string[]) => s
   assert.equal(missing.images.length, 0);
   assert.match(framesFailed(missing.error, 'frames unavailable'), /^frames did not render: Export media preflight failed.*a\.depthv-1-2\.png.*do not call view_timeline_frames/);
   assert.equal(framesFailed(undefined, 'frames unavailable'), 'frames unavailable');
+  // a renderer crash is tried once more, and when it stays it is not blamed on the reel
+  let calls = 0;
+  const crashOnce = await frameSheets(picks.slice(0, 2), 30, ctx, async (frames) => (calls++ === 0 ? Promise.reject(new Error('Protocol error (Runtime.callFunctionOn): Target closed. https://www.remotion.dev/docs/target-closed')) : { __images: frames.map((f) => ({ frame: f })) }));
+  assert.equal(crashOnce.error, undefined);
+  assert.equal(crashOnce.images.length, 2);
+  assert.equal(calls, 2);
+  const crashed = await frameSheets(picks.slice(0, 2), 30, ctx, async () => ({ error: 'Target closed. https://www.remotion.dev/docs/target-closed' }));
+  assert.match(framesFailed(crashed.error, 'frames unavailable'), /renderer crashed.*not the reel.*do not change sections/);
+  assert.doesNotMatch(framesFailed(crashed.error, 'frames unavailable'), /fix the section/);
 }
 
 assert.match(FINISH, /review_edit_session/);
