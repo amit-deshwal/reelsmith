@@ -11,9 +11,10 @@ import { getCustomGraphic } from './customGraphics';
 import { BOARDING_PASS_CODE, CAMCORDER_CODE, CHAPTER_BAR_CODE, HUD_STATS_CODE, LOADING_BAR_CODE, ROUTE_MAP_CODE } from './graphicsTravel';
 import { ANNOTATE_CODE, CHAT_BUBBLES_CODE, CONFETTI_CODE, COUNTDOWN_CODE, NOTIFICATION_CODE, STICKER_CODE, TYPE_STACK_CODE } from './graphicsSocial';
 import { CTA_ASKS, CTA_CARD_CODE, HANDLE_TAG_CODE } from './graphicsPromo';
+import { MAP_INTRO_CODE, TREK_ROUTE_CODE, TRIP_ROUTE_CODE } from './graphicsMap';
 
 /** What a graphic knows when its sounds are placed: its words, params, length and beat clock (seconds from its start). */
-export interface GraphicTiming { items: string[]; params: Record<string, PlanValue>; total: number; beatSec: (b: number) => number }
+export interface GraphicTiming { items: string[]; params: Record<string, PlanValue>; total: number; beatSec: (b: number) => number; /** RS-1284: a map graphic's server-built props */ geo?: Record<string, unknown> }
 
 export interface GraphicDef {
   id: string;
@@ -26,6 +27,8 @@ export interface GraphicDef {
   code: string;
   /** points at the person's face in the shot under it (x/y left at -1) */
   focus?: boolean;
+  /** RS-1284: drawn on map pictures the server makes from the clips' GPS (or a GPX file) before the build */
+  geo?: boolean;
   sounds?: (g: GraphicTiming) => Array<{ sec: number; cue: SfxCue }>;
 }
 
@@ -47,6 +50,30 @@ export const GRAPHICS: readonly GraphicDef[] = [
     text: { required: true, max: 80, items: [2, 6], hint: 'the stops in order, split with "/"' },
     params: [choice('icon', 'Travelling icon', ['plane', 'car', 'dot']), choice('look', 'Card', ['dark', 'paper']), { id: 'full', type: 'boolean', label: 'Fill the whole frame', default: false }, words('sub', 'Small line on the card (the user\'s distance or dates)'), color('accent', 'Route colour', '#ff3b5c'), Y],
     sounds: () => [{ sec: 0.25, cue: 'pop' }, { sec: 0.45, cue: 'whoosh-soft' }],
+  },
+  {
+    id: 'map-intro', name: 'You are here (map zoom)', code: MAP_INTRO_CODE, geo: true,
+    looks: 'Real satellite (or street) map: a fast zoom from far above the earth down to where the clips were filmed; a pin drops, a ring pulses, and the place name, its coordinates and the filming time type in.',
+    use: 'The opener of a travel reel: "North Goa". Needs clips with GPS (stage 1 says how many have it). 5-8 beats over a black or calm section. The place name is the user\'s; the coordinates and time come from the clip.',
+    text: { required: false, max: 28, items: [0, 1], hint: 'the place name' },
+    params: [choice('tiles', 'Map', ['satellite', 'street', 'topo', 'dark']), words('clip', 'The clip whose place it zooms to ("#3"; default the first filmed)'), words('kicker', 'Small line above the name', 'YOU ARE HERE'), { id: 'time', type: 'boolean', label: 'Show the filming date and time', default: true }, color('accent', 'Pin colour', '#ff3b5c')],
+    sounds: (g) => [{ sec: 0.1, cue: 'whoosh-soft' }, { sec: Math.min(g.total - 0.2, Math.min(Math.max(1.1, g.total * 0.5), 3.2) * 0.95), cue: 'pop' }],
+  },
+  {
+    id: 'trip-route', name: 'Trip route (real map)', code: TRIP_ROUTE_CODE, geo: true,
+    looks: 'A dark (or street, satellite) map of the trip; the route draws along the real roads between the places the clips were filmed, a car rides the line, a pin pops at each stop with its name, and a big distance counter runs up.',
+    use: 'A road trip or a day across places: "Anjuna / Vagator / Chapora Fort". From the clips\' GPS in filming order (stage 1 gives the stops), or the user\'s GPX file. 6-12 beats. Name the stops in order only when the user named them.',
+    text: { required: false, max: 90, items: [0, 6], hint: 'the stops in filming order, split with "/"' },
+    params: [choice('tiles', 'Map', ['dark', 'street', 'satellite', 'topo']), choice('icon', 'Travelling icon', ['car', 'plane', 'dot']), choice('follow', 'Route between stops', ['roads', 'straight']), words('gpx', 'A GPX file the user named (its full path)'), words('sub', 'Small line under the distance'), color('accent', 'Route colour', '#ff3b5c')],
+    sounds: (g) => [{ sec: 0.12, cue: 'whoosh-soft' }, ...geoStopSounds(g)],
+  },
+  {
+    id: 'trek-route', name: 'Trek route and climb', code: TREK_ROUTE_CODE, geo: true,
+    looks: 'A topo map with contour lines; the trail draws from the start to the summit with a hiker dot, a summit flag pops, and a height curve fills under it with the altitude and a running climb ("+835 m").',
+    use: 'A trek or hike: "Torna base / Torna Fort". From the clips\' GPS (the heights from elevation data) or the user\'s GPX file (its own heights; better: a watch traces the whole trail). 8-14 beats, the payoff before the summit shots.',
+    text: { required: false, max: 50, items: [0, 2], hint: 'start / summit names' },
+    params: [choice('tiles', 'Map', ['topo', 'satellite', 'street', 'dark']), choice('follow', 'Route between clips', ['trails', 'straight']), words('gpx', 'A GPX file the user named (its full path)'), words('sub', 'Small line under the distance', 'ON THE TRAIL'), color('accent', 'Trail colour', '#ff5a1f')],
+    sounds: (g) => [{ sec: 0.12, cue: 'whoosh-soft' }, ...geoStopSounds(g)],
   },
   {
     id: 'boarding-pass', name: 'Boarding pass', code: BOARDING_PASS_CODE,
@@ -159,6 +186,19 @@ export const GRAPHICS: readonly GraphicDef[] = [
   },
 ];
 
+/** A pop as the route reaches each stop (the route draws from 12% to ~78% of the graphic, eased). */
+function geoStopSounds(g: GraphicTiming): Array<{ sec: number; cue: SfxCue }> {
+  const stops = (g.geo?.stops as Array<{ at: number }> | undefined) ?? [];
+  const totalM = Number(g.geo?.totalM) || 0;
+  if (!totalM) return [];
+  const exitLen = Math.min(0.35, g.total * 0.15);
+  const tA = Math.min(0.45, g.total * 0.12), tB = Math.max(tA + 0.6, g.total - exitLen - Math.min(0.9, g.total * 0.22));
+  // the inverse of the graphic's ease (inOut) by bisection
+  const inOut = (q: number) => (q < 0.5 ? 4 * q * q * q : 1 - (-2 * q + 2) ** 3 / 2);
+  const timeOf = (frac: number) => { let lo = 0, hi = 1; for (let i = 0; i < 30; i += 1) { const m = (lo + hi) / 2; if (inOut(m) < frac) lo = m; else hi = m; } return tA + (tB - tA) * lo; };
+  return stops.slice(1).map((s) => ({ sec: timeOf(Math.min(1, s.at / totalM)) + 0.05, cue: 'pop' as SfxCue }));
+}
+
 export const graphicById = (id: string): GraphicDef | undefined => GRAPHICS.find((g) => g.id === id) ?? customGraphicDef(id);
 
 function customGraphicDef(id: string): GraphicDef | undefined {
@@ -201,6 +241,8 @@ export interface GraphicsBuild {
   sectionBeats: Array<{ b0: number; b1: number }>;
   /** the person's face in the shot under (section, reel frame), as fractions of the frame and a radius */
   focusAt: (section: number, frame: number) => { x: number; y: number; r: number } | undefined;
+  /** RS-1284: the server-built props of map graphic k (plan.graphics index); undefined when it could not be made */
+  geoProps?: (k: number) => Record<string, unknown> | undefined;
   /** the shot under (section, reel frame): which picture and moment, for finding every person in it after the build */
   shotAt?: (section: number, frame: number) => AimShot | undefined;
   resolveParams: (defs: readonly MoveParam[], given: Record<string, PlanValue> | undefined, where: string, errors: string[]) => Record<string, PlanValue>;
@@ -227,6 +269,8 @@ export function buildGraphics(list: readonly PlanGraphic[], b: GraphicsBuild): v
   }).sort((x, y) => x.start - y.start);
   for (const { g, k, gb0, gb1, start, end: rawEnd } of placed) {
     const def = graphicById(g.graphic)!;
+    const geo = def.geo ? b.geoProps?.(k) : undefined;
+    if (def.geo && !geo) { b.warn(`graphics[${k}] (${def.id}): left out: its map could not be made (see the notes)`); continue; }
     const end = Math.max(start + Math.round(b.fps * 0.5), rawEnd);
     const total = (end - start) / b.fps;
     const params = b.resolveParams(def.params, g.params, `graphics[${k}]`, []);
@@ -236,7 +280,7 @@ export function buildGraphics(list: readonly PlanGraphic[], b: GraphicsBuild): v
     const props: Record<string, unknown> = {
       ...params, items, total, beats: Array.from({ length: Math.ceil(gb1 - gb0) + 2 }, (_, i) => Math.round(beatSec(i) * 1000) / 1000),
       sections: b.sectionBeats.slice(g.from, Math.max(g.from, g.to) + 1).map((s) => Math.max(0, Math.round((b.clock(s.b0) - t0) * 1000) / 1000)),
-      rsGraphic: def.id, ...(def.id.startsWith('custom:') ? { rsGraphicParams: def.params } : {}),
+      rsGraphic: def.id, ...(def.id.startsWith('custom:') ? { rsGraphicParams: def.params } : {}), ...(geo ?? {}),
     };
     // -1 is "its own place": leave it to the graphic
     for (const key of ['x', 'y']) if (n(params[key], 0) < 0) delete props[key];
@@ -259,7 +303,7 @@ export function buildGraphics(list: readonly PlanGraphic[], b: GraphicsBuild): v
       type: 'add', startFrame: start,
       item: { id: b.id('gfx', k), track: `T${LANE_BASE + lane}`, kind: 'motion-graphic', name: `${def.name}${items[0] ? `: ${items[0].slice(0, 20)}` : ''}`, code: def.code, durationInFrames: end - start, width: b.W, height: b.H, props } as never,
     } as AtomicAction);
-    for (const s of def.sounds?.({ items, params, total, beatSec }) ?? []) if (s.sec >= 0 && s.sec < total) b.sound(start + Math.round(s.sec * b.fps), s.cue);
+    for (const s of def.sounds?.({ items, params, total, beatSec, ...(geo ? { geo } : {}) }) ?? []) if (s.sec >= 0 && s.sec < total) b.sound(start + Math.round(s.sec * b.fps), s.cue);
   }
 }
 

@@ -4,14 +4,14 @@
 import { graphicComponent } from './graphicsKit';
 
 /** The pin used by the route map (the location-tag style's pin). */
-const PIN = String.raw`
+export const PIN = String.raw`
   const pin = (x, y, size, q, fill) => h('svg', { key: 'pin' + x + y, width: size * 0.75, height: size, viewBox: '0 0 24 32',
     style: { position: 'absolute', left: x - size * 0.375, top: y - size, overflow: 'visible', transformOrigin: '50% 100%', transform: 'scale(' + backOut(q).toFixed(3) + ')', opacity: clamp(q * 4, 0, 1), filter: 'drop-shadow(0 ' + (size * 0.06).toFixed(1) + 'px ' + (size * 0.12).toFixed(1) + 'px rgba(0,0,0,0.45))' } },
     h('path', { d: 'M12 0C5.4 0 0 5.2 0 11.6 0 20.3 12 32 12 32s12-11.7 12-20.4C24 5.2 18.6 0 12 0z', fill }),
     h('circle', { cx: 12, cy: 11.5, r: 4.6, fill: '#fff' }));`;
 
 /** Vehicles drawn pointing right (+x) in a 24 x 24 box. */
-const VEHICLES = String.raw`
+export const VEHICLES = String.raw`
   const PLANE = 'M21.5 12c0-.9-.8-1.4-1.6-1.4H14.2L9.6 2.6H7.4l2.4 8H4.9L3.3 8.3H1.6l1.1 3.7-1.1 3.7h1.7l1.6-2.3h4.9l-2.4 8h2.2l4.6-8h5.7c.8 0 1.6-.5 1.6-1.4z';
   const vehicle = (kind, x, y, angle, size, fill) => {
     const flip = kind === 'car' && Math.abs(angle) > Math.PI / 2 ? ' scale(1,-1)' : '';

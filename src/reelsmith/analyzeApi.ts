@@ -9,6 +9,7 @@ import type { SongModelStatus } from '../../shared/reelsmith/songStructure';
 import { transcribePath } from '../transcript/provider';
 import type { PeopleOf } from './director/people';
 import type { PointTrack } from '../../shared/reelsmith/pointTrack';
+import type { PlacesSummary } from '../../shared/reelsmith/geoMap';
 
 export function createAnalyzeApi(fetcher: typeof fetch = fetch, subjects: typeof analyzeSubjects = analyzeSubjects, tags?: AnalyzeApi['shotTags']): AnalyzeApi {
   async function post<T>(path: string, body: unknown): Promise<T | null> {
@@ -109,6 +110,13 @@ export function createAnalyzeApi(fetcher: typeof fetch = fetch, subjects: typeof
       const r = await post<{ available?: boolean; people?: PeopleOf['people']; byClip?: PeopleOf['byClip'] }>('/api/reelsmith/people', { op: 'find', clips: assets.filter((a) => a.kind === 'video').map((a) => ({ id: a.id, src: a.src })) });
       return r?.available && r.people && r.byClip ? { people: r.people.map(({ id, name, clips, seen }) => ({ id, ...(name ? { name } : {}), clips, seen })), byClip: r.byClip } : null;
     },
+    // RS-1284: map graphics: pictures and routes made on the server from the clips' GPS (tiles downloaded once, then kept)
+    geoGraphic: async ({ clips, ...rest }) => {
+      const response = await fetcher('/api/reelsmith/geo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'graphic', ...rest, clips: clips.map((a) => ({ src: a.src })) }) });
+      const r = await response.json().catch(() => ({})) as { props?: Record<string, unknown>; notes?: string[]; error?: string };
+      return response.ok && r.props ? { props: r.props, notes: r.notes ?? [] } : { error: r.error ?? `the map could not be made (${response.status})` };
+    },
+    places: async (assets) => (await post<{ places: PlacesSummary | null }>('/api/reelsmith/geo', { op: 'places', clips: assets.map((a) => ({ src: a.src })) }))?.places ?? null,
     speechShare: async (asset) => (await post<{ share: number | null }>('/api/reelsmith/speech-share', { src: asset.src }))?.share ?? null,
     transcribe: async (asset, onProgress, opts) => {
       const r = await transcribePath(asset.src, (note) => { if (note) onProgress?.(note); }, opts?.language ? { languageCode: opts.language } : {});

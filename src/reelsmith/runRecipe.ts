@@ -25,6 +25,8 @@ import { withRecipeLook } from './recipeLook';
 import type { BrandKit } from '../../shared/reelsmith/brandKit';
 import type { TasteRequest, TasteResponse } from '../../shared/reelsmith/taste';
 import type { SongModelStatus } from '../../shared/reelsmith/songStructure';
+import { graphicById } from './director/graphics';
+import type { PlacesSummary } from '../../shared/reelsmith/geoMap';
 
 export interface AnalyzeApi {
   clipFeatures(asset: MediaAsset, fps: number): Promise<ClipFeatures | null>;
@@ -34,6 +36,13 @@ export interface AnalyzeApi {
   shotTags?(assets: MediaAsset[], onProgress?: (text: string) => void): Promise<Map<string, ClipShotTags>>;
   /** RS-1282: the people across these clips and where each shows (null when faces cannot be read here) */
   people?(assets: MediaAsset[]): Promise<PeopleOf | null>;
+  /**
+   * RS-1284: the props of a map graphic (map-intro, trip-route, trek-route) built on the server from these clips' GPS
+   * places (or a GPX file the user named), for a width x height frame; its error when it cannot be made
+   */
+  geoGraphic?(req: { graphic: string; clips: MediaAsset[]; width: number; height: number; tiles?: string; gpx?: string; follow?: string; at?: number }): Promise<{ props: Record<string, unknown>; notes: string[] } | { error: string }>;
+  /** RS-1284: where the clips were filmed, in short (null when none has GPS) */
+  places?(assets: MediaAsset[]): Promise<PlacesSummary | null>;
   /** 2x enhanced copy of a small photo (null when enhancement is not installed or fails); the original is left alone */
   upscale?(asset: MediaAsset): Promise<{ src: string; width: number; height: number } | null>;
   musicGrid(asset: MediaAsset): Promise<Omit<AssemblyMusic, 'assetId' | 'name' | 'src'> | null>;
@@ -165,6 +174,27 @@ export async function prepareAssembly(api: AnalyzeApi, o: RunOptions): Promise<P
   const tags = await (api.shotTags?.(base.map((b) => byId.get(b.assetId)!), o.onProgress) ?? Promise.resolve(new Map<string, ClipShotTags>())).catch(() => new Map<string, ClipShotTags>());
   // RS-1282: who is in each clip, only when the plan asks for people (reading faces the first time takes about a minute)
   const people = o.plan?.people && api.people ? await api.people(base.map((b) => byId.get(b.assetId)!)).catch(() => null) : null;
+  // RS-1284: the map graphics' pictures and routes, from every clip's GPS (the trip is all the footage, not just the shots used)
+  const geo: Record<number, Record<string, unknown>> = {};
+  const geoGraphics = (o.plan?.graphics ?? []).map((g, k) => ({ g, k, def: graphicById(g.graphic) })).filter((x) => x.def?.geo);
+  if (geoGraphics.length) {
+    if (!api.geoGraphic) messages.push('Map graphics need the local server; they are left out.');
+    else {
+      o.onProgress?.('Drawing the maps');
+      const all = base.map((b) => byId.get(b.assetId)!);
+      for (const { g, k, def } of geoGraphics) {
+        const p = g.params ?? {};
+        const clipRef = typeof p.clip === 'string' ? /^#?(\d+)$/.exec(p.clip.trim()) : null;
+        const r = await api.geoGraphic({
+          graphic: def!.id, clips: all, width: recipe.canvas.width, height: recipe.canvas.height,
+          ...(typeof p.tiles === 'string' ? { tiles: p.tiles } : {}), ...(typeof p.gpx === 'string' && p.gpx.trim() ? { gpx: p.gpx.trim() } : {}),
+          ...(typeof p.follow === 'string' ? { follow: p.follow } : {}), ...(clipRef ? { at: Number(clipRef[1]) - 1 } : {}),
+        }).catch((e: unknown) => ({ error: String((e as Error)?.message ?? e) }));
+        if ('error' in r) messages.push(`graphics[${k}] (${def!.id}): ${r.error}`);
+        else { geo[k] = r.props; for (const n of r.notes) messages.push(`graphics[${k}] (${def!.id}): ${n}`); }
+      }
+    }
+  }
   const scored = toAssemblyClips(base.map(({ input: _i, ...rest }) => rest), features, minShot, undefined, recipe.canvas.width / recipe.canvas.height);
   // optional: enhance photos that would be enlarged a lot, so they stay full-bleed and sharper instead of soft or blurred-fit
   if (o.values.params[ENHANCE_PHOTOS_PARAM] === true && api.upscale) {
@@ -207,6 +237,7 @@ export async function prepareAssembly(api: AnalyzeApi, o: RunOptions): Promise<P
       texts: o.values.texts, params: o.values.params, seed: o.seed ?? 1,
       ...(o.plan ? { plan: o.plan } : {}),
       ...(people ? { people } : {}),
+      ...(Object.keys(geo).length ? { geo } : {}),
       ...(o.voiceover ? { voiceover: o.voiceover } : {}),
     },
   };

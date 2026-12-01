@@ -71,6 +71,9 @@ import { withFaceFocus } from './faceFocus.ts';
 import { clipPeopleText, peopleFindings, peopleSummary, screenSeconds, type PeopleOf } from '../../src/reelsmith/director/people.ts';
 import { homedir } from 'node:os';
 import { publishPack, publishPackInput, postSidecarName } from '../../src/reelsmith/publishPack.ts';
+import { geoGraphic, placesSummary } from './geoMap.ts';
+import { placesNote } from '../../src/reelsmith/director/places.ts';
+import { MAP_STYLES, type MapStyle } from '../../shared/reelsmith/geoMap.ts';
 
 const FPS = 30;
 const [folderArg, songArg, planArg, outArg, wordsArg] = process.argv.slice(2);
@@ -152,6 +155,15 @@ const api: AnalyzeApi = {
     console.log(`voice split: ${basename(file)} -> ${r.name} (voice ${r.voiceDb} dB, rest ${r.restDb} dB, ${r.cached ? 'cached' : `${(r.ms / 1000).toFixed(1)} s`})`);
     return { src: upload(r.name), voiceDb: r.voiceDb, restDb: r.restDb, cached: r.cached };
   },
+  // RS-1284: map graphics from the clips' GPS (or the plan's GPX file), drawn into this run's media folder
+  geoGraphic: async (req) => {
+    const r = await geoGraphic({
+      graphic: req.graphic as 'map-intro', clips: req.clips.map((a) => ({ file: byFile(a) })), width: req.width, height: req.height, dir: media, srcOf: upload,
+      ...(MAP_STYLES.includes(req.tiles as MapStyle) ? { style: req.tiles as MapStyle } : {}), ...(req.gpx ? { gpx: resolve(req.gpx.replace(/^~(?=\/)/, homedir())) } : {}),
+      ...(req.follow === 'straight' ? { follow: 'straight' as const } : {}), ...(req.at !== undefined ? { at: req.at } : {}),
+    });
+    return { props: r.props as unknown as Record<string, unknown>, notes: r.notes };
+  },
   motionBlur: async (src, startSec, rate, frames, fps, strength) => {
     const r = await motionBlurSpan(byFile({ src }), startSec, rate, frames, fps, strength);
     return 'skipped' in r ? r : { src: upload(r.name), width: r.width, height: r.height, frames: r.frames };
@@ -184,6 +196,8 @@ if (people) {
   console.log(`people: ${peopleSummary(people, (id) => assets.findIndex((a) => a.id === id) + 1) || 'nobody seen clearly'}`);
   for (const [i, a] of assets.entries()) { const t = clipPeopleText(people.byClip[a.id], people.people); if (t) console.log(`  #${i + 1} ${a.name}: ${t}`); }
 }
+// RS-1284: the places line stage 1 gives the agent
+console.log(`places: ${placesNote(await placesSummary(assets.map((a) => byFile(a)))) ?? 'no GPS in the clips'}`);
 const visual = assets;
 for (const s of rawPlan.sections ?? []) if (s.clips) s.clips = s.clips.map((r: string) => resolveClipRef(r, visual) ?? r);
 // RS-1281: RS_FLOW_OFF=1 keeps every section's clips in the order cast or listed (the baseline for the shot-flow order)

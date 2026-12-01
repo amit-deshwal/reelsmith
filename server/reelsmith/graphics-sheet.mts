@@ -1,5 +1,6 @@
 // Contact sheet of the director's graphics (RS-1213) over a real clip: one row per graphic, frames across its length.
-//   node --import tsx server/reelsmith/graphics-sheet.mts <clip> <out.jpg> [graphic id ...] [--seconds=4] [--cols=5] [--ratio=9:16]
+//   node --import tsx server/reelsmith/graphics-sheet.mts <clip> <out.jpg> [graphic id ...] [--seconds=4] [--cols=5] [--ratio=9:16] [--geo=<clips folder>] [--gpx=<file>]
+// RS-1284: the map graphics draw on maps made from the GPS of the clips in --geo (or the --gpx track).
 // Rendered through the app's own export renderer (remotion), so what you see is what an export draws.
 import { execFileSync } from 'node:child_process';
 import { ffmpegBin, ffprobeBin } from '../media-binaries.ts';
@@ -15,6 +16,8 @@ import { setUploadsDirProvider } from '../plugins/export-rendering.ts';
 import { seedKeystore } from '../keystore.ts';
 import { renderTimelineStills } from '../../remotion/render.mjs';
 import { bindTracks } from '../../src/reelsmith/trackBinding.ts';
+import { readdirSync } from 'node:fs';
+import { geoGraphic } from './geoMap.ts';
 
 /** Words and params that show each graphic off (the director gets the user's own words instead). */
 const SAMPLES: Record<string, { text?: string; params?: Record<string, unknown> }> = {
@@ -33,6 +36,9 @@ const SAMPLES: Record<string, { text?: string; params?: Record<string, unknown> 
   'handle-tag': { text: '@punetrekkers', params: { accent: '#ffb020' } },
   camcorder: { text: 'OCT 21 2026' },
   'type-stack': { text: 'one / last / trip' },
+  'map-intro': { text: 'North Goa' },
+  'trip-route': { text: 'Baga / Calangute / Anjuna' },
+  'trek-route': { text: 'Base / Ghorawadeshwar' },
 };
 
 const args = process.argv.slice(2);
@@ -71,6 +77,14 @@ async function row(id: string): Promise<string> {
   for (const k of ['x', 'y']) if (typeof props[k] === 'number' && (props[k] as number) < 0) delete props[k];
   if (def.focus) Object.assign(props, { tx: 0.5, ty: 0.38, tr: 0.1 });
   if (id === 'type-stack') props.background = 'none';
+  if (def.geo) {
+    if (!flags.geo && !flags.gpx) throw new Error(`${id} needs --geo=<clips folder with GPS> (or --gpx=<file>)`);
+    const dir = flags.geo ? resolve(flags.geo) : '';
+    const files = dir ? readdirSync(dir).filter((f) => /\.(mov|mp4|m4v|jpe?g)$/i.test(f)).sort().map((f) => join(dir, f)) : [];
+    const r = await geoGraphic({ graphic: id as 'map-intro', clips: files.map((file) => ({ file })), width: W, height: H, dir: media, srcOf: (n) => `/media/uploads/${encodeURIComponent(n)}`, ...(flags.gpx ? { gpx: resolve(flags.gpx) } : {}) });
+    for (const n of r.notes) console.log(`${id}: ${n}`);
+    Object.assign(props, r.props);
+  }
   let hist: History = { past: [], present: emptyProjectDoc(), future: [] };
   hist = historyReduce(hist, { type: 'addAsset', asset } as never);
   hist = historyReduce(hist, { type: 'setCanvas', width: W, height: H, fit: 'cover' } as never);

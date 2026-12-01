@@ -118,6 +118,8 @@ export interface AssembleInput {
   plan?: ReelPlan;
   /** RS-1282: the people across the clips (read when the plan has `people`) */
   people?: { people: Array<{ id: string; name?: string }> };
+  /** RS-1284: the props of each map graphic (by plan.graphics index), made on the server from the clips' GPS */
+  geo?: Record<number, Record<string, unknown>>;
 }
 
 export interface PlannedShot {

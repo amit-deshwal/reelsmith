@@ -346,6 +346,7 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
   // 4b. drawn graphics over the reel (RS-1213), on lanes above every line, with their own sounds
   buildGraphics(plan.graphics ?? [], {
     W, H, fps, clock, sectionBeats: spans, resolveParams, id: (...p) => stableId('rs-dir', tag, seed, ...p), emit: (a) => actions.push(a),
+    geoProps: (k) => input.geo?.[k],
     sound: (f, cue) => sfx.push({ frame: f, cue }), warn: (m) => warnings.push(m),
     focusAt: (section, f) => {
       const base = bases(section).filter((a) => a.startFrame <= f).at(-1) ?? firstBase(section);

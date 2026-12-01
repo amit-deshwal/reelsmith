@@ -12,6 +12,8 @@ import type { ClipFeatures } from '../assembler/scoring';
 import type { ClipShotTags } from '../shotTags';
 import { filmedLabels, shotLogLines, type ShotLogClip } from '../director/shotLog';
 import { clipPeopleText, peopleSummary, type PeopleOf } from '../director/people';
+import { placesNote } from '../director/places';
+import type { PlacesSummary } from '../../../shared/reelsmith/geoMap';
 import { directorSession, updateDirectorSession } from '../director/directorSession';
 import { referenceLine, referenceProfile } from '../director/reference';
 import { songMap, songMapText } from '../director/songMap';
@@ -291,6 +293,9 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   // RS-1282: who is in each clip (faces grouped into people on the server), read while the clips are watched
   let people: PeopleOf | null = null;
   const peopleWork = deps.api.people ? deps.api.people(candidates).then((p) => { people = p; }).catch(() => undefined) : Promise.resolve();
+  // RS-1284: where the clips were filmed (their GPS tags; read in a moment), for the map graphics
+  let places: PlacesSummary | null = null;
+  const placesWork = deps.api.places ? deps.api.places(candidates).then((p) => { places = p; }).catch(() => undefined) : Promise.resolve();
   // RS-1239: a promo reel's page, read while the clips are watched
   const brandRaw = typeof args.brandUrl === 'string' ? args.brandUrl.trim() : '';
   const brandWork: Promise<BrandKit | { error: string } | undefined> = brandRaw && deps.api.brandKit ? deps.api.brandKit(brandRaw).catch((e: unknown) => ({ error: String((e as Error)?.message ?? e) })) : Promise.resolve(brandRaw ? { error: 'reading a web page is not available here' } : undefined);
@@ -333,7 +338,7 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   watchedBefore.delete(id);
   updateDirectorSession(id, { pool: all.length > POOL_MAX ? pool.keep : undefined });
   const leftOut = leftOutText([...pool.left, ...all.slice(CANDIDATE_MAX).map((a) => ({ id: a.id, why: 'weaker' as const }))], all.length, (assetId) => all.find((a) => a.id === assetId)?.name ?? assetId);
-  await within(Promise.all([tagsWork, peopleWork]), leftOf(STAGE1_BUDGET.tagsMs));
+  await within(Promise.all([tagsWork, peopleWork, placesWork]), leftOf(STAGE1_BUDGET.tagsMs));
   const found = people as PeopleOf | null;
   const shape = (a: MediaAsset) => (a.width && a.height ? (a.height > a.width ? 'portrait' : a.height < a.width ? 'landscape' : 'square') : undefined);
   const logClips: ShotLogClip[] = visual.map((a, i) => ({
@@ -388,6 +393,8 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
       people: peopleSummary(found, (assetId) => visual.findIndex((a) => a.id === assetId) + 1),
       peopleHint: 'The same person across clips (from their faces; dark, tiny or turned-away faces are not counted). "with P1 (close)" in a clip\'s line says who is in it and how big. For a group trip set plan.people.everyone so each friend is seen; people.hero for the one the reel is about; people.more for whoever the user wants more of. Name people by their names when they have one.',
     } : {}),
+    // RS-1284: GPS in the clips: map-intro, trip-route and trek-route can be planned
+    ...(placesNote(places) ? { places: placesNote(places) } : {}),
     songs: importedSongs.map(song),
     libraryMusic: libraryMusic(ctx).map(song),
     songHint: 'Use each song\'s suggest: musicStart as given (it follows songFrom, snapped to a beat; without one it is the first of bestParts, the song\'s best part for this reel, scored on its chorus, a drop and how soon it peaks; take another of bestParts only when the story needs it, and set musicStart to it); sections adding up to beatsForReel when the user named a length (else about beatsFor18s), and the peak at dropAtBeat. Phrases give 4-bar and 8-bar boundaries from musicStart; for any other start, use songFourBarSec. energyByBeat is 1 quiet to 5 loud from musicStart. Place scene, title and drop changes on phrase boundaries where the story and song allow. sections names the song\'s parts (intro, verse, build, chorus, bridge, outro; "(drop)" where the song jumps in); reelSections gives the ones this reel plays in reel beats, and payoffAtBeat the beat its chorus or drop comes in: start the drop or payoff part there, and let the build run into it. vocalsAtBeat: beats where the singer starts a phrase; a line\'s section starting there (or a beat or two before: the line waits for the voice) lands its words with the singer.',

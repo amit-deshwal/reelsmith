@@ -25,6 +25,7 @@
 //   POST /api/reelsmith/stabilize      { src, startSec, seconds } -> RS-1286: a steadied copy of a shaky span (vidstab), shake before/after
 //   POST /api/reelsmith/voice-split    { src, part: voice|rest } -> RS-1293: the clip with only its voice (or only the rest), Demucs, made once (`{ available:false }` without the song model)
 //   POST /api/reelsmith/track-point    { src, atSec, fromSec, toSec, box } -> RS-1290: a thing followed both ways from atSec (Apple Vision tracker)
+//   POST /api/reelsmith/geo            { op: graphic|places, graphic?, clips: [{ src }], width?, height?, tiles?, gpx?, follow?, at? } -> RS-1284: a map graphic's pictures and route, or the clips' places
 //   POST /api/reelsmith/people         { op: find|name, clips?: [{ id, src }], thumbs?, name?, centroid?, was? } -> RS-1282: the people across the clips (`{ available:false }` without the helper)
 import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -59,6 +60,9 @@ import { tasteFile, tasteOp } from './tasteStore.ts';
 import { faceThumb, nameFace, peopleFile, peopleOf } from './facePeople.ts';
 import { facesHelper } from './facePeopleHelper.ts';
 import { trackPoint } from './pointTrack.ts';
+import { geoGraphic, placesSummary } from './geoMap.ts';
+import { MAP_STYLES, type MapStyle } from '../../shared/reelsmith/geoMap.ts';
+import { homedir } from 'node:os';
 import { pointStillDir, savePointStill } from './pointStills.ts';
 import { runtimeProfile } from '../runtime-profile.ts';
 import { noSoundCopy } from './noSoundCopy.ts';
@@ -180,6 +184,30 @@ export function reelsmithAnalyzePlugin(): Plugin {
         if (typeof file !== 'string') throw new Error(file.error);
         const r = await reverseSpan(file, Number(body.startSec), Math.round(Number(body.frames)), Number(body.fps), uploadDir(), uploadNameOfSource(String(body.src))!);
         return { src: `/media/uploads/${encodeURIComponent(r.name)}`, width: r.width, height: r.height, frames: r.frames, hasAudio: r.hasAudio, cached: r.cached };
+      });
+      route('/api/reelsmith/geo', async (body) => {
+        const clips = Array.isArray(body.clips) ? body.clips as Array<{ src?: unknown }> : [];
+        const files = clips.map((c) => localFile(c.src)).filter((f): f is string => typeof f === 'string');
+        if (body.op === 'places') return { places: await placesSummary(files) };
+        const graphic = String(body.graphic);
+        if (graphic !== 'map-intro' && graphic !== 'trip-route' && graphic !== 'trek-route') throw new Error('graphic must be map-intro, trip-route or trek-route');
+        const width = Math.round(Number(body.width)), height = Math.round(Number(body.height));
+        if (!(width >= 64 && width <= 4096 && height >= 64 && height <= 4096)) throw new Error('width and height must be the frame size');
+        // a GPX file the user named: only a .gpx file, read for its track points
+        let gpx: string | undefined;
+        if (typeof body.gpx === 'string' && body.gpx.trim()) {
+          gpx = body.gpx.trim().replace(/^~(?=\/)/, homedir());
+          if (!/\.gpx$/i.test(gpx)) throw new Error('params.gpx must be the path of a .gpx file');
+          if (!existsSync(gpx)) throw new Error(`no GPX file at ${gpx}`);
+          if ((await stat(gpx)).size > 30 << 20) throw new Error('the GPX file is over 30 MB');
+        }
+        const tiles = MAP_STYLES.includes(body.tiles as MapStyle) ? body.tiles as MapStyle : undefined;
+        const at = Number.isInteger(body.at) ? Number(body.at) : undefined;
+        const r = await geoGraphic({
+          graphic, clips: files.map((file) => ({ file })), width, height, dir: uploadDir(), srcOf: (n) => `/media/uploads/${encodeURIComponent(n)}`,
+          ...(tiles ? { style: tiles } : {}), ...(gpx ? { gpx } : {}), ...(body.follow === 'straight' ? { follow: 'straight' as const } : {}), ...(at !== undefined ? { at } : {}),
+        });
+        return { props: r.props, notes: r.notes };
       });
       route('/api/reelsmith/track-point', async (body) => {
         const file = localFile(body.src);
