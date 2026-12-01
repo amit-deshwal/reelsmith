@@ -7,10 +7,12 @@ import { PIN, VEHICLES } from './graphicsTravel';
 
 /** Map credit and a soft frame edge, shared by the three. */
 const MAP_PARTS = String.raw`
-  const credit = (text, y) => box({ left: 0, width: W, textAlign: 'center', top: H * (y || 0.235), fontFamily: 'Inter Tight', fontWeight: 500, fontSize: S * 0.016, color: 'rgba(255,255,255,0.72)', textShadow: '0 1px 3px rgba(0,0,0,0.9)', whiteSpace: 'nowrap', opacity: leave }, text ? 'Map ' + text : '');
+  const credit = (text, y) => box({ left: 0, width: W, textAlign: 'center', top: H * (y || 0.275), fontFamily: 'Inter Tight', fontWeight: 500, fontSize: S * 0.016, color: 'rgba(255,255,255,0.8)', textShadow: '0 1px 2px #000, 0 0 6px rgba(0,0,0,0.8)', whiteSpace: 'nowrap', opacity: leave }, text ? 'Map ' + text : '');
   const vignette = (k) => box({ left: 0, top: 0, width: W, height: H, background: 'radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 45%, rgba(0,0,0,' + k.toFixed(2) + ') 100%)' });
   const pill = (x, y, text, size, bg, fg, q, side) => box({ left: x + (side === 'left' ? -size * 0.6 : size * 0.6), top: y - size * 1.05, transform: (side === 'left' ? 'translateX(-100%) ' : '') + 'scale(' + backOut(q).toFixed(3) + ')', transformOrigin: side === 'left' ? '100% 50%' : '0% 50%', opacity: clamp(q * 3, 0, 1),
     background: bg, color: fg, fontFamily: 'Inter Tight', fontWeight: 800, fontSize: size * 0.62, letterSpacing: '0.02em', padding: (size * 0.16) + 'px ' + (size * 0.34) + 'px', borderRadius: size * 0.3, whiteSpace: 'nowrap', boxShadow: '0 ' + (size * 0.06) + 'px ' + (size * 0.2) + 'px rgba(0,0,0,0.45)' }, text);
+  // text on a map sits on a dark glass card: map pictures are too busy for a shadow alone
+  const glass = (extra) => Object.assign({ display: 'inline-block', background: 'rgba(8,10,14,0.72)', backdropFilter: 'blur(' + (S * 0.012).toFixed(1) + 'px)', WebkitBackdropFilter: 'blur(' + (S * 0.012).toFixed(1) + 'px)', borderRadius: S * 0.035, padding: (S * 0.03) + 'px ' + (S * 0.05) + 'px', boxShadow: '0 ' + (S * 0.01) + 'px ' + (S * 0.05) + 'px rgba(0,0,0,0.45)' }, extra || {});
   const fmtM = (m) => (m < 1000 ? (Math.round(m / 10) * 10) + ' m' : m < 20000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m / 1000) + ' km');
 `;
 
@@ -68,7 +70,8 @@ export const MAP_INTRO_CODE = graphicComponent('MapIntro', String.raw`${PIN}${MA
   const layers = G.layers;
   // the zoom: fast from far above, slowing as it lands; then the pin and the place
   const zoomEnd = Math.min(Math.max(1.1, total * 0.5), 3.2);
-  const Z = mix(G.z0, G.z1, inOut(t / zoomEnd));
+  // after landing it keeps drifting in slowly, so the held map never reads as a frozen picture
+  const Z = mix(G.z0, G.z1, inOut(t / zoomEnd)) + Math.max(0, t - zoomEnd) * 0.12;
   let base = 0;
   for (let i = 0; i < layers.length; i += 1) if (layers[i].z <= Z + 1e-6) base = i;
   const draw = (L, k, opacity, masked) => {
@@ -90,18 +93,18 @@ export const MAP_INTRO_CODE = graphicComponent('MapIntro', String.raw`${PIN}${MA
   const typed = (s, qq) => s.slice(0, Math.round(s.length * clamp(qq * 1.6, 0, 1)));
   const cardQ = (t - zoomEnd * 0.95) / 0.6;
   const fsName = S * (name.length > 14 ? 0.075 : 0.095);
-  const card = cardQ > 0 ? h('div', { key: 'card', style: { position: 'absolute', left: 0, width: W, top: H * 0.58, textAlign: 'center', opacity: leave } },
-    h('div', { style: { fontFamily: 'Space Mono', fontWeight: 700, fontSize: S * 0.026, letterSpacing: '0.32em', color: accent, textShadow: shadow, opacity: smooth(cardQ * 2) } }, (P.kicker || 'YOU ARE HERE').toUpperCase()),
+  const card = cardQ > 0 ? h('div', { key: 'card', style: { position: 'absolute', left: 0, width: W, top: H * 0.58, textAlign: 'center', opacity: leave } }, h('div', { style: glass({ opacity: smooth(cardQ * 2.5), maxWidth: W * 0.9 }) },
+    h('div', { style: { display: 'inline-block', fontFamily: 'Space Mono', fontWeight: 700, fontSize: S * 0.026, letterSpacing: '0.3em', color: '#fff', background: accent, borderRadius: S * 0.012, padding: (S * 0.006) + 'px ' + (S * 0.018) + 'px ' + (S * 0.006) + 'px ' + (S * 0.024) + 'px', opacity: smooth(cardQ * 2) } }, (P.kicker || 'YOU ARE HERE').toUpperCase()),
     name ? h('div', { style: { fontFamily: 'Inter Tight', fontWeight: 900, fontSize: fsName, lineHeight: 1.02, color: '#fff', textShadow: '0 ' + (S * 0.006) + 'px ' + (S * 0.03) + 'px rgba(0,0,0,0.75)', marginTop: S * 0.012, transform: 'translateY(' + ((1 - outCubic(cardQ)) * S * 0.04).toFixed(1) + 'px)', opacity: smooth(cardQ * 1.6) } }, name.toUpperCase()) : null,
     h('div', { style: { fontFamily: 'Space Mono', fontWeight: 700, fontSize: S * 0.03, color: '#fff', textShadow: shadow, marginTop: S * 0.02, letterSpacing: '0.06em' } }, typed(G.coords || '', (cardQ - 0.3) * 1.4)),
-    G.filmed && P.time !== false ? h('div', { style: { fontFamily: 'Space Mono', fontWeight: 400, fontSize: S * 0.026, color: 'rgba(255,255,255,0.86)', textShadow: shadow, marginTop: S * 0.008, letterSpacing: '0.06em' } }, typed(G.filmed, (cardQ - 0.7) * 1.4)) : null) : null;
+    G.filmed && P.time !== false ? h('div', { style: { fontFamily: 'Space Mono', fontWeight: 400, fontSize: S * 0.026, color: 'rgba(255,255,255,0.9)', marginTop: S * 0.008, letterSpacing: '0.06em' } }, typed(G.filmed, (cardQ - 0.7) * 1.4)) : null)) : null;
   // from far above the edges are dark like the edge of the earth; the dark lifts as it lands
   const far = 1 - smooth((Z - G.z0) / Math.max(1, (G.z1 - G.z0) * 0.6));
   const fadeIn = smooth(t / 0.3);
   return h(AbsoluteFill, { style: { overflow: 'hidden', background: '#02060c', opacity: fadeIn } },
     h('div', { style: { position: 'absolute', left: 0, top: 0, width: W, height: H, opacity: leave } }, pics),
     vignette(0.35 + far * 0.55),
-    box({ left: 0, top: H * 0.5, width: W, height: H * 0.5, background: 'linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,' + (0.45 * smooth(cardQ)).toFixed(2) + ') 60%)' }),
+    box({ left: 0, top: H * 0.5, width: W, height: H * 0.5, background: 'linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,' + (0.6 * smooth(cardQ)).toFixed(2) + ') 60%)' }),
     ring, land > 0 ? h('div', { style: { opacity: leave } }, pin(W / 2, H / 2, pinSize, land, accent)) : null, card, credit(G.credit, 0.135));`);
 
 export const TRIP_ROUTE_CODE = graphicComponent('TripRoute', String.raw`
@@ -113,9 +116,9 @@ export const TRIP_ROUTE_CODE = graphicComponent('TripRoute', String.raw`
   // the counter: distance so far, big, at the top; a small line under it
   const cq = smooth(t / 0.5);
   const sub = P.sub || ((G.stops || []).length + ' STOPS');
-  const counter = h('div', { key: 'counter', style: { position: 'absolute', left: 0, width: W, top: H * 0.135, textAlign: 'center', opacity: cq * leave } },
+  const counter = h('div', { key: 'counter', style: { position: 'absolute', left: 0, width: W, top: H * 0.13, textAlign: 'center', opacity: cq * leave } }, h('div', { style: glass() },
     h('div', { style: { fontFamily: 'Inter Tight', fontWeight: 900, fontSize: S * 0.12, lineHeight: 1, color: '#fff', textShadow: '0 ' + (S * 0.006) + 'px ' + (S * 0.03) + 'px rgba(0,0,0,0.8)', fontVariantNumeric: 'tabular-nums' } }, fmtM(d)),
-    h('div', { style: { fontFamily: 'Space Mono', fontWeight: 700, fontSize: S * 0.026, letterSpacing: '0.28em', color: lineColor, textShadow: shadow, marginTop: S * 0.012 } }, String(sub).toUpperCase()));
+    h('div', { style: { fontFamily: 'Space Mono', fontWeight: 700, fontSize: S * 0.026, letterSpacing: '0.28em', color: 'rgba(255,255,255,0.88)', marginTop: S * 0.012 } }, String(sub).toUpperCase())));
   return h(AbsoluteFill, { style: { overflow: 'hidden', background: '#0e0e10' } },
     h(Img, { src: G.map.src, style: mapStyle }), vignette(0.55), routeSvg, stopsDrawn,
     h('div', { style: { opacity: leave } }, traveller), counter, credit(G.credit));`);
@@ -186,9 +189,9 @@ export const TREK_ROUTE_CODE = graphicComponent('TrekRoute', String.raw`
           h('circle', { cx: tip[0], cy: tip[1], r: S * 0.008, fill: '#fff', stroke: accent, strokeWidth: S * 0.003 }))));
   }
   const cq = smooth(t / 0.5);
-  const top = h('div', { key: 'top', style: { position: 'absolute', left: 0, width: W, top: H * 0.135, textAlign: 'center', opacity: cq * leave } },
+  const top = h('div', { key: 'top', style: { position: 'absolute', left: 0, width: W, top: H * 0.13, textAlign: 'center', opacity: cq * leave } }, h('div', { style: glass() },
     h('div', { style: { fontFamily: 'Inter Tight', fontWeight: 900, fontSize: S * 0.1, lineHeight: 1, color: '#fff', textShadow: '0 ' + (S * 0.006) + 'px ' + (S * 0.03) + 'px rgba(0,0,0,0.8)', fontVariantNumeric: 'tabular-nums' } }, fmtM(d)),
-    h('div', { style: { fontFamily: 'Space Mono', fontWeight: 700, fontSize: S * 0.026, letterSpacing: '0.28em', color: '#fff', textShadow: shadow, marginTop: S * 0.012 } }, String(P.sub || 'ON THE TRAIL').toUpperCase()));
+    h('div', { style: { fontFamily: 'Space Mono', fontWeight: 700, fontSize: S * 0.026, letterSpacing: '0.28em', color: 'rgba(255,255,255,0.88)', marginTop: S * 0.012 } }, String(P.sub || 'ON THE TRAIL').toUpperCase())));
   return h(AbsoluteFill, { style: { overflow: 'hidden', background: '#e8e4d8' } },
     h(Img, { src: G.map.src, style: mapStyle }), vignette(0.45), routeSvg, stopsDrawn.slice(0, 1), summit,
     h('div', { style: { opacity: leave } }, hiker), top, heightCard, credit(G.credit));`);
