@@ -13,7 +13,13 @@ export function storySite(story: string): string | undefined {
   return /\b(?:https?:\/\/)?(?:[a-z0-9-]+\.)+(?:com|org|net|in|co|io|club|app|me|studio|cafe|shop|store|travel|fit|life)(?:\/[^\s"]*)?(?=[\s,.!?)"]|$)/i.exec(story)?.[0];
 }
 
-export function directorPrompt(story: string, ratio: RatioId, songs = 0, reference?: { id: string; name: string }, askFirst = false): string {
+/** RS-1295: the voice the user picked for a voiceover the director writes ('both': an Indian woman and man take turns). */
+export function voiceoverLine(voice: string): string {
+  const who = voice === 'both' ? 'voice "both" (an Indian woman and an Indian man taking turns, line by line)' : `voice "${voice}"`;
+  return `Add a voiceover that you write yourself, like a real voice ad for this: friendly and warm, for an Indian audience, spoken to the viewer ("you"). Open with a hook, say what it is and the few facts that matter, end on a friendly call to action. Short spoken lines, about 3 words a second for the reel's length. After reels_director_options, speak it with reels_director_voiceover (${who}) and lead the reel with it as plan.voiceover (load references/voiceover.md). The voice carries the facts, so the on-screen text stays short.`;
+}
+
+export function directorPrompt(story: string, ratio: RatioId, songs = 0, reference?: { id: string; name: string }, askFirst = false, voice = ''): string {
   const text = story.replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim().slice(0, STORY_MAX);
   return [
     `Direct a ${ratio} reel from the media I imported (director mode). Use what is there; ${songs ? `put it to the song I imported${songs > 1 ? ' (pick the one that fits the story)' : ''}. If an imported audio file is my own voiceover (stage 1 lists it under voiceovers), it leads the reel whole, with captions: never cut it, turn it down or use it as the song.` : 'no song is imported, so keep the clips\' own sound.'}`,
@@ -22,6 +28,7 @@ export function directorPrompt(story: string, ratio: RatioId, songs = 0, referen
     ...(reference ? [`Make it feel like my reference reel "${reference.name.replace(/"/g, '')}" (assetId ${reference.id}): pass it as reference to reels_director_options. Match its pace and look; it is not footage, and copy nothing of its content.`] : []),
     // RS-1239: a promo reel's page is read once in stage 1 for its words, action and colours
     ...(storySite(text) ? [`It is a promo reel for ${storySite(text)}: pass it as brandUrl to reels_director_options and end on its call to action.`] : []),
+    ...(voice ? [voiceoverLine(voice)] : []),
     // RS-1230: the approval gate; the tools enforce it, this line turns it on
     ...(askFirst ? ['Show me the plan first: pass askFirst true to reels_director_options, and after reels_director_treatment show me its card and wait for my go before you build.'] : []),
     // RS-1271 (2): the director writes the lines; "keep my words on screen" made the agent set quoteUser, which turned the

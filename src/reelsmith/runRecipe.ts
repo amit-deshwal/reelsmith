@@ -25,6 +25,7 @@ import { withRecipeLook } from './recipeLook';
 import type { BrandKit } from '../../shared/reelsmith/brandKit';
 import type { TasteRequest, TasteResponse } from '../../shared/reelsmith/taste';
 import type { SongModelStatus } from '../../shared/reelsmith/songStructure';
+import type { VoiceModelStatus } from '../../shared/reelsmith/voiceScript';
 import { graphicById } from './director/graphics';
 import type { PlacesSummary } from '../../shared/reelsmith/geoMap';
 
@@ -74,6 +75,8 @@ export interface AnalyzeApi {
   taste?(body: TasteRequest): Promise<TasteResponse | { error: string }>;
   /** RS-1294: the local song model (install it, or read its state) */
   songModel?(body: { op: 'status' | 'install' }): Promise<{ status: SongModelStatus } | { error: string }>;
+  /** RS-1295: the local voice model: its state, its install, or a script spoken (line spans in s, words in ms) */
+  voiceModel?(body: { op: 'status' | 'install' } | { op: 'speak'; lines: Array<{ text: string; voice: string }>; style?: string; gap?: number }): Promise<VoiceModelReply | { error: string }>;
   /** RS-1250: each source's frame rate, in order (null when unreadable) */
   mediaFps?(srcs: string[]): Promise<Array<number | null>>;
   /** RS-1251: share of an audio file's seconds that are speech (0..1), to tell a narration from a song; null when unreadable */
@@ -82,6 +85,10 @@ export interface AnalyzeApi {
   transcribe?(asset: MediaAsset, onProgress?: (text: string) => void, opts?: { language?: string }): Promise<Array<{ text: string; start: number; end: number }> | null>;
   selectionSheet?(items: Array<{ asset: MediaAsset; atSec: number; label: string }>): Promise<{ sheets: Array<{ base64: string; labels: string[] }>; skipped: string[] } | null>;
 }
+
+export type VoiceModelReply =
+  | { status: VoiceModelStatus }
+  | { src: string; seconds: number; lines: Array<{ text: string; voice: string; start: number; end: number }>; words: Array<{ text: string; start: number; end: number }>; cached: boolean; ms: number };
 
 export interface RunOptions {
   recipe: Recipe;

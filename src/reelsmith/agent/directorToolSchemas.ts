@@ -1,5 +1,6 @@
 // Director tool schemas (RS-1201 and on), spread into REELS_TOOL_SCHEMAS at their old position. Executors: ./reelsTools.ts.
 import type { AgentToolSchema } from '../../agent/tool-schema';
+import { VOICES } from '../../../shared/reelsmith/voiceScript';
 
 export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
   {
@@ -38,6 +39,26 @@ export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
       queries: { type: 'array', items: { type: 'string' }, description: 'One to eight short phrases, in plain words, each describing what one shot should show.' },
       limit: { type: 'number', description: 'Moments per phrase, 1 to 8 (default 4).' },
     }, required: ['queries'] },
+  },
+  {
+    name: 'reels_director_voiceover',
+    description: [
+      'When the user asks for a voiceover written by you (no recording of their own): after stage 1 and before the treatment, write the',
+      'script and this speaks it with the local voice model (free, offline, Indian voices; the first call installs it, about 5 GB) and adds',
+      'it to My Media with every word timed. Takes about 12 s plus 5 s a line. Returns assetId, seconds and each line\'s "from-to" seconds:',
+      'pass assetId as plan.voiceover and cut to the lines. Lines in Devanagari are spoken in Hindi. Call again with the whole script to',
+      'change it (unchanged lines are reused).',
+    ].join(' '),
+    input_schema: { type: 'object', properties: {
+      script: {
+        type: 'array', description: 'The lines, in order, one short spoken sentence or phrase each (about 3 words a second; a 20 s reel is 50-60 words in 6-9 lines). A line may be { text, voice } to give it its own voice.',
+        items: { anyOf: [{ type: 'string' }, { type: 'object', properties: { text: { type: 'string' }, voice: { type: 'string' } }, required: ['text'] }] },
+      },
+      voice: { type: 'string', enum: ['both', ...VOICES.map((v) => v.id)], description: `Indian voices: ${VOICES.map((v) => `${v.id} (${v.label.split(', ')[1]})`).join(', ')}; default jahnavi. both = jahnavi and siddhant take turns, line by line.` },
+      voices: { type: 'array', items: { type: 'string' }, description: 'With voice both: the two voices that take turns (default jahnavi, siddhant).' },
+      style: { type: 'string', description: 'How the lines are said, in a few words (default "warm, friendly and upbeat, like a voice ad"; e.g. "calm and heartfelt", "excited and fast").' },
+      gap: { type: 'number', description: 'Pause between lines in seconds, 0.1-1.5 (default 0.3).' },
+    }, required: ['script'] },
   },
   {
     name: 'reels_director_treatment',
@@ -221,7 +242,7 @@ export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
             ratio: { type: 'string', description: '9:16 (default), 4:5, 1:1 or 16:9.' },
             music: { type: 'string', description: 'Song assetId (imported or libraryMusic). Omit for silent.' },
             musicStart: { description: "'firstDownbeat' (default), 'fromStart' or a second of the song." },
-            voiceover: { type: 'string', description: 'The user\'s own narration (assetId from voiceovers): plays whole at full level, never cut or ducked; its words become captions. The sections must add up to at least its length. Never pass it as music.' },
+            voiceover: { type: 'string', description: 'The user\'s own narration (assetId from voiceovers) or the one reels_director_voiceover made: plays whole at full level, never cut or ducked; its words become captions. The sections must add up to at least its length. Never pass it as music.' },
             voiceoverStart: { type: 'number', description: 'Second of the voiceover file to start from (default 0).' },
             captions: { description: 'Caption style id for the voiceover\'s words (default highlight-word), or false for none.' },
             captionScript: { type: 'string', enum: ['roman', 'devanagari'], description: "'roman' writes Hindi captions and lyrics in Latin letters (Hinglish: kya baat hai) when the user asks for Hinglish or English letters. Numbers are written as ₹5,000, ₹1 lakh, 40% either way." },

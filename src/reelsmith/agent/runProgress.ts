@@ -129,7 +129,7 @@ export const STAGE_LABEL: Record<StageId, string> = {
   options: 'Watching the footage', treatment: 'Treatment', build: 'Building', critique: 'Critique', fix: 'Fix round', qa: 'QA of the export',
 };
 const STAGE_OF: Record<string, StageId> = {
-  reels_director_options: 'options', reels_find_shots: 'options', reels_director_treatment: 'treatment', reels_validate_plan: 'build',
+  reels_director_options: 'options', reels_find_shots: 'options', reels_director_voiceover: 'treatment', reels_director_treatment: 'treatment', reels_validate_plan: 'build',
   reels_director_build: 'build', reels_director_critique: 'critique', reels_director_fix: 'fix', reels_qa_report: 'qa',
 };
 /** Seconds with no tool, note, text or thinking before the panel warns. */

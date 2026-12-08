@@ -12,6 +12,7 @@ import { LooksPanel } from './LooksPanel';
 import { TasteRules } from './TasteRules';
 import { SongModel } from './SongModel';
 import { PeopleNames } from './PeopleNames';
+import { VoiceoverOption, type VoiceChoice } from './VoiceoverOption';
 
 export interface DirectorPanelProps {
   assets: MediaAsset[];
@@ -42,6 +43,9 @@ export function DirectorPanel({ assets, items, selectedItem, onApply, onAskAgent
   const [referenceId, setReferenceId] = useState('');
   const [directorRatio, setDirectorRatio] = useState<RatioId>(SHAPES.find((r) => r === initialRatio) ?? '9:16');
   const [askFirst, setAskFirst] = useState(false);
+  const [voice, setVoice] = useState<VoiceChoice>('');
+  // RS-1295: a voiceover the agent made is not a song
+  const songCount = assets.filter((a) => a.kind === 'audio' && !a.props?.rsVoiceScript).length;
   // RS-1258: stage 1's analysis starts here, while the story is written; the agent's first call picks it up
   const mediaKey = assets.filter((a) => a.kind === 'video' || a.kind === 'image').map((a) => `${a.id}:${a.src}`).join(',');
   const hasItems = (items?.length ?? 0) > 0;
@@ -59,7 +63,7 @@ export function DirectorPanel({ assets, items, selectedItem, onApply, onAskAgent
         <span style={label}>Import your clips, photos and song, then tell the story. Your agent picks the effects, the clips and the words, and builds it.</span>
         {(() => {
           const n = (k: string) => assets.filter((a) => a.kind === k).length;
-          const songs = n('audio');
+          const songs = songCount;
           return <span style={{ ...label, color: songs ? theme.textDim : theme.danger }}>
             Imported: {n('video')} clips, {n('image')} photos, {songs} song{songs === 1 ? '' : 's'}.{songs ? '' : ' No song yet: import yours, or the reel keeps the clips\' own sound.'}
           </span>;
@@ -78,9 +82,10 @@ export function DirectorPanel({ assets, items, selectedItem, onApply, onAskAgent
           </label>
           <button type="button" disabled={!story.trim()} onClick={() => {
             const reference = assets.find((a) => a.id === referenceId);
-            onAskAgent(directorPrompt(story, directorRatio, assets.filter((a) => a.kind === 'audio').length, reference ? { id: reference.id, name: reference.name } : undefined, askFirst), { autoSend: true });
+            onAskAgent(directorPrompt(story, directorRatio, songCount, reference ? { id: reference.id, name: reference.name } : undefined, askFirst, voice), { autoSend: true });
           }} style={{ ...input, cursor: story.trim() ? 'pointer' : 'default' }}>Direct my reel</button>
         </div>
+        <VoiceoverOption value={voice} onChange={setVoice} />
         {(() => {
           // RS-1233: the directed reel on this timeline, in another shape
           const shape = findSavedDirector(items ?? [])?.build?.plan.ratio;

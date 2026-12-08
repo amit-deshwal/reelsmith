@@ -5723,6 +5723,71 @@
       }
     },
     {
+      "name": "reels_director_voiceover",
+      "description": "When the user asks for a voiceover written by you (no recording of their own): after stage 1 and before the treatment, write the script and this speaks it with the local voice model (free, offline, Indian voices; the first call installs it, about 5 GB) and adds it to My Media with every word timed. Takes about 12 s plus 5 s a line. Returns assetId, seconds and each line's \"from-to\" seconds: pass assetId as plan.voiceover and cut to the lines. Lines in Devanagari are spoken in Hindi. Call again with the whole script to change it (unchanged lines are reused).",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "script": {
+            "type": "array",
+            "description": "The lines, in order, one short spoken sentence or phrase each (about 3 words a second; a 20 s reel is 50-60 words in 6-9 lines). A line may be { text, voice } to give it its own voice.",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    },
+                    "voice": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ]
+                }
+              ]
+            }
+          },
+          "voice": {
+            "type": "string",
+            "enum": [
+              "both",
+              "jahnavi",
+              "nivedita",
+              "charvi",
+              "siddhant",
+              "satvik",
+              "abhay"
+            ],
+            "description": "Indian voices: jahnavi (warm friendly woman), nivedita (conversational woman), charvi (young energetic woman), siddhant (clear man), satvik (young warm man), abhay (conversational man); default jahnavi. both = jahnavi and siddhant take turns, line by line."
+          },
+          "voices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "With voice both: the two voices that take turns (default jahnavi, siddhant)."
+          },
+          "style": {
+            "type": "string",
+            "description": "How the lines are said, in a few words (default \"warm, friendly and upbeat, like a voice ad\"; e.g. \"calm and heartfelt\", \"excited and fast\")."
+          },
+          "gap": {
+            "type": "number",
+            "description": "Pause between lines in seconds, 0.1-1.5 (default 0.3)."
+          }
+        },
+        "required": [
+          "script"
+        ]
+      }
+    },
+    {
       "name": "reels_director_treatment",
       "description": "Director stage 2, before any plan: decide what the reel is. Give two different concepts and pick one, the tone, the hero shots, the arc on the song (parts with role, beats, move, clips and the line each carries), one signature moment and a small kit from the menu in the reels-director skill (text styles, transitions, effects, graphics, look). Returns findings (a slow hook, a plain arc, a style that fights the tone, a drop that lands on nothing, words the user did not write), the full catalogue entries with params for the kit, and how to write the plan. Changes nothing. With only `lookup` (ids), returns those catalogue entries.",
       "input_schema": {
@@ -6156,7 +6221,7 @@
               },
               "voiceover": {
                 "type": "string",
-                "description": "The user's own narration (assetId from voiceovers): plays whole at full level, never cut or ducked; its words become captions. The sections must add up to at least its length. Never pass it as music."
+                "description": "The user's own narration (assetId from voiceovers) or the one reels_director_voiceover made: plays whole at full level, never cut or ducked; its words become captions. The sections must add up to at least its length. Never pass it as music."
               },
               "voiceoverStart": {
                 "type": "number",

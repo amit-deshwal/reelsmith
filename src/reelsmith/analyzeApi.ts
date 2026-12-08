@@ -2,7 +2,7 @@
 import type { ClipFeatures } from './assembler/scoring';
 import { analyzeSubjects, mergeSubjectFeatures } from './subjectFeatures';
 import { pageWork } from './pageWork';
-import type { AnalyzeApi } from './runRecipe';
+import type { AnalyzeApi, VoiceModelReply } from './runRecipe';
 import type { BrandKit } from '../../shared/reelsmith/brandKit';
 import type { TasteResponse } from '../../shared/reelsmith/taste';
 import type { SongModelStatus } from '../../shared/reelsmith/songStructure';
@@ -99,6 +99,12 @@ export function createAnalyzeApi(fetcher: typeof fetch = fetch, subjects: typeof
       const response = await fetcher('/api/reelsmith/song-model', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const r = await response.json().catch(() => ({})) as { status?: SongModelStatus; error?: string };
       return response.ok && r.status ? { status: r.status } : { error: r.error ?? `the song model could not be reached (${response.status})` };
+    },
+    voiceModel: async (body) => {
+      const response = await fetcher('/api/reelsmith/voice-model', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const r = await response.json().catch(() => ({})) as VoiceModelReply & { error?: string };
+      if (!response.ok || r.error) return { error: r.error ?? `the voice model could not be reached (${response.status})` };
+      return r;
     },
     taste: async (body) => {
       const response = await fetcher('/api/reelsmith/taste', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

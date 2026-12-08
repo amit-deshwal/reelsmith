@@ -11,6 +11,7 @@ import type { AnalyzeApi } from '../runRecipe';
 import { bindTracks } from '../trackBinding';
 import { directorBuild, directorOptions, directorTreatment, validatePlanTool } from './directorTools';
 import { findShots } from './directorSearchTool';
+import { directorVoiceover } from './directorVoiceTool';
 import type { FrameVector } from '../director/shotSearch';
 import { critiqueOfLastBuild, directorCritique, directorFix } from './directorRepairTools';
 import { customShaderTool } from './customShaderTool';
@@ -70,6 +71,9 @@ export async function execReelsTool(name: string, args: Args, ctx: AgentContext,
     case 'reels_director_build':
       // RS-1258: the first build of a directed reel returns the critique with it
       return directorBuild(args, ctx, deps, critiqueOfLastBuild);
+
+    case 'reels_director_voiceover':
+      return directorVoiceover(args, ctx, deps.api);
 
     case 'reels_director_treatment':
       return directorTreatment(args, ctx);

@@ -686,3 +686,7 @@ Everything is gated on the new `CaptionsData.rsSmart` (set by the Reels caption 
 - `src/agent/external-tool-policy.ts`: `reels_pin_text` added to the Reelsmith edit tools.
 - `assets/agent/openchatcut-tool-schemas.json`: regenerated (the new tool's schema).
 - `src/export/serverExportOperation.ts` (2026-12-01, RS-1271): the Export dialog's QA line appends `stillNote(qa.checks)` (`src/reelsmith/qaReport.ts`), naming a long shot whose picture barely moves. One import and one expression.
+
+## RS-1295 (2026-12-08): a voiceover the director writes
+
+- `src/agent/external-tool-policy.ts`: `reels_director_voiceover` joins the Reelsmith draft-edit tools (it adds the spoken file to My Media).

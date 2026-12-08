@@ -26,6 +26,7 @@
 //   POST /api/reelsmith/voice-split    { src, part: voice|rest } -> RS-1293: the clip with only its voice (or only the rest), Demucs, made once (`{ available:false }` without the song model)
 //   POST /api/reelsmith/track-point    { src, atSec, fromSec, toSec, box } -> RS-1290: a thing followed both ways from atSec (Apple Vision tracker)
 //   POST /api/reelsmith/geo            { op: graphic|places, graphic?, clips: [{ src }], width?, height?, tiles?, gpx?, follow?, at? } -> RS-1284: a map graphic's pictures and route, or the clips' places
+//   POST /api/reelsmith/voice-model    { op: status|install|speak, lines?: [{ text, voice }], style?, gap? } -> RS-1295: the local voice model, and a script spoken with its word times
 //   POST /api/reelsmith/people         { op: find|name, clips?: [{ id, src }], thumbs?, name?, centroid?, was? } -> RS-1282: the people across the clips (`{ available:false }` without the helper)
 import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -38,6 +39,8 @@ import { detectDropBeat } from '../../src/reelsmith/assembler/drop.ts';
 import { analyzeBeats, beatsFromModel, decodeMono } from './beatDetect.ts';
 import { CHROMA_HOP_SEC, chromaFrames } from './songChroma.ts';
 import { songOnsets } from './songOnsets.ts';
+import { installVoiceModel, speakVoiceover, voiceModelStatus } from './voiceModel.ts';
+import { LINE_GAP, MAX_STYLE_CHARS, voiceOf } from '../../shared/reelsmith/voiceScript.ts';
 import { analyzeSongStructure, cachedStructure, installSongModel, songModelStatus, warmSongStructure } from './songStructure.ts';
 import { extractClipFeatures, extractReferenceCuts, speechShareOf } from './clipFeatures.ts';
 import { readFrameRate } from './mediaFps.ts';
@@ -383,6 +386,22 @@ export function reelsmithAnalyzePlugin(): Plugin {
             ...(structure ? { structure } : {}),
           },
         };
+      });
+      route('/api/reelsmith/voice-model', async (body) => {
+        if (body.op === 'install') { void installVoiceModel().catch(() => undefined); return { status: voiceModelStatus() }; }
+        if (body.op === 'speak') {
+          const lines = (Array.isArray(body.lines) ? body.lines : []).flatMap((entry) => {
+            const e = entry as Record<string, unknown>;
+            const text = typeof e.text === 'string' ? e.text.trim().slice(0, 300) : '';
+            return text && voiceOf(e.voice) ? [{ text, voice: String(e.voice) }] : [];
+          }).slice(0, 24);
+          if (!lines.length) throw new Error('no lines to speak (each needs text and a known voice)');
+          const clamp = (v: unknown, r: { default: number; min: number; max: number }) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(r.max, Math.max(r.min, v)) : r.default);
+          const style = typeof body.style === 'string' && body.style.trim() ? body.style.trim().slice(0, MAX_STYLE_CHARS) : undefined;
+          const r = await speakVoiceover(lines, { ...(style ? { style } : {}), gap: clamp(body.gap, LINE_GAP), outDir: uploadDir() });
+          return { ...r, src: `/media/uploads/${encodeURIComponent(r.name)}` };
+        }
+        return { status: voiceModelStatus() };
       });
       route('/api/reelsmith/song-model', async (body) => {
         if (body.op === 'install') { void installSongModel().catch(() => undefined); return { status: songModelStatus() }; }
