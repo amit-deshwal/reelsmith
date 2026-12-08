@@ -11,6 +11,7 @@ import { REVEAL_FRAG, REVEAL_LABELS, revealUniforms, type RevealKind } from '../
 import { kenBurnsActions, type KenBurnsPreset } from '../kenBurns';
 import { addRecipeTransition, RECIPE_TRANSITIONS } from '../assembler/transitions';
 import { focusForRange } from '../titleClear';
+import type { AssemblyClip } from '../assembler/types';
 import type { PlanValue } from '../../../shared/reelsmith/directorPlan';
 import { topBand } from './bandText';
 import { CREATOR_MOVES } from './creatorMoves';
@@ -28,14 +29,33 @@ import { punchCaps } from './punchCaps';
 // ---- item helpers ----------------------------------------------------------------------------------------------------
 
 /** Shots back to back on one lane, one clip each, cut at the given beats. Returns their item ids. */
-function shots(ctx: MoveContext, layer: number, cutsBeats: number[], tag: string, extra: (i: number) => Record<string, unknown> = () => ({})): string[] {
+function shots(ctx: MoveContext, layer: number, cutsBeats: number[], tag: string, extra: (i: number) => Record<string, unknown> = () => ({}), luma?: Array<number | undefined>): string[] {
   const frames = [...cutsBeats.map((b) => ctx.beatFrame(b)), ctx.end];
   return cutsBeats.map((_, i) => {
     const clip = ctx.clips[i % ctx.clips.length]!;
     const a = Math.max(ctx.start, frames[i]!);
     const b = Math.min(ctx.end, frames[i + 1]!);
-    return b > a ? clipAt(ctx, layer, [tag, i], clip, a, b, ctx.moment(clip, b - a).inFrame, extra(i)) : '';
+    if (b <= a) return '';
+    const inFrame = ctx.moment(clip, b - a).inFrame;
+    if (luma) luma[i] = lumaAt(clip, inFrame, b - a);
+    return clipAt(ctx, layer, [tag, i], clip, a, b, inFrame, extra(i));
   }).filter(Boolean);
+}
+
+/** The measured brightness (display luma 0..1) of a clip's moment: its analysis windows over it, else the clip's mean. */
+export function lumaAt(clip: AssemblyClip, inFrame: number, frames: number): number | undefined {
+  const ws = (clip.sourceAnalysis?.windows ?? []).filter((w) => w.color && w.endFrame > inFrame && w.startFrame < inFrame + frames);
+  if (ws.length) return ws.reduce((t, w) => t + w.color!.luma, 0) / ws.length;
+  const c = clip.color;
+  return c ? 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b : undefined;
+}
+
+/** A flash cut's white over a moment of this brightness (display luma 0..1; unknown counts as bright): full (70%) from
+ * 0.5 up, fading to a faint 25% at 0.2 and below, and shorter as it fades. A club shot at 0.3-0.4 took a full flash and
+ * read as a white frame in the 2026-12-08 test reel. */
+export function flashFor(luma: number | undefined, len: number): { opacity: number; frames: number } {
+  const k = luma === undefined ? 1 : Math.max(0, Math.min(1, (luma - 0.2) / 0.3));
+  return { opacity: Math.round((0.25 + 0.45 * k) * 100) / 100, frames: Math.max(2, Math.round(len * (0.6 + 0.4 * k))) };
 }
 
 const steps = (len: number, every: number) => Array.from({ length: Math.max(1, Math.ceil(len / every - 1e-6)) }, (_, i) => i * every);
@@ -92,7 +112,8 @@ const flashCuts: MoveDef = {
   clipCount: (beats, p) => Math.ceil(beats / num(p.every, 0.5) - 1e-6),
   build: (ctx) => {
     const cuts = steps(ctx.beats, num(ctx.params.every, 0.5));
-    shots(ctx, 0, cuts, 'flash');
+    const luma: Array<number | undefined> = [];
+    shots(ctx, 0, cuts, 'flash', undefined, luma);
     if (!bool(ctx.params.flash, true)) return;
     // RS-1243: a flash is a hit, not a wash: at most a quarter of its shot. At half a beat a shot (0.24 s) a fixed 0.12 s
     // flash at 85% left the whole hook of the Pune Trekkers promo white half the time, and the hook is the reel.
@@ -100,7 +121,10 @@ const flashCuts: MoveDef = {
       const f = ctx.beatFrame(b);
       const next = i + 1 < cuts.length ? ctx.beatFrame(cuts[i + 1]!) : ctx.end;
       const len = Math.max(2, Math.min(Math.round(ctx.fps * 0.12), Math.round((next - f) * 0.25)));
-      if (f + 1 < ctx.end) solid(ctx, 1, ['flash-w', i], 'Flash', f, Math.min(ctx.end, f + len), '#ffffff', { transform: { opacity: 0.7 }, fadeOutFrames: len });
+      // 2026-12-08: over a dark shot (a club at night) a 70% white flash is the whole picture for its frames: 54 of the
+      // fix rounds' defects in 43 runs named a flash washing the shot out. A dark incoming shot gets a faint, short one.
+      const { opacity, frames: fl } = flashFor(luma[i], len);
+      if (f + 1 < ctx.end) solid(ctx, 1, ['flash-w', i], 'Flash', f, Math.min(ctx.end, f + fl), '#ffffff', { transform: { opacity }, fadeOutFrames: fl });
     });
   },
 };

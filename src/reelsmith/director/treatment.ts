@@ -4,6 +4,8 @@
 // plain reels ("this looks so basic", AMK run of 2026-10-21) and styles that fought the story (slam and sparkles on a
 // feat the user wanted to feel royal). This checks the treatment against the footage, the song and the tone, and
 // returns the full catalogue entries for the kit it chose.
+import type { FitLine } from './footageFit';
+import { REEL_LOOKS } from '../looks';
 import { catalogKind } from './catalogText';
 import { motionAt, type ShotLogClip } from './shotLog';
 import { PERSON } from './review';
@@ -77,7 +79,7 @@ export const TONE_KIT: Record<Tone, { prefer: string[]; avoid: string[] }> = {
     avoid: [...PLAYFUL_TEXT, ...GLITCHY, ...CARTOONY, ...PARTY, ...BOUNCY, 'slam', 'words-on-beat', 'caption'],
   },
   epic: {
-    prefer: ['punch-caps', 'cinematic-title', 'landscape-title', 'slam', 'rise-lines', 'tracking-in', 'split-reveal', 'zoom-through', 'whip-blur', 'impact-shake', 'radial-blur', 'flash', 'dipToBlack', 'zoom-blur', 'shake', 'light-rays', 'cinema-bars', 'anamorphic-flare', 'velocity', 'speed-ramp', 'strips-reveal', 'zoom-punch'],
+    prefer: ['cinematic-title', 'landscape-title', 'slam', 'punch-caps', 'rise-lines', 'tracking-in', 'split-reveal', 'zoom-through', 'whip-blur', 'impact-shake', 'radial-blur', 'flash', 'dipToBlack', 'zoom-blur', 'shake', 'light-rays', 'cinema-bars', 'anamorphic-flare', 'velocity', 'speed-ramp', 'strips-reveal', 'zoom-punch'],
     avoid: [...PLAYFUL_TEXT, ...CARTOONY, ...PARTY, ...BOUNCY, 'caption'],
   },
   hype: {
@@ -85,11 +87,11 @@ export const TONE_KIT: Record<Tone, { prefer: string[]; avoid: string[] }> = {
     avoid: ['crossfade', 'light-dissolve', 'pro-mist', 'typewriter', 'watercolor', 'pencil-sketch'],
   },
   playful: {
-    prefer: ['punch-caps', 'rewind', 'pop-words', 'highlight', 'wave', 'follow-tag', 'draw-on', 'words-on-beat', 'sticker', 'annotate', 'chat-bubbles', 'notification', 'slide-over', 'tile-pop', 'whip-blur', 'zoomIn', 'bounce', 'subject-pop', 'freeze-intro', 'photo-stack'],
+    prefer: ['pop-words', 'highlight', 'wave', 'rewind', 'follow-tag', 'draw-on', 'words-on-beat', 'sticker', 'annotate', 'chat-bubbles', 'notification', 'slide-over', 'tile-pop', 'whip-blur', 'zoomIn', 'bounce', 'subject-pop', 'freeze-intro', 'photo-stack'],
     avoid: ['cinema-bars', 'film-grain', 'moody-bleach', 'dipToBlack'],
   },
   funny: {
-    prefer: ['punch-caps', 'rewind', 'pop-words', 'highlight', 'follow-tag', 'caption', 'slam', 'annotate', 'sticker', 'chat-bubbles', 'notification', 'loading-bar', 'freeze-intro', 'zoom-punch', 'whip-blur', 'impact-shake', 'bounce', 'subject-pop'],
+    prefer: ['pop-words', 'highlight', 'follow-tag', 'caption', 'rewind', 'slam', 'annotate', 'sticker', 'chat-bubbles', 'notification', 'loading-bar', 'freeze-intro', 'zoom-punch', 'whip-blur', 'impact-shake', 'bounce', 'subject-pop'],
     avoid: ['cinema-bars', 'light-dissolve', 'crossfade', 'pro-mist', 'moody-bleach'],
   },
   emotional: {
@@ -220,6 +222,8 @@ export interface TreatmentContext {
   history?: ReadonlyArray<readonly string[]>;
   /** RS-1275: the user's taste rules, from every reel they made */
   taste?: readonly TasteRule[];
+  /** 2026-12-08: what the footage can carry (stage 1's footageFit) */
+  fit?: readonly FitLine[];
 }
 
 const STOP = new Set(['the', 'a', 'an', 'and', 'of', 'to', 'it', 'is', 'in', 'on', 'we', 'they', 'that', 'this', 'their', 'our', 'viewer', 'viewers', 'see', 'sees', 'now', 'knows', 'know', 'feel', 'feels']);
@@ -478,9 +482,49 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
     if (!t.graphics.includes('cta-card')) out.push({ issue: `a promo reel for ${ctx.brand.name} with no end card`, fix: `add cta-card to the graphics on the ending: "${ctx.brand.name} / ${ctx.brand.action ?? '<one action from the brand kit>'} / link in bio", about 3 s` });
     if (!t.graphics.includes('handle-tag') && t.parts.length >= 4) out.push({ issue: `nothing names ${ctx.brand.name} until the end`, fix: 'a handle-tag (the @handle or the name) from the part after the hook to the end card' });
   }
+  out.push(...kitFindings(t, ctx));
   // who the story names
   if (PERSON.test(t.story) && !t.graphics.includes('annotate') && !t.textStyles.includes('follow-tag') && !t.parts.some((p) => p.move === 'freeze-intro')) {
     out.push({ issue: `the story names "${PERSON.exec(t.story)![1]}" and nothing shows who that is`, fix: 'an annotate arrow labelled with their word on a calm shot of them, a follow-tag, or a freeze-intro' });
+  }
+  return out;
+}
+
+const LOUD_TONES: ReadonlySet<string> = new Set(['hype']);
+const PLACES_STORY = /\b(trip|road ?trip|drive|drove|route|journey|travel(?:led|ed)?|visited|went to|places|stops?|from \w+ to \w+)\b/i;
+const MAPS = ['map-intro', 'trip-route', 'trek-route', 'route-map', 'boarding-pass'];
+
+/**
+ * 2026-12-08: the kit, against the footage and itself. The review of 43 runs found the same kit on almost every reel
+ * (punch-caps 66% of lines, zoom-blur 61% of effects, no graphic in 39 of 43, a map never unasked although stage 1 said
+ * the GPS fit in 31), and a look stacked on its own effects (halation on the cinematic-travel look washed the sea out).
+ */
+export function kitFindings(t: Treatment, ctx: Pick<TreatmentContext, 'fit' | 'brand'>): TreatmentFinding[] {
+  const out: TreatmentFinding[] = [];
+  const offer = (lines: readonly FitLine[]) => lines.slice(0, 3).map((l) => `${l.features.slice(0, 3).join('/')} (${l.fits}: ${l.refs.slice(0, 2).join(' ')})`).join('; ');
+  // punch-caps outside a hype or promo reel
+  if (t.textStyles.includes('punch-caps') && !LOUD_TONES.has(t.tone) && !ctx.brand && !t.shotList) {
+    const own = TONE_KIT[t.tone].prefer.filter((id) => catalogKind(id) === 'style').slice(0, 4);
+    out.push({ issue: `punch-caps in a ${t.tone} reel: it is the hype and promo voice, and nearly every reel has had it`, fix: `speak in the ${t.tone} reel's own styles: ${own.join(', ')}` });
+  }
+  // nothing in the kit uses what this footage is good for
+  const fit = (ctx.fit ?? []).filter((l) => !/^GPS/.test(l.fits));
+  if (fit.length) {
+    const kit = new Set(treatmentIds(t).concat(t.parts.map((p) => p.move)));
+    const used = fit.filter((l) => l.features.some((f) => kit.has(f.split(' ')[0]!)));
+    if (!used.length) out.push({ issue: 'the kit uses none of what this footage is good for (stage 1\'s footageFit)', fix: `make one of them the signature or the ending: ${offer(fit)}` });
+  }
+  // a trip across places with GPS, and no map
+  const gps = (ctx.fit ?? []).find((l) => /^GPS/.test(l.fits));
+  if (gps && PLACES_STORY.test(t.story) && !t.graphics.some((g) => MAPS.includes(g))) {
+    out.push({ issue: 'a trip across places, the clips carry GPS, and the reel never shows where', fix: `a map from the clips' GPS: ${gps.features.join(', ')}, 5-8 beats after the hook or as the opener, with the user's place names` });
+  }
+  // a look already carries these effects: the same effect twice washes the picture out
+  const look = t.look ? REEL_LOOKS.find((l) => l.id === t.look) : undefined;
+  if (look) {
+    const inLook = new Set(look.steps.map((x) => x.assetId.replace(/^builtin:fx-/, '')));
+    const twice = t.effects.filter((e) => inLook.has(e));
+    if (twice.length) out.push({ issue: `${twice.join(', ')} ${twice.length > 1 ? 'are' : 'is'} already in the ${look.id} look: stacked twice it washes the picture out`, fix: `drop ${twice.join(', ')} from the effects (the look has ${twice.length > 1 ? 'them' : 'it'}), or drop the look` });
   }
   return out;
 }
@@ -490,7 +534,7 @@ export const PLAN_BRIEF = [
   'Stage 3: the plan. Turn each part into one or two sections ({ move, beats, clips, text, textStyle, params, transition, effects }); keep the beats of the arc.',
   'A plan is refused once when it breaks a rule: most sections plain cuts or holds, a moment the log marks dark, a reel that ends mid-bar, a landscape shot of people filling a tall frame (give that section fit "whole", or a split in rows), a hold or long cut on a moment where nothing moves (it looks frozen), a line copied from the brief.',
   'Casting: name clips by number in the order the move uses them; start each at its best moment from the shot log ("#5@12"); the hook and the drop get the moving, sharp moments, the ending the most beautiful one; never the same moment in neighbouring sections; leave a shot\'s length after its start.',
-  'Words: write the lines yourself (a hook that makes people stay, punchy caps, a joke or a kicker); never copy three words of the brief in a row (the build refuses it once) unless the user asked for their own words (quoteUser) or quoted them; names, places and numbers only as they gave them; one line per section at most, 3 words a second at most; repeat your chosen styles; style params go in the section\'s params.',
+  'Words: write the lines yourself (a hook that makes people stay, a joke, a claim or a kicker, in the voice of the tone); never copy three words of the brief in a row (the build refuses it once) unless the user asked for their own words (quoteUser) or quoted them; names, places and numbers only as they gave them; one line per section at most, 3 words a second at most; keep to the kit styles (a place, a number or a punchline may take its own); style params go in the section\'s params.',
   'The drop gets everything at once: the peak move, a drop-timed effect and its hit; the section before it may build. Transitions from your kit only where something changes (the hook, the drop, a new place, the ending).',
   'Effects move with the song: timing beat/drop/build/fade at strength 0.5-0.8, region background to keep a person natural.',
   'Graphics from the treatment on calm shots: annotate on a hold or slow cut where the person is clear (who: front/back/left/right/middle as seen on the sheet).',

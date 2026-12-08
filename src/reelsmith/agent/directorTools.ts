@@ -62,8 +62,27 @@ export function resolveClipRef(ref: string, visual: readonly Pick<MediaAsset, 'i
  * cached by promise, so the build waits for them this long, then answers `building` with what it is waiting for, and
  * the next call with the same plan picks them up where they are. After two such answers it builds with what there is.
  */
-export const BUILD_WAIT = { analysisMs: 100_000, maxWaits: 2 };
+// 60 s: a build itself takes up to ~105 s on 26 clips (run A, 2026-12-08), and the tool call ends at 180 s
+export const BUILD_WAIT = { analysisMs: 60_000, maxWaits: 2 };
 const buildWaits = new Map<string, number>();
+
+/** How long a late build waits for one clip's faces before it builds on the clip's measurements alone. */
+export const LATE_CLIP_MS = 4_000;
+
+/** The analysis client for a build whose waits are spent: a clip whose faces are still being found is read without them. */
+export function boundedAnalysis<T extends { clipFeatures: (a: MediaAsset, fps: number) => Promise<ClipFeatures | null>; clipMeasure?: (a: MediaAsset, fps: number) => Promise<ClipFeatures | null> }>(api: T, ms = LATE_CLIP_MS): T {
+  if (!api.clipMeasure) return api;
+  const measure = api.clipMeasure;
+  return {
+    ...api,
+    clipFeatures: (a: MediaAsset, fps: number) => {
+      const full = api.clipFeatures(a, fps);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<'late'>((resolve) => { timer = setTimeout(() => resolve('late'), ms); });
+      return Promise.race([full, late]).then((r) => (r === 'late' ? measure(a, fps) : r)).finally(() => clearTimeout(timer));
+    },
+  };
+}
 
 /** Wait for the analysis the build reads (all of it cached); undefined when ready, else what is still running. */
 async function analysisReady(id: string, visual: readonly MediaAsset[], deps: ReelsDeps, fps: number, budgetMs: number): Promise<string | undefined> {
@@ -178,6 +197,7 @@ export async function runBuild(args: Record<string, unknown>, ctx: AgentContext,
   if (referenceId && named.has(referenceId)) return { error: 'the reference reel is not footage: cast the user\'s clips only' };
   step('checks, voice and lyrics');
   // RS-1272 (2): the clip analysis, within the tool call's time
+  let lateAnalysis = false;
   {
     const waits = buildWaits.get(id) ?? 0;
     const waiting = waits < BUILD_WAIT.maxWaits ? await analysisReady(id, visual.filter((a) => a.id !== session?.reference?.assetId), deps, state.fps, Math.max(0, BUILD_WAIT.analysisMs - (Date.now() - startedAt))) : undefined;
@@ -187,6 +207,9 @@ export async function runBuild(args: Record<string, unknown>, ctx: AgentContext,
       return { building: waiting };
     }
     buildWaits.delete(id);
+    // 2026-12-08: the waits are spent (or nothing waited) and some clips may still be unread: the build uses what is
+    // there, so it never runs past the tool's time on the face finding (run B: two builds cancelled at 3 minutes)
+    if (waits >= BUILD_WAIT.maxWaits) lateAnalysis = true;
     step('clip analysis');
   }
   const recipe = directorRecipe(plan);
@@ -195,7 +218,7 @@ export async function runBuild(args: Record<string, unknown>, ctx: AgentContext,
   if (plan.music) values.media.music = [{ assetId: plan.music, kind: 'audio' }];
   let out;
   try {
-    out = await runRecipe({ ...deps.api, ...(deps.shotTags ? { shotTags: deps.shotTags(id) } : {}) }, {
+    out = await runRecipe({ ...(lateAnalysis ? boundedAnalysis(deps.api) : deps.api), ...(deps.shotTags ? { shotTags: deps.shotTags(id) } : {}) }, {
       recipe, values, assets, fps: state.fps, replaceTimeline: true, plan, ...(voiceover ? { voiceover } : {}), ...(sung.words ? { lyrics: sung.words } : {}),
       ...(vocalStarts.length ? { vocalStarts } : {}),
       ...(typeof args.seed === 'number' && Number.isFinite(args.seed) ? { seed: Math.round(args.seed) } : {}),
@@ -451,6 +474,7 @@ export function directorTreatment(args: Record<string, unknown>, ctx: AgentConte
     ...(session?.clips.some((c) => c.filmedAt) ? { clock: true } : {}),
     ...(history?.length ? { history } : {}),
     ...(session?.taste?.length ? { taste: session.taste } : {}),
+    ...(session?.fit?.length ? { fit: session.fit } : {}),
   });
   const gated = session?.askFirst === true;
   updateDirectorSession(id, { treatment: t, lastBuild: undefined, refusedRules: undefined, ...(history?.length ? { history } : {}), ...(gated ? { gate: 'waiting' as const } : {}) });

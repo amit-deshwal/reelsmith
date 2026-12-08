@@ -42,22 +42,35 @@ const ROUTE_PARTS = String.raw`${PIN}${VEHICLES}${MAP_PARTS}
   };
   const dPx = pxAt(d);
   const head = pointAt(pts, Lpx, Math.max(0.01, dPx));
-  const mapIn = smooth(t / 0.35);
+  // 2026-12-08: the map cross-fades in over the shot under it (an opaque card fading in left a black first frame)
+  const mapIn = smooth(t / 0.25);
   const mapStyle = { position: 'absolute', left: (mid[0] - mid[0] * zoom) * W, top: (mid[1] - mid[1] * zoom) * H, width: W * zoom, height: H * zoom, objectFit: 'fill', opacity: mapIn };
   const lw = S * 0.011;
   const routeSvg = h('svg', { width: W, height: H, style: { position: 'absolute', left: 0, top: 0, overflow: 'visible', opacity: leave } },
     h('path', { d: pathOf(pts), fill: 'none', stroke: 'rgba(255,255,255,0.55)', strokeWidth: lw * 0.55, strokeDasharray: (lw * 1.2) + ' ' + (lw * 1.4), strokeLinecap: 'round', strokeLinejoin: 'round', opacity: mapIn * 0.8 }),
     dPx > 0.5 ? h('path', { d: pathOf(partOf(pts, Lpx, dPx)), fill: 'none', stroke: 'rgba(0,0,0,0.45)', strokeWidth: lw * 2.1, strokeLinecap: 'round', strokeLinejoin: 'round' }) : null,
     dPx > 0.5 ? h('path', { d: pathOf(partOf(pts, Lpx, dPx)), fill: 'none', stroke: lineColor, strokeWidth: lw, strokeLinecap: 'round', strokeLinejoin: 'round', style: { filter: 'drop-shadow(0 0 ' + (lw * 0.9).toFixed(1) + 'px ' + lineColor + ')' } }) : null);
-  // a name whose pill would sit on an earlier stop's pill is left off (its pin stays)
+  // 2026-12-08: fewer names than stops ("Anjuna / Vagator / Chapora Fort" over 6 stops): the first name on the first
+  // stop, the last on the last, the others spread between, so the trip's end is named (it was the stop left unlabelled).
+  // A pill that would sit on an earlier one on its side goes to the other side; only when both are taken is it left off.
+  const stopList = G.stops || [];
+  const nameOf = (k) => {
+    if (names.length >= stopList.length || names.length < 2) return names[k] || '';
+    for (let j = 0; j < names.length; j++) if (Math.round((j * (stopList.length - 1)) / (names.length - 1)) === k) return names[j] || '';
+    return '';
+  };
   const named = [];
-  const stopsDrawn = (G.stops || []).map((s, k) => {
+  const taken = (x, y, side) => named.some((p) => p[2] === side && Math.abs(p[0] - x) < S * 0.22 && Math.abs(p[1] - y) < S * 0.06);
+  const stopsDrawn = stopList.map((s, k) => {
     const [x, y] = cam([s.x, s.y]);
-    const clash = names[k] && named.some((p) => Math.abs(p[0] - x) < S * 0.22 && Math.abs(p[1] - y) < S * 0.06);
-    if (names[k] && !clash) named.push([x, y]);
+    const want = nameOf(k);
+    const first = x > W * 0.62 ? 'left' : 'right';
+    const other = first === 'left' ? 'right' : 'left';
+    const side = want && taken(x, y, first) ? other : first;
+    const clash = want && taken(x, y, side);
+    if (want && !clash) named.push([x, y, side]);
     const sq = (t - (tA + (tB - tA) * (totalM ? clamp(s.at / totalM, 0, 1) : 0))) / 0.35;
-    const name = clash ? '' : names[k] || '';
-    const side = x > W * 0.62 ? 'left' : 'right';
+    const name = clash ? '' : want;
     return h('div', { key: 's' + k, style: { opacity: leave } },
       sq > 0 ? pin(x, y, S * 0.06, sq, k === 0 ? '#ffffff' : lineColor) : null,
       sq > 0 && name ? pill(x, y - S * 0.035, name, S * 0.05, 'rgba(255,255,255,0.95)', '#111', sq - 0.25, side) : null);
@@ -119,7 +132,7 @@ export const TRIP_ROUTE_CODE = graphicComponent('TripRoute', String.raw`
   const counter = h('div', { key: 'counter', style: { position: 'absolute', left: 0, width: W, top: H * 0.13, textAlign: 'center', opacity: cq * leave } }, h('div', { style: glass() },
     h('div', { style: { fontFamily: 'Inter Tight', fontWeight: 900, fontSize: S * 0.12, lineHeight: 1, color: '#fff', textShadow: '0 ' + (S * 0.006) + 'px ' + (S * 0.03) + 'px rgba(0,0,0,0.8)', fontVariantNumeric: 'tabular-nums' } }, fmtM(d)),
     h('div', { style: { fontFamily: 'Space Mono', fontWeight: 700, fontSize: S * 0.026, letterSpacing: '0.28em', color: 'rgba(255,255,255,0.88)', marginTop: S * 0.012 } }, String(sub).toUpperCase())));
-  return h(AbsoluteFill, { style: { overflow: 'hidden', background: '#0e0e10' } },
+  return h(AbsoluteFill, { style: { overflow: 'hidden', background: '#0e0e10', opacity: mapIn } },
     h(Img, { src: G.map.src, style: mapStyle }), vignette(0.55), routeSvg, stopsDrawn,
     h('div', { style: { opacity: leave } }, traveller), counter, credit(G.credit));`);
 
@@ -192,6 +205,6 @@ export const TREK_ROUTE_CODE = graphicComponent('TrekRoute', String.raw`
   const top = h('div', { key: 'top', style: { position: 'absolute', left: 0, width: W, top: H * 0.13, textAlign: 'center', opacity: cq * leave } }, h('div', { style: glass() },
     h('div', { style: { fontFamily: 'Inter Tight', fontWeight: 900, fontSize: S * 0.1, lineHeight: 1, color: '#fff', textShadow: '0 ' + (S * 0.006) + 'px ' + (S * 0.03) + 'px rgba(0,0,0,0.8)', fontVariantNumeric: 'tabular-nums' } }, fmtM(d)),
     h('div', { style: { fontFamily: 'Space Mono', fontWeight: 700, fontSize: S * 0.026, letterSpacing: '0.28em', color: 'rgba(255,255,255,0.88)', marginTop: S * 0.012 } }, String(P.sub || 'ON THE TRAIL').toUpperCase())));
-  return h(AbsoluteFill, { style: { overflow: 'hidden', background: '#e8e4d8' } },
+  return h(AbsoluteFill, { style: { overflow: 'hidden', background: '#e8e4d8', opacity: mapIn } },
     h(Img, { src: G.map.src, style: mapStyle }), vignette(0.45), routeSvg, stopsDrawn.slice(0, 1), summit,
     h('div', { style: { opacity: leave } }, hiker), top, heightCard, credit(G.credit));`);

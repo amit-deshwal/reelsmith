@@ -31,6 +31,8 @@ Call it once, with `find`: a phrase per thing the story names to see ("climbing 
 - **the brand kit**, with `brandUrl`: what the page says and asks, and its colours (`brandError` when the page could not be read: ask for the name, action and handle).
 - **the reference**, when given: its pace (seconds and beats a shot), motion and colour, and one sheet. It is never footage and is not in the clip list.
 
+**What the footage can carry** (`footageFit`): measured lines like "one person big in frame, steady → freeze-intro, subject-pop, behind-you…: #12@3 #14@4", "washed-out white sky → sky-recover", "open view → landscape-title, photo-parallax", "GPS → map-intro, trip-route". Build the signature, the hook or the ending from one or two of them; that is what makes this reel its own instead of the stock punch-caps + zoom-blur. A feature with no line has no shot for it.
+
 **The shots** (`shots`, for `find`): the best moments across all clips as `#n@s` refs, one per clip; cast those. `shows: sure` is a match; check a `maybe` on its sheet; `none`: no clip shows it, so leave the line out, use a graphic, or ask. `reels_find_shots` searches more phrases later. Without the visual model, use the log and sheets.
 
 Read the sheets with the log: where people sit in the frame, which shots are wide views with open sky, which are selfies or people sitting, which have real action. `view_asset_frames` only when two clips look alike.
@@ -43,7 +45,7 @@ Decide what this reel *is* before any plan. Send:
 - **hero shots**: the 3-6 best moments in the footage (`"#5@12"`), from the log and sheets;
 - **the arc as parts** on the song: `{ role, beats, move, clips, line, idea, purpose }`: hook, build/journey, drop/peak, payoff, ending, adding up to `beatsForReel` (else `beatsFor18s`), with the drop part starting on `dropAtBeat`. `purpose` is why the part exists: what the viewer knows or feels after it that they did not before ("they learn bro lied"). A part with no purpose of its own, or the same one as its neighbour, is filler: merge or cut it;
 - **the signature**: the one moment people will remember, and where;
-- **the kit**, from the catalogues: 1-3 text styles, one transition family (1-3), the few effects, the graphics the story asks for, no look unless asked;
+- **the kit**, from the catalogues and `footageFit`: 1-3 text styles in the tone's voice (punch-caps only for hype and promo), one transition family (1-3), the few effects (one that fixes the footage, like sky-recover on a white sky, counts), the graphics the story asks for (a trip across places with GPS: a map), no look unless asked (a look already has its glow and grain: do not add them again);
 - `story` (their words, verbatim) and `quoteUser: true` only when they asked for their own words as the lines;
 - **`brief`**, only what the user fixed: `seconds` or `maxSeconds`, `songFrom`/`songTo` (song seconds), `mustUse` refs, `useAll` (all their clips). Each build checks the plan against it and the rules (whole beats per section, no shot under 0.5 s outside flash runs, `x`/`y` in the safe area, no moment twice, titled sections on a phrase or the drop) and refuses a breaking plan once;
 - **with a reference, the `styleGuide`**: `pacing` (seconds or beats a shot, where it holds), `palette` (its actual colours, not "premium"), `type` (typeface feel, size, where lines sit), `motion` (snap, glide, overshoot, hold), `texture`, and `doNotCopy` (its subjects, words, logos). Follow it in the kit and the arc: its pace sets your beats a shot, its colour your look.

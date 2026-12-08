@@ -13,6 +13,7 @@ import type { ClipShotTags } from '../shotTags';
 import { filmedLabels, shotLogLines, type ShotLogClip } from '../director/shotLog';
 import { clipPeopleText, peopleSummary, type PeopleOf } from '../director/people';
 import { placesNote } from '../director/places';
+import { footageFit, footageFitText } from '../director/footageFit';
 import type { PlacesSummary } from '../../../shared/reelsmith/geoMap';
 import { directorSession, updateDirectorSession } from '../director/directorSession';
 import { referenceLine, referenceProfile } from '../director/reference';
@@ -349,6 +350,13 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   // RS-1240: the local clock time each video was filmed, from its metadata
   const filmed = filmedLabels(logClips.map((c) => c.features?.captureTimeMs), -new Date().getTimezoneOffset());
   logClips.forEach((c, i) => { if (filmed[i]) c.filmedAt = filmed[i]; });
+  // 2026-12-08: which features this footage can carry, and the moments that carry them
+  const placesNow = places as PlacesSummary | null;
+  const fit = footageFit({
+    clips: logClips,
+    ...(found ? { peopleByN: new Map(visual.map((a, i) => [i + 1, found.byClip[a.id] ?? []] as const)) } : {}),
+    ...(placesNow?.withGps ? { withGps: placesNow.withGps, stops: placesNow.stops } : {}),
+  }, fps);
   const k = sheetSamples(visual.filter((a) => a.kind !== 'image').length, visual.filter((a) => a.kind === 'image').length).length;
   const log = shotLogLines(logClips, fps, k);
   // RS-1258: the shots for the story's things come with stage 1 (reels_find_shots was a model turn of its own), found
@@ -364,7 +372,7 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   const brandResult = await brandWork;
   const brand = brandResult && !('error' in brandResult) ? brandResult : undefined;
   updateDirectorSession(projectId(ctx), {
-    brand, timelineFps, people: found ?? undefined,
+    brand, timelineFps, people: found ?? undefined, fit,
     fps, clips: logClips, treatment: undefined, lastBuild: undefined, askFirst: args.askFirst === true, gate: undefined, reference: reference ? { assetId: refAsset!.id, profile: reference.profile } : undefined,
     ...(firstSong ? { song: { assetId: firstSong.id, ...(sug?.bpm ? { bpm: sug.bpm } : {}), ...(sug?.suggest ? { beatsFor18s: sug.suggest.beatsFor18s, ...(sug.suggest.dropAtBeat !== undefined ? { dropAtBeat: sug.suggest.dropAtBeat } : {}), ...(sug.suggest.payoffAtBeat !== undefined ? { payoffAtBeat: sug.suggest.payoffAtBeat, ...(sug.suggest.reelSections ? { reelSections: sug.suggest.reelSections } : {}) } : {}), ...(sug.suggest.phrases?.fourBar?.length ? { phraseBeats: sug.suggest.phrases.fourBar.map((p) => p.reelBeat) } : {}) } : {}) } } : {}),
   });
@@ -395,8 +403,13 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
     } : {}),
     // RS-1284: GPS in the clips: map-intro, trip-route and trek-route can be planned
     ...(placesNote(places) ? { places: placesNote(places) } : {}),
+    ...(fit.length ? { footageFit: footageFitText(fit) } : {}),
     songs: importedSongs.map(song),
-    libraryMusic: libraryMusic(ctx).map(song),
+    // 2026-12-08: with a song of the user's own, the stock tracks are named only (their beat grids took ~2.5k of a result at
+    // the external agent's 16k cap); without one they carry the full suggest
+    libraryMusic: importedSongs.length
+      ? libraryMusic(ctx).map((a) => { const g = beats.get(a.id) as { bpm?: number } | undefined; return { assetId: a.id, name: a.name, seconds: secs(a.durationInFrames, assetFps), ...(g?.bpm ? { bpm: g.bpm } : {}), note: 'pick it and its beat grid is read in the build' }; })
+      : libraryMusic(ctx).map(song),
     songHint: 'Use each song\'s suggest: musicStart as given (it follows songFrom, snapped to a beat; without one it is the first of bestParts, the song\'s best part for this reel, scored on its chorus, a drop and how soon it peaks; take another of bestParts only when the story needs it, and set musicStart to it); sections adding up to beatsForReel when the user named a length (else about beatsFor18s), and the peak at dropAtBeat. Phrases give 4-bar and 8-bar boundaries from musicStart; for any other start, use songFourBarSec. energyByBeat is 1 quiet to 5 loud from musicStart. Place scene, title and drop changes on phrase boundaries where the story and song allow. sections names the song\'s parts (intro, verse, build, chorus, bridge, outro; "(drop)" where the song jumps in); reelSections gives the ones this reel plays in reel beats, and payoffAtBeat the beat its chorus or drop comes in: start the drop or payoff part there, and let the build run into it. vocalsAtBeat: beats where the singer starts a phrase; a line\'s section starting there (or a beat or two before: the line waits for the voice) lands its words with the singer.',
     ...(custom.length ? { customShaders: custom } : {}),
     ...(reference ? { reference: { measured: reference.line, sheet: reference.image ? `the last image: the reference, one cell a shot (cells "r·seconds")` : 'no sheet of the reference (frames unavailable)', use: 'Study it for its pace, colour, type, composition and motion; write the treatment\'s styleGuide from it. Never copy its subjects, words or logos, and never cast it.' } } : {}),

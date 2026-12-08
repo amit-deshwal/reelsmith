@@ -690,3 +690,8 @@ Everything is gated on the new `CaptionsData.rsSmart` (set by the Reels caption 
 ## RS-1295 (2026-12-08): a voiceover the director writes
 
 - `src/agent/external-tool-policy.ts`: `reels_director_voiceover` joins the Reelsmith draft-edit tools (it adds the spoken file to My Media).
+
+## Director gaps (2026-12-08)
+
+- `src/geometry/visual-geometry.ts`: a reduced geometry run (`maxSamples` below `GEOM_MAX_FRAMES`, the director's 12-sample face finding) is now cached under its own key (`:s<n>`) instead of not at all, and falls back to a full run's cache. Before, every page reload made the director find every clip's faces again, and a build waiting on it ran past the 3-minute tool limit.
+- `server/plugins/project-store-agent-session.ts`: Clear chat is no longer blocked by a run whose `leaseExpiresAt` has passed (an owner that died). Not fixed: when a Claude Code turn hits its 1800 s limit, the external edit session it opened stays open, and the open editor keeps renewing that run's lease, so Clear chat stays blocked until the MCP session's 1 h idle expiry.

@@ -184,13 +184,15 @@ async function writeCached(key: string, geometry: VisualGeometryAsset): Promise<
   }
 }
 
-function cacheKey(asset: MediaAsset): string {
-  return `${asset.id}:${sourceRevisionOf(asset)}:${GEOMETRY_ALGORITHM_VERSION}`;
+function cacheKey(asset: MediaAsset, samples = GEOM_MAX_FRAMES): string {
+  // Reelsmith: a reduced run (the director's 12-sample face finding) is cached under its own key, so a reload does not
+  // read every clip again (it cost the first build of a run its tool-call time: 2026-12-08)
+  return `${asset.id}:${sourceRevisionOf(asset)}:${GEOMETRY_ALGORITHM_VERSION}${samples === GEOM_MAX_FRAMES ? '' : `:s${samples}`}`;
 }
 
 
 export interface AnalyzeGeometryOptions {
-  /** Bound uncached decoding/inference work; reduced runs are not persisted. */
+  /** Bound uncached decoding/inference work; a reduced run is cached under its own key (Reelsmith). */
   maxSamples?: number;
 }
 /** Analyze (or read from cache) the visual geometry of an asset. Never throws. */
@@ -205,19 +207,19 @@ export async function analyzeAssetGeometry(
   if (!asset.src || asset.src.startsWith('blob:') || asset.src.startsWith('data:')) {
     return { geometry: null, reason: 'unavailable' };
   }
-  const key = cacheKey(asset);
-  const cached = await readCached(key);
-  if (cached) return { geometry: cached, reason: 'cached' };
   const requestedSamples = Number.isFinite(options.maxSamples)
     ? Math.floor(options.maxSamples!)
     : GEOM_MAX_FRAMES;
   const maxSamples = Math.max(1, Math.min(GEOM_MAX_FRAMES, requestedSamples));
+  const key = cacheKey(asset, maxSamples);
+  const cached = (await readCached(key)) ?? (maxSamples === GEOM_MAX_FRAMES ? null : await readCached(cacheKey(asset)));
+  if (cached) return { geometry: cached, reason: 'cached' };
   const timeoutSignal = AbortSignal.timeout(GEOMETRY_ANALYSIS_TIMEOUT_MS);
   const analysisSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
   try {
     const geometry = await computeGeometry(asset, analysisSignal, maxSamples);
     if (!geometry) return { geometry: null, reason: 'empty' };
-    if (maxSamples === GEOM_MAX_FRAMES) await writeCached(key, geometry);
+    await writeCached(key, geometry);
     return { geometry, reason: 'computed' };
   } catch {
     return { geometry: null, reason: 'unavailable' };

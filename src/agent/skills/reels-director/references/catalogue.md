@@ -48,7 +48,7 @@
 - `draw-on` (≤24 chars) — Elegant openers, memories, a handmade feel.
 - `shine` (≤24 chars) — Celebrations, achievements, luxury, the summit moment.
 - `pop-words` (≤90 chars) — Talking, storytelling, a spoken-style line in the lower third.
-- `punch-caps` (≤60 chars) — The Instagram hook and story lines of a hype, promo or trip reel: "STOP WASTING YOUR *WEEKENDS* IN PUNE.", "LEGS: DEAD. MOOD: *ELITE*." One line on every section, the same style all through; kicker for a time, a place or a fact.
+- `punch-caps` (≤60 chars) — Hype and promo reels only: the loud Instagram hook and story lines, "STOP WASTING YOUR *WEEKENDS* IN PUNE.", "LEGS: DEAD. MOOD: *ELITE*.", kicker for a time, a place or a fact. Not the default for a trip: a calm, royal, nostalgic, playful or funny reel speaks in its own styles (cinematic-title, location-tag, pop-words, typewriter, rise-lines).
 - `behind-you` (≤14 chars) — A clear person in the shot (portrait, dance, walking to camera). One short word: the place, a mood ("FREEDOM").
 - `landscape-title` (≤16 chars) — The place name over a wide view with open sky (mountains, sea, desert, skyline). Not for indoor or close shots.
 - `follow-tag` (≤24 chars) — Name or role of the person in the shot ("me", "the planner", "@friend"), a short joke label. Needs one clear person in video footage.

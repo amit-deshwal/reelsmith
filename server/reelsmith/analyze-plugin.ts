@@ -43,6 +43,7 @@ import { installVoiceModel, speakVoiceover, voiceModelStatus } from './voiceMode
 import { LINE_GAP, MAX_STYLE_CHARS, voiceOf } from '../../shared/reelsmith/voiceScript.ts';
 import { analyzeSongStructure, cachedStructure, installSongModel, songModelStatus, warmSongStructure } from './songStructure.ts';
 import { extractClipFeatures, extractReferenceCuts, speechShareOf } from './clipFeatures.ts';
+import { contentKey, readFeatures, writeFeatures } from './featureDiskCache.ts';
 import { readFrameRate } from './mediaFps.ts';
 import { finalizeForInstagram } from './instagramFinalize.ts';
 import { upscaleAvailable, upscalePhoto } from './upscale.ts';
@@ -116,7 +117,16 @@ export function reelsmithAnalyzePlugin(): Plugin {
         // the promise is cached, so a build that arrives while the director's warm-up is still analysing waits for it
         let work = featureCache.get(key);
         if (!work) {
-          work = extractClipFeatures(file, String(body.assetId ?? ''), fps, { maxSec: 90, stillImage: body.kind === 'image' });
+          const image = body.kind === 'image';
+          // 2026-12-08: read from disk first (same content, rate and analysis code), else analyse and keep it
+          work = (async () => {
+            const content = await contentKey(file).catch(() => null);
+            const kept = content ? await readFeatures(content, fps, image) : null;
+            if (kept) return kept;
+            const made = await extractClipFeatures(file, String(body.assetId ?? ''), fps, { maxSec: 90, stillImage: image });
+            if (content) void writeFeatures(content, fps, image, made);
+            return made;
+          })();
           if (featureCache.size > 500) featureCache.delete(featureCache.keys().next().value!);
           featureCache.set(key, work);
           work.catch(() => { if (featureCache.get(key) === work) featureCache.delete(key); });

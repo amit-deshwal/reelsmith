@@ -80,8 +80,12 @@ async function sessionState(
   ]);
   const sidecar = normalizeAgentRuntimeSidecar(projectId, runtimeEntry.value);
   const permittedRunId = proposalEntry.found ? proposalRunId(proposalEntry.value) : undefined;
+  // Reelsmith (2026-12-08): a run whose owner's lease ran out is not running any more (a turn that hit its time limit
+  // stayed "running" and blocked Clear chat for good)
+  const now = Date.now();
   const blocked = sidecar.runs.find((run) =>
-    ACTIVE_RUN_STATUS[run.status] === true && run.runId !== permittedRunId);
+    ACTIVE_RUN_STATUS[run.status] === true && run.runId !== permittedRunId
+    && !(typeof run.leaseExpiresAt === 'number' && run.leaseExpiresAt < now));
   if (blocked) {
     const status = activeRunStatus(blocked.status);
     if (!status) return sidecar;

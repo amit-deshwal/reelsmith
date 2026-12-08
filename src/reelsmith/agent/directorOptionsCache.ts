@@ -7,7 +7,7 @@ import type { DirectorSession } from '../director/directorSession';
 export const OPTIONS_CACHE_MS = 2 * 60 * 60 * 1000;
 
 /** The session fields stage 1 sets; a cached result puts them back (a new treatment and build follow). */
-export const STAGE1_FIELDS = ['fps', 'timelineFps', 'clips', 'song', 'reference', 'brand', 'pool', 'askFirst'] as const;
+export const STAGE1_FIELDS = ['fps', 'timelineFps', 'clips', 'song', 'reference', 'brand', 'pool', 'askFirst', 'fit'] as const;
 export type Stage1Session = Pick<DirectorSession, typeof STAGE1_FIELDS[number]>;
 
 interface Entry { key: string; at: number; result: Record<string, unknown>; session: Partial<Stage1Session> }

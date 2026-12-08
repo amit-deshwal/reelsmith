@@ -89,7 +89,7 @@ export function punchSize(lines: PunchWord[][], W: number, H: number, size: numb
 export const punchCaps: TextStyleDef = {
   id: 'punch-caps', name: 'Punch captions', maxChars: 60,
   looks: 'Huge condensed capitals pop in word by word with a snap; the key word (marked *like this*) sits in a coloured box; an optional small white tag above ("4:00 AM").',
-  use: 'The Instagram hook and story lines of a hype, promo or trip reel: "STOP WASTING YOUR *WEEKENDS* IN PUNE.", "LEGS: DEAD. MOOD: *ELITE*." One line on every section, the same style all through; kicker for a time, a place or a fact.',
+  use: 'Hype and promo reels only: the loud Instagram hook and story lines, "STOP WASTING YOUR *WEEKENDS* IN PUNE.", "LEGS: DEAD. MOOD: *ELITE*.", kicker for a time, a place or a fact. Not the default for a trip: a calm, royal, nostalgic, playful or funny reel speaks in its own styles (cinematic-title, location-tag, pop-words, typewriter, rise-lines).',
   params: [
     { id: 'kicker', type: 'text', label: 'Small tag above ("4:00 AM", a place, a fact)', default: '' },
     { id: 'accent', type: 'color', label: 'Key word box colour', default: '#ffb020' },
