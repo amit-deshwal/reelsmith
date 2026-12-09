@@ -113,3 +113,18 @@ console.log('clearOfPeople.verify: ok');
   const stays = line('st', "bro said it's a simple trek", 0);
   assert.deepEqual(await clearCaptionsOfPeople([clip, stays], assets, canvas, 30, async () => [upper, lower]), { moved: 0, stuck: [], notes: [] });
 }
+// the closing group photo zoomed in (Ghoradeshwar 2026-12-09): the blue-shirt man's face is 0.15 of the frame and ends
+// at 0.70, faces above fill the rest. Two lines of 89 px have no room under his chin inside the safe area; one line does.
+{
+  const blue: FoundPerson = { x: 0.35, y: 0.55, w: 0.4, h: 0.45, score: 0.9, face: { x: 0.42, y: 0.553, w: 0.2, h: 0.15 } };
+  const rows: FoundPerson[] = [0.15, 0.27, 0.4].map((y) => ({ x: 0.1, y, w: 0.8, h: 0.1, score: 0.9, face: { x: 0.1, y, w: 0.8, h: 0.09 } }));
+  const close = { ...engine('close', 0.6), item: { ...(engine('close', 0.6) as { item: { props: object } }).item, props: { text: 'same time\nnext Sunday?', fontSize: 89, align: 'center', x: 0.5, y: 0.6, maxWidth: 0.8 } } } as unknown as AtomicAction;
+  const r = await clearCaptionsOfPeople([clip, close], assets, canvas, 30, async () => [blue, ...rows]);
+  assert.deepEqual(r.stuck, []);
+  const props = (close as { item: { props: { text: string; fontSize: number; y: number } } }).item.props;
+  assert.equal(props.text, 'same time next Sunday?', 'set on one line');
+  assert.ok(props.fontSize < 89 && props.fontSize >= 60, `sized to the width (${props.fontSize} px)`);
+  const half = (props.fontSize * 1.08) / 2 / 1920;
+  assert.ok(props.y - half >= 0.703 + 0.045 - 1e-9, `clear of his chin with room (y ${props.y.toFixed(3)})`);
+  assert.ok(props.y + half <= 1 - 360 / 1920 + 1e-9, 'inside the safe area');
+}

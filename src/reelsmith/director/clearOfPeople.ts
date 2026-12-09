@@ -26,6 +26,8 @@ const MARGIN = 0.02;
  * this room does the line fall back to MARGIN.
  */
 const ROOM_ABOVE = 0.35, ROOM_BELOW = 0.6;
+/** the most room (of the canvas) around a face that fills the frame: a 0.15-tall face would want 0.09 below its chin */
+const ROOM_CAP = 0.045;
 
 /** Where a picture rect lands horizontally on the canvas (the x of focusBand). */
 function spanX(item: Add['item'], canvas: Canvas, r: { x: number; w: number }): [number, number] | null {
@@ -81,6 +83,25 @@ function lineBox(item: Add['item'], canvas: Canvas): LineBox | null {
   return { x0, x1: x0 + w, centre: Number(props.y ?? 0.5), half: h / 2, label, pinned, move: (c) => ({ ...item, props: { ...props, y: c } }) as Add['item'] };
 }
 
+/** The line on one line (sized to its width) and smaller (0.8): the ways it can fit a narrower gap between faces. */
+function variants(item: Add['item'], canvas: Canvas): LineBox[] {
+  const props = (item.props ?? {}) as Record<string, unknown>;
+  const size = Number(props.fontSize ?? 96);
+  const text = String(props.text ?? '');
+  const sized = (k: number, oneLine: boolean) => {
+    const t = oneLine ? text.replace(/\s*\n\s*/g, ' ') : text;
+    let fs = size * k;
+    if (oneLine && item.kind === 'motion-graphic') {
+      const em = 0.6 * (props.uppercase ? 1.2 : 1) + Number(props.spacing ?? 0);
+      fs = Math.min(fs, (Number(props.maxWidth ?? 0.86) * canvas.width) / Math.max(1, t.length * em));
+    }
+    return lineBox({ ...item, props: { ...props, text: t, fontSize: Math.round(fs) } } as Add['item'], canvas);
+  };
+  // plain text items keep their wrapping (their width is measured, not set); engine lines can be unwrapped
+  const out = item.kind === 'motion-graphic' && text.includes('\n') ? [sized(1, true), sized(0.8, false), sized(0.8, true)] : [sized(0.8, false)];
+  return out.filter((b): b is LineBox => !!b);
+}
+
 /**
  * Moves (in place) each line that covers a person's head. Returns how many moved, and a note for each line that still
  * covers one because no height inside the safe area is clear of everyone (the agent shortens it or casts another shot).
@@ -120,7 +141,7 @@ export async function clearCaptionsOfPeople(actions: AtomicAction[], assets: rea
     }
     return heads;
   };
-  const roomy = (h: { band: [number, number]; fh: number }): [number, number] => [h.band[0] - Math.max(MARGIN, ROOM_ABOVE * h.fh), h.band[1] + Math.max(MARGIN, ROOM_BELOW * h.fh)];
+  const roomy = (h: { band: [number, number]; fh: number }): [number, number] => [h.band[0] - Math.max(MARGIN, Math.min(ROOM_CAP, ROOM_ABOVE * h.fh)), h.band[1] + Math.max(MARGIN, Math.min(ROOM_CAP, ROOM_BELOW * h.fh))];
   for (const action of actions) {
     if (action.type !== 'add') continue;
     const start = action.startFrame ?? 0, end = start + action.item.durationInFrames;
@@ -134,26 +155,33 @@ export async function clearCaptionsOfPeople(actions: AtomicAction[], assets: rea
     }
     const box = lineBox(action.item, canvas);
     if (!box) continue;
+    const heads = await headsUnder(start, end);
     // the heads the line could cover in every shot it sits on: those under it side to side, as vertical bands of the canvas
-    const bands = (await headsUnder(start, end))
-      .filter((h) => h.x[1] > box.x0 && h.x[0] < box.x1)
+    const bandsOf = (b: LineBox) => heads.filter((h) => h.x[1] > b.x0 && h.x[0] < b.x1)
       .map((h) => ({ tight: [h.band[0] - MARGIN, h.band[1] + MARGIN] as const, roomy: roomy(h) }));
-    const { centre, half } = box;
-    const clearOf = (k: 'tight' | 'roomy') => (c: number) => bands.every((b) => c + half <= b[k][0] || c - half >= b[k][1]);
-    if (!bands.length || clearOf('roomy')(centre)) continue;
-    const nearest = (k: 'tight' | 'roomy') => bands.flatMap((b) => [b[k][0] - half, b[k][1] + half])
-      .filter((c) => c - half >= safeTop && c + half <= safeBottom && clearOf(k)(c))
-      .sort((a, b) => Math.abs(a - centre) - Math.abs(b - centre))[0];
-    // a line already clear by the tight margin only moves when a roomier height exists
-    const best = nearest('roomy') ?? (clearOf('tight')(centre) ? centre : nearest('tight'));
-    if (best === centre) continue;
-    if (best === undefined) {
+    const clearOf = (b: LineBox, k: 'tight' | 'roomy') => (c: number) => bandsOf(b).every((x) => c + b.half <= x[k][0] || c - b.half >= x[k][1]);
+    const nearest = (b: LineBox, k: 'tight' | 'roomy') => bandsOf(b).flatMap((x) => [x[k][0] - b.half, x[k][1] + b.half])
+      .filter((c) => c - b.half >= safeTop && c + b.half <= safeBottom && clearOf(b, k)(c))
+      .sort((x, y) => Math.abs(x - box.centre) - Math.abs(y - box.centre))[0];
+    if (clearOf(box, 'roomy')(box.centre)) continue;
+    // with room around the faces: the line as it is, then on one line, then smaller (a crowded group photo has no gap
+    // for two lines of 89 px: "same time next Sunday?" on the blue-shirt man's chin, Ghoradeshwar 2026-12-09)
+    let fit: { b: LineBox; c: number } | undefined;
+    for (const v of [box, ...variants(action.item, canvas)]) {
+      const c = clearOf(v, 'roomy')(box.centre) ? box.centre : nearest(v, 'roomy');
+      if (c !== undefined) { fit = { b: v, c }; break; }
+    }
+    // a line already clear by the tight margin stays when nothing roomier fits
+    if (!fit && clearOf(box, 'tight')(box.centre)) continue;
+    const tight = fit ? undefined : nearest(box, 'tight');
+    if (!fit && tight !== undefined) fit = { b: box, c: tight };
+    if (!fit) {
       stuck.push(`the line "${box.label}" at ${(start / fps).toFixed(1)} s covers a head and no height in the safe area is clear of everyone: shorten it or make it smaller (size), or put it on a shot with room above or below the people`);
       continue;
     }
-    action.item = box.move(best);
+    action.item = fit.b.move(fit.c);
     moved += 1;
-    if (box.pinned) notes.push(`the line "${box.label}" at ${(start / fps).toFixed(1)} s was placed on a head; it moved to y ${best.toFixed(2)}`);
+    if (box.pinned) notes.push(`the line "${box.label}" at ${(start / fps).toFixed(1)} s was placed on a head; it moved to y ${fit.c.toFixed(2)}${fit.b === box ? '' : ' and was set smaller'}`);
   }
   return { moved, stuck: stuck.slice(0, 4), notes: notes.slice(0, 4) };
 }
