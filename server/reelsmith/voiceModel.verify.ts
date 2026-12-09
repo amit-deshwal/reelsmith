@@ -3,7 +3,7 @@
 // starts on the sound (measured from the decoded audio), the same script found again, a changed line made alone.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ffmpegBin } from '../media-binaries.ts';
@@ -27,13 +27,15 @@ if (!voiceModelInstalled()) {
   console.log('voiceModel ok (model not installed here: the real synthesis was skipped)');
 } else {
   const out = mkdtempSync(join(tmpdir(), 'rs-voice-out-'));
+  // its own line cache: the shared one already holds these lines after a first run, and then nothing is made
+  const dirs = { ...voiceModelDirs(), lines: join(out, 'lines') };
   try {
     const lines = [
       { text: 'Pune has a trekking community that is completely free.', voice: 'jahnavi' },
       { text: 'No joining fee, only ₹500 for the bus.', voice: 'siddhant' },
       { text: 'See you on the trail!', voice: 'jahnavi' },
     ];
-    const r = await speakVoiceover(lines, { gap: 0.5, outDir: out });
+    const r = await speakVoiceover(lines, { gap: 0.5, outDir: out }, dirs);
     assert.equal(r.cached, false);
     assert.ok(existsSync(join(out, r.name)));
     assert.ok(r.seconds > 5 && r.seconds < 15, `length ${r.seconds}`);
@@ -62,15 +64,17 @@ if (!voiceModelInstalled()) {
       const onset = db.findIndex((v, i) => i >= from && v > peak - 35) / 100;
       assert.ok(Math.abs(onset - l.start) <= 0.1, `"${l.text}" starts at ${l.start.toFixed(2)} s, its sound at ${onset.toFixed(2)} s`);
     }
-    const again = await speakVoiceover(lines, { gap: 0.5, outDir: out });
+    const again = await speakVoiceover(lines, { gap: 0.5, outDir: out }, dirs);
     assert.equal(again.cached, true);
     assert.equal(again.name, r.name);
     assert.deepEqual(again.words, r.words);
     // one line changed: the other two come from the line cache, so only one line is made (and the model loaded once)
-    const edited = await speakVoiceover([lines[0]!, lines[1]!, { text: 'Link in bio, see you on the trail!', voice: 'jahnavi' }], { gap: 0.5, outDir: out });
+    const made = () => readdirSync(dirs.lines).filter((f) => f.endsWith('.wav')).length;
+    assert.equal(made(), 3, 'three lines made');
+    const edited = await speakVoiceover([lines[0]!, lines[1]!, { text: 'Link in bio, see you on the trail!', voice: 'jahnavi' }], { gap: 0.5, outDir: out }, dirs);
     assert.equal(edited.cached, false);
     assert.deepEqual(edited.words.slice(0, 15), r.words.slice(0, 15), 'the kept lines keep their times');
-    assert.ok(edited.ms < r.ms, `one new line (${edited.ms} ms) is faster than three (${r.ms} ms)`);
+    assert.equal(made(), 4, 'only the changed line is made again');
     console.log(`voiceModel ok (${r.seconds.toFixed(1)} s spoken in ${r.ms} ms)`);
   } finally { rmSync(out, { recursive: true, force: true }); }
 }
