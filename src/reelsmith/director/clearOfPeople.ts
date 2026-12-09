@@ -50,17 +50,20 @@ function spanX(item: Add['item'], canvas: Canvas, r: { x: number; w: number }): 
  */
 const SHOTS_PER_LINE = 5;
 
-interface LineBox { x0: number; x1: number; centre: number; half: number; label: string; move: (centre: number) => Add['item'] }
+interface LineBox { x0: number; x1: number; centre: number; half: number; label: string; pinned: boolean; move: (centre: number) => Add['item'] }
 
 /** Where a line sits on the canvas (fractions), and how to move it; null for anything that is not a movable line. */
 function lineBox(item: Add['item'], canvas: Canvas): LineBox | null {
   const props = (item.props ?? {}) as Record<string, unknown>;
-  if (props.rsBehind || props.rsFixedPosition) return null;
+  // a line the plan placed (x/y) is checked too: the agent picks the height without seeing the zoomed frame, and pinned
+  // lines were on faces in both Ghoradeshwar runs of 2026-12-09 (y 0.2 on a photo zooming to 1.52x, y 0.78 on a chest)
+  if (props.rsBehind) return null;
+  const pinned = !!props.rsFixedPosition;
   const label = String(props.text ?? '').replace(/\s+/g, ' ').slice(0, 30);
   if (item.kind === 'text') {
     const box = textBox(item, canvas);
     return {
-      x0: box.x / canvas.width, x1: (box.x + box.w) / canvas.width, centre: (box.y + box.h / 2) / canvas.height, half: box.h / 2 / canvas.height, label,
+      x0: box.x / canvas.width, x1: (box.x + box.w) / canvas.width, centre: (box.y + box.h / 2) / canvas.height, half: box.h / 2 / canvas.height, label, pinned,
       move: (c) => ({ ...item, transform: { ...(item.transform as object | undefined), y: (c - 0.5) * 100 } }) as Add['item'],
     };
   }
@@ -73,14 +76,14 @@ function lineBox(item: Add['item'], canvas: Canvas): LineBox | null {
   const x = Number(props.x ?? 0.5);
   const x0 = props.align === 'left' ? x : props.align === 'right' ? x - w : x - w / 2;
   const h = (lines.length * size * 1.08 + (props.sub ? size * 0.6 : 0)) / canvas.height;
-  return { x0, x1: x0 + w, centre: Number(props.y ?? 0.5), half: h / 2, label, move: (c) => ({ ...item, props: { ...props, y: c } }) as Add['item'] };
+  return { x0, x1: x0 + w, centre: Number(props.y ?? 0.5), half: h / 2, label, pinned, move: (c) => ({ ...item, props: { ...props, y: c } }) as Add['item'] };
 }
 
 /**
  * Moves (in place) each line that covers a person's head. Returns how many moved, and a note for each line that still
  * covers one because no height inside the safe area is clear of everyone (the agent shortens it or casts another shot).
  */
-export async function clearCaptionsOfPeople(actions: AtomicAction[], assets: readonly ShotAsset[], canvas: Canvas, fps: number, find: PeopleFinder): Promise<{ moved: number; stuck: string[] }> {
+export async function clearCaptionsOfPeople(actions: AtomicAction[], assets: readonly ShotAsset[], canvas: Canvas, fps: number, find: PeopleFinder): Promise<{ moved: number; stuck: string[]; notes: string[] }> {
   const byId = new Map(assets.map((a) => [a.id, a]));
   const visuals = actions.filter((a): a is Add => a.type === 'add' && (a.item.kind === 'video' || a.item.kind === 'image'));
   const safe = safeRect(canvas);
@@ -88,6 +91,7 @@ export async function clearCaptionsOfPeople(actions: AtomicAction[], assets: rea
   const seen = new Map<string, ReturnType<PeopleFinder>>();
   let moved = 0;
   const stuck: string[] = [];
+  const notes: string[] = [];
   for (const action of actions) {
     if (action.type !== 'add') continue;
     const box = lineBox(action.item, canvas);
@@ -134,6 +138,7 @@ export async function clearCaptionsOfPeople(actions: AtomicAction[], assets: rea
     }
     action.item = box.move(best);
     moved += 1;
+    if (box.pinned) notes.push(`the line "${box.label}" at ${(start / fps).toFixed(1)} s was placed on a head; it moved to y ${best.toFixed(2)}`);
   }
-  return { moved, stuck: stuck.slice(0, 4) };
+  return { moved, stuck: stuck.slice(0, 4), notes: notes.slice(0, 4) };
 }

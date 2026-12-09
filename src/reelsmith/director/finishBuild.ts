@@ -51,7 +51,7 @@ export async function finishDirectorActions(actions: AtomicAction[], assets: rea
   notes.push(...await voiceClips(actions, api, onProgress));
   notes.push(...await rewindClips(actions, api, fps, onProgress));
   const canvas = actions.find((a): a is Extract<AtomicAction, { type: 'setCanvas' }> => a.type === 'setCanvas');
-  if (canvas) { onProgress?.('Keeping captions off faces'); notes.push(...(await clearCaptionsOfPeople(actions, assets, canvas, fps, findPeople)).stuck); }
+  if (canvas) { onProgress?.('Keeping captions off faces'); const clear = await clearCaptionsOfPeople(actions, assets, canvas, fps, findPeople); notes.push(...clear.stuck, ...clear.notes); }
   if (canvas) notes.push(...await placeCaptionOverlay(actions, assets, canvas, fps, lookAtShot, onProgress));
   notes.push(...await smoothSlowClips(actions, api, fps, onProgress));
   notes.push(...await attachDepthMaps(actions, fps, onProgress));

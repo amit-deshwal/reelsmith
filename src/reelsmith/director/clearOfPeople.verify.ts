@@ -23,7 +23,7 @@ const again = line('t2', "bro said it's a simple trek", 16);
 const kept = line('t3', 'day 1', -30);
 const behind = line('t4', 'TREK', 16, { rsBehind: true });
 const actions = [clip, onBro, again, kept, behind];
-assert.deepEqual(await clearCaptionsOfPeople(actions, assets, canvas, 30, find), { moved: 2, stuck: [] });
+assert.deepEqual(await clearCaptionsOfPeople(actions, assets, canvas, 30, find), { moved: 2, stuck: [], notes: [] });
 const c = 0.5 + yOf(onBro) / 100, half = (96 * 1.2) / 2 / 1920;
 assert.ok(c + half <= 0.55 - 0.02 + 1e-9, `clear above the selfie-taker's face and bro's head (centre ${c.toFixed(3)})`);
 assert.ok(c - half >= 250 / 1920, 'inside the safe area');
@@ -48,10 +48,15 @@ const engine = (id: string, y: number, extra: Record<string, unknown> = {}) =>
   ({ type: 'add', startFrame: 0, item: { id, track: 'T1', kind: 'motion-graphic', name: id, code: TEXT_GRAPHIC_CODE, durationInFrames: 60, width: 1080, height: 1920, props: { text: 'slipped on every single rock\non the way up', fontSize: 100, align: 'left', x: 0.08, y, maxWidth: 0.84, ...extra } } }) as unknown as AtomicAction;
 const pY = (a: AtomicAction) => (a as { item: { props: { y: number } } }).item.props.y;
 const rise = engine('g1', 0.66), placed = engine('g2', 0.66, { rsFixedPosition: true }), other = { ...engine('g3', 0.66), item: { ...(engine('g3', 0.66) as { item: object }).item, code: 'const X = () => null;' } } as unknown as AtomicAction;
-assert.deepEqual(await clearCaptionsOfPeople([clip, rise, placed, other], assets, canvas, 30, find), { moved: 1, stuck: [] });
+const pinnedRun = await clearCaptionsOfPeople([clip, rise, placed, other], assets, canvas, 30, find);
+assert.equal(pinnedRun.moved, 2);
+assert.match(pinnedRun.notes[0]!, /was placed on a head; it moved to y 0\.\d\d/);
 const gh = (2 * 100 * 1.08) / 2 / 1920;
 assert.ok(pY(rise) + gh <= 0.55 - 0.02 + 1e-9 && pY(rise) - gh >= 250 / 1920, `the engine line clears both heads inside the safe area (y ${pY(rise).toFixed(3)})`);
-assert.equal(pY(placed), 0.66, 'a line the plan placed itself stays');
+assert.equal(pY(placed), pY(rise), 'a line the plan placed on a head moves like any other (the agent cannot see the zoomed frame)');
+const pinnedClear = engine('g4', 0.2, { rsFixedPosition: true });
+await clearCaptionsOfPeople([clip, pinnedClear], assets, canvas, 30, find);
+assert.equal(pY(pinnedClear), 0.2, 'a placed line clear of everyone stays where the plan put it');
 assert.equal(pY(other), 0.66, 'another motion graphic is not a line');
 
 // a line over a run of cuts sits on several shots: the heads of each are cleared, not only the longest shot's
@@ -101,10 +106,10 @@ console.log('clearOfPeople.verify: ok');
   const lower: FoundPerson = { x: 0.1, y: 0.56, w: 0.8, h: 0.4, score: 0.9, face: { x: 0.1, y: 0.56, w: 0.8, h: 0.24 } };
   const squeezed = line('sq', "bro said it's a simple trek", 10);
   const r = await clearCaptionsOfPeople([clip, squeezed], assets, canvas, 30, async () => [upper, lower]);
-  assert.deepEqual(r, { moved: 1, stuck: [] });
+  assert.deepEqual(r, { moved: 1, stuck: [], notes: [] });
   const sc = 0.5 + yOf(squeezed) / 100;
   assert.ok(sc - half >= 0.45 - 1e-9 && sc + half <= 0.54 + 1e-9, `in the tight gap between the faces (centre ${sc.toFixed(3)})`);
   // already clear by the tight margin and nowhere roomier: it stays
   const stays = line('st', "bro said it's a simple trek", 0);
-  assert.deepEqual(await clearCaptionsOfPeople([clip, stays], assets, canvas, 30, async () => [upper, lower]), { moved: 0, stuck: [] });
+  assert.deepEqual(await clearCaptionsOfPeople([clip, stays], assets, canvas, 30, async () => [upper, lower]), { moved: 0, stuck: [], notes: [] });
 }
