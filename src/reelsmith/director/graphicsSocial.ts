@@ -153,7 +153,8 @@ export const STICKER_CODE = graphicComponent('Sticker', String.raw`
   const stickers = list.map((s, i) => {
     const since = t - (i === 0 ? 0.05 : beatAt(i * every));
     if (since < 0) return null;
-    const spot = i === 0 && P.x != null && P.x >= 0 ? [P.x, P.y != null && P.y >= 0 ? P.y : spots[0][1]] : spots[(i + (P.seed || 0)) % spots.length];
+    // spots: set after the build, where each sticker is clear of people's heads (clearOfPeople.ts)
+    const spot = Array.isArray(P.spots) && P.spots[i] ? P.spots[i] : i === 0 && P.x != null && P.x >= 0 ? [P.x, P.y != null && P.y >= 0 ? P.y : spots[0][1]] : spots[(i + (P.seed || 0)) % spots.length];
     const rest = (hash(i + 2) - 0.5) * 24;
     const pop = backOut(since / 0.32);
     const wig = Math.sin(t * 6 + i * 2) * 3 * clamp(since / 0.5, 0, 1);

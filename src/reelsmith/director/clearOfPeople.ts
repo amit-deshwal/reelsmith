@@ -5,12 +5,14 @@
 // says so. Lines drawn by the text engine (rise-lines, typewriter, shine, slam...: most of the director's styles) are
 // motion graphics, not text items: they were skipped here, and "a line on someone's head" was the most common defect
 // the critic named (25 of 89 over 24 runs to 2026-11-07). They are moved the same way, by their `y`.
+// The sticker graphic's stickers are moved too, each to the nearest clear spot (stickerSpots.ts).
 import type { AtomicAction } from '../../editor/reducerActions';
 import { safeRect, textBox } from '../safeZone';
 import { focusBand, scaleRange } from '../titleClear';
 import { headOf, type PeopleFinder } from './aimMarkers';
 import type { AimShot } from './graphics';
 import { TEXT_GRAPHIC_CODE } from './textGraphic';
+import { clearStickerSpots } from './stickerSpots';
 
 type Canvas = { width: number; height: number };
 type Add = Extract<AtomicAction, { type: 'add' }>;
@@ -92,19 +94,14 @@ export async function clearCaptionsOfPeople(actions: AtomicAction[], assets: rea
   let moved = 0;
   const stuck: string[] = [];
   const notes: string[] = [];
-  for (const action of actions) {
-    if (action.type !== 'add') continue;
-    const box = lineBox(action.item, canvas);
-    if (!box) continue;
-    const start = action.startFrame ?? 0, end = start + action.item.durationInFrames;
+  /** The heads under [start, end): in the first shot, then the longest of the rest (SHOTS_PER_LINE), on the canvas. */
+  const headsUnder = async (start: number, end: number) => {
     const all = visuals
       .map((v) => ({ v, from: Math.max(start, v.startFrame ?? 0), to: Math.min(end, (v.startFrame ?? 0) + v.item.durationInFrames) }))
       .filter((x) => x.to > x.from)
       .sort((a, b) => a.from - b.from || (b.to - b.from) - (a.to - a.from));
-    // the first shot under the line, then the longest of the rest
     const unders = [...(all.length ? [all[0]!] : []), ...all.slice(1).sort((a, b) => (b.to - b.from) - (a.to - a.from))].slice(0, SHOTS_PER_LINE);
-    // the heads the line could cover in every shot it sits on: those under it side to side, as vertical bands of the canvas
-    const bands: Array<{ tight: readonly [number, number]; roomy: readonly [number, number] }> = [];
+    const heads: Array<{ x: [number, number]; band: [number, number]; fh: number }> = [];
     for (const under of unders) {
       const asset = byId.get(String(under.v.item.sourceAssetId ?? ''));
       if (!asset?.width || !asset.height || !asset.src) continue;
@@ -117,12 +114,30 @@ export async function clearCaptionsOfPeople(actions: AtomicAction[], assets: rea
         const head = headOf(p, shot);
         const x = spanX(under.v.item, canvas, head);
         const band = focusBand(under.v.item as never, canvas, head);
-        if (!band || !x || x[1] <= box.x0 || x[0] >= box.x1) continue;
-        const mid = focusBand(under.v.item as never, canvas, head, false);
-        const fh = mid ? mid[1] - mid[0] : 0;
-        bands.push({ tight: [band[0] - MARGIN, band[1] + MARGIN], roomy: [band[0] - Math.max(MARGIN, ROOM_ABOVE * fh), band[1] + Math.max(MARGIN, ROOM_BELOW * fh)] });
+        const m = focusBand(under.v.item as never, canvas, head, false);
+        if (band && x) heads.push({ x, band, fh: m ? m[1] - m[0] : 0 });
       }
     }
+    return heads;
+  };
+  const roomy = (h: { band: [number, number]; fh: number }): [number, number] => [h.band[0] - Math.max(MARGIN, ROOM_ABOVE * h.fh), h.band[1] + Math.max(MARGIN, ROOM_BELOW * h.fh)];
+  for (const action of actions) {
+    if (action.type !== 'add') continue;
+    const start = action.startFrame ?? 0, end = start + action.item.durationInFrames;
+    const props = (action.item.props ?? {}) as Record<string, unknown>;
+    if (action.item.kind === 'motion-graphic' && props.rsGraphic === 'sticker' && Array.isArray(props.items)) {
+      const heads = (await headsUnder(start, end)).map((h) => ({ x: [h.x[0] - MARGIN, h.x[1] + MARGIN] as const, y: roomy(h) }));
+      const r = clearStickerSpots(props.items.map(String), props, heads, canvas, { top: safeTop, bottom: safeBottom, left: safe.x / canvas.width, right: (safe.x + safe.w) / canvas.width });
+      if (r.spots) { action.item = { ...action.item, props: { ...props, spots: r.spots } } as Add['item']; moved += 1; }
+      if (r.stuck.length) stuck.push(`the sticker${r.stuck.length > 1 ? 's' : ''} ${r.stuck.map((t) => `"${t}"`).join(', ')} at ${(start / fps).toFixed(1)} s cover${r.stuck.length > 1 ? '' : 's'} a head and no spot in the safe area is clear: use fewer or smaller stickers (size), or put them on a shot with room around the people`);
+      continue;
+    }
+    const box = lineBox(action.item, canvas);
+    if (!box) continue;
+    // the heads the line could cover in every shot it sits on: those under it side to side, as vertical bands of the canvas
+    const bands = (await headsUnder(start, end))
+      .filter((h) => h.x[1] > box.x0 && h.x[0] < box.x1)
+      .map((h) => ({ tight: [h.band[0] - MARGIN, h.band[1] + MARGIN] as const, roomy: roomy(h) }));
     const { centre, half } = box;
     const clearOf = (k: 'tight' | 'roomy') => (c: number) => bands.every((b) => c + half <= b[k][0] || c - half >= b[k][1]);
     if (!bands.length || clearOf('roomy')(centre)) continue;
