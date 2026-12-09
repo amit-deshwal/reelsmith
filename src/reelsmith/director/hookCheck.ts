@@ -90,7 +90,7 @@ export function hookWords(plan: ReelPlan, firstSectionSec: number): string {
  * The plan rules 'hook-words' (the hook scored again: the real Goa run's treatment hook "GOA. THE BOYS. NO PLAN." passed
  * and the plan shortened it to "GOA WITH THE BOYS", 3 of 5, after a words-per-second finding) and 'bait'.
  */
-export function planHookViolations(plan: ReelPlan, firstSectionSec: number, input: { hookContext?: string; quoteUser?: boolean }): PlanViolation[] {
+export function planHookViolations(plan: ReelPlan, firstSectionSec: number, input: { hookContext?: string; quoteUser?: boolean; clips?: ReadonlyArray<{ n: number; soft?: boolean }>; clipNumber?: (ref: string) => number | undefined }): PlanViolation[] {
   const out: PlanViolation[] = [];
   if (!plan.shotList && !input.quoteUser && input.hookContext !== undefined && plan.sections.length) {
     const words = hookWords(plan, firstSectionSec);
@@ -99,7 +99,9 @@ export function planHookViolations(plan: ReelPlan, firstSectionSec: number, inpu
   }
   // the hook shown whole opens on a small picture between blurred bands: in the Ghoradeshwar run of 2026-12-09 a
   // landscape push-up clip read as "tiny, distant, inside blurry grey bars" and stopped no one (stopScroll 2/5)
-  if (!plan.shotList && plan.sections[0]?.fit === 'whole') out.push({ rule: 'hook-fit', sections: [0], issue: 'section 0 is fit "whole": the reel opens on a small picture between blurred bands, the weakest first frame a scroller can see', fix: 'open on a tall shot that fills the frame (a portrait clip or photo, or a landscape shot whose subject stays in the middle third) and keep fit "whole" for a later section' });
+  // a clip too small to fill the frame is shown whole anyway (fit 'auto'): the same small picture (run of 2026-12-09, #13)
+  const soft = (plan.sections[0]?.clips ?? []).filter((ref) => input.clips?.find((c) => c.n === input.clipNumber?.(ref))?.soft);
+  if (!plan.shotList && (plan.sections[0]?.fit === 'whole' || soft.length)) out.push({ rule: 'hook-fit', sections: [0], issue: plan.sections[0]?.fit === 'whole' ? 'section 0 is fit "whole": the reel opens on a small picture between blurred bands, the weakest first frame a scroller can see' : `${soft.slice(0, 4).join(', ')} in section 0 ${soft.length > 1 ? 'are videos' : 'is a video'} too small to fill the frame (enlarged over 2x): the build shows ${soft.length > 1 ? 'them' : 'it'} whole between blurred bands, the weakest first frame a scroller can see`, fix: 'open on a tall shot that fills the frame (a portrait clip or photo, or a landscape shot whose subject stays in the middle third) and keep fit "whole" and small clips for a later section' });
   const lines = [...plan.sections.map((s, k) => ({ text: s.text, k })), ...(plan.overlays ?? []).map((o) => ({ text: o.text, k: o.from }))];
   const bad = lines.filter((l) => l.text && BAIT.test(l.text.replace(/[*/]/g, ' ')));
   if (bad.length) out.push({ rule: 'bait', sections: [...new Set(bad.map((l) => l.k))].sort((a, b) => a - b), issue: `engagement bait (Instagram demotes it): ${bad.slice(0, 3).map((l) => `"${l.text}" (section ${l.k})`).join(', ')}`, fix: 'ask for something real instead ("dates in bio", "WhatsApp link in bio"), or end on the payoff with no ask' });

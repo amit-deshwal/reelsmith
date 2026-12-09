@@ -43,7 +43,7 @@ export interface ValidateInput {
   /** the song's tempo (no beat rules without one) */
   bpm?: number;
   /** the numbered clip list: n (the "#n"), its length and its features (for near-identical clips) */
-  clips: ReadonlyArray<{ n: number; seconds: number; features?: ClipFeatures | null; shape?: 'portrait' | 'landscape' | 'square'; /** the clip shows people (its shot tags, or a face found) */ people?: boolean; /** RS-1271 (5): its shot tags say a group of people (undefined: not tagged) */ group?: boolean }>;
+  clips: ReadonlyArray<{ n: number; seconds: number; features?: ClipFeatures | null; shape?: 'portrait' | 'landscape' | 'square'; /** the clip shows people (its shot tags, or a face found) */ people?: boolean; /** RS-1271 (5): its shot tags say a group of people (undefined: not tagged) */ group?: boolean; /** too small to fill the frame: the build shows it whole over a blur */ soft?: boolean }>;
   /** the rate the clip features count frames at (the timeline's; default 30) */
   fps?: number;
   /** "#n", "#n@t" or an assetId → its list number */
