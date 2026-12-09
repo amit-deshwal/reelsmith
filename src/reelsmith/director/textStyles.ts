@@ -82,6 +82,8 @@ function engine(ctx: TextContext, look: Look, extra: Partial<TextGraphicProps> =
     // a line the plan placed itself stays there: off-face passes leave it, and a line behind the person is not pulled
     // back to head height (three fix rounds went on a `y` that did nothing, run of 2026-11-06)
     ...(num(ctx.params.x, -1) >= 0 || num(ctx.params.y, -1) >= 0 ? { rsFixedPosition: true } : {}),
+    // the reel's first frame shows the line's first word whole (the autoplay picture had it at half size, mid-pop)
+    ...(ctx.start === 0 ? { firstIn: true } : {}),
   };
   if (props.stagger === undefined) delete (props as Partial<TextGraphicProps>).stagger;
   ctx.emit({

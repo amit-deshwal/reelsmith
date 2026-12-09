@@ -207,4 +207,5 @@ export const TREK_ROUTE_CODE = graphicComponent('TrekRoute', String.raw`
     h('div', { style: { fontFamily: 'Space Mono', fontWeight: 700, fontSize: S * 0.026, letterSpacing: '0.28em', color: 'rgba(255,255,255,0.88)', marginTop: S * 0.012 } }, String(P.sub || 'ON THE TRAIL').toUpperCase())));
   return h(AbsoluteFill, { style: { overflow: 'hidden', background: '#e8e4d8', opacity: mapIn } },
     h(Img, { src: G.map.src, style: mapStyle }), vignette(0.45), routeSvg, stopsDrawn.slice(0, 1), summit,
-    h('div', { style: { opacity: leave } }, hiker), top, heightCard, credit(G.credit));`);
+    // the credit goes under the height card: at its usual place it sat on the route and the summit pill (2026-12-09)
+    h('div', { style: { opacity: leave } }, hiker), top, heightCard, credit(G.credit, heightCard ? 0.8 : undefined));`);

@@ -142,9 +142,11 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
   const bases = (section: number) => { const r = ranges[section]; return r ? actions.slice(r[0], r[1]).filter((a): a is AtomicAction & Add => isFootage(a) && a.item.track === 'V2').sort((x, y) => x.startFrame - y.startFrame) : []; };
   const firstBase = (section: number) => bases(section)[0];
   const lastBase = (section: number) => bases(section).at(-1);
-  const clipText = (section: number, effect: { assetId: string; overrides: Record<string, number> }, text: string, fxId: string) => {
+  // `from`: the frame the text comes on. An effect's clock is its clip's, so a later shot under the same text is told how
+  // long the text has been on (`since`): a sky title over a cut section rose again on every cut (Ghoradeshwar 2026-12-09)
+  const clipText = (section: number, effect: { assetId: string; overrides: Record<string, number> }, text: string, fxId: string, from: number) => {
     let any = false;
-    onClips(section, true, (item) => { any = true; return { ...item, props: { ...(item.props ?? {}), rsFxText: text }, effects: [...((item.effects as unknown[]) ?? []), { id: fxId, assetId: effect.assetId, overrides: { ...effect.overrides } }] }; });
+    onClips(section, true, (item, at) => { any = true; const since = Math.max(0, (at - from) / fps); return { ...item, props: { ...(item.props ?? {}), rsFxText: text }, effects: [...((item.effects as unknown[]) ?? []), { id: fxId, assetId: effect.assetId, overrides: { ...effect.overrides, ...(since > 0 ? { since: Math.round(since * 1000) / 1000 } : {}) } }] }; });
     if (!any) warnings.push(`sections[${section}]: "${text}" needs full-frame footage under it (this move has none); not shown.`);
   };
   let lastClips = new Set<string>();
@@ -254,7 +256,9 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
         momentUse.push({ section: i, assetId: clip.baseAssetId ?? clip.assetId, inFrame: m.inFrame, frames });
         return m;
       },
-      emit: (a) => actions.push(a.type === 'add' ? { ...a, item: withSpeed({ ...a.item, props: { ...(a.item.props ?? {}), rsSection: `${i + 1}-${move.id}`, ...(s.fit === 'whole' && (a.item.kind === 'video' || a.item.kind === 'image') ? { rsFit: 'blur' } : {}) } }, s.speed) } as AtomicAction : a),
+      // the hook fills the frame even with a clip too small to fill it sharply: a soft picture of the action beats the
+      // same clip small between blurred bands (the Ghoradeshwar push-ups, 2026-12-09); later sections keep fit 'auto'
+      emit: (a) => actions.push(a.type === 'add' ? { ...a, item: withSpeed({ ...a.item, props: { ...(a.item.props ?? {}), rsSection: `${i + 1}-${move.id}`, ...((a.item.kind === 'video' || a.item.kind === 'image') ? (s.fit === 'whole' ? { rsFit: 'blur' } : i === 0 ? { rsFit: 'fill' } : {}) : {}) } }, s.speed) } as AtomicAction : a),
       warn: (m) => warnings.push(`sections[${i}] (${move.id}): ${m}`),
     });
     // the section's own line
@@ -286,7 +290,7 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
       // look effect ids keep their look_ prefix so the Looks panel can replace them later
       ...lookList.map((e) => ({ ...e, overrides: { ...e.overrides } })),
     ] }));
-    if (s.text && r!.style && isClipTextStyle(r!.style)) clipText(i, r!.style.clipEffect({ W, H, fps, start, end, beats: b1 - b0, text: styleText(r!.style.id, s.text), params: r!.textParams, seed: seed + i, beatFrame: frame, id, lane: () => 'T1', emit: () => {}, warn: () => {} }), s.text, id('textfx'));
+    if (s.text && r!.style && isClipTextStyle(r!.style)) clipText(i, r!.style.clipEffect({ W, H, fps, start, end, beats: b1 - b0, text: styleText(r!.style.id, s.text), params: r!.textParams, seed: seed + i, beatFrame: frame, id, lane: () => 'T1', emit: () => {}, warn: () => {} }), s.text, id('textfx'), start);
     // the way in from the section before
     if (s.transition && i > 0) {
       const lastPrev = lastBase(i - 1);
@@ -326,7 +330,7 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
     const b = frame(spans[o.to]!.b1);
     const params = resolveParams(style.params, o.params, `overlays[${k}]`, warnings);
     if (isClipTextStyle(style)) {
-      for (let sct = o.from; sct <= o.to; sct += 1) clipText(sct, style.clipEffect({ W, H, fps, start: a, end: b, beats: 0, text: styleText(style.id, o.text), params, seed, beatFrame: frame, id: (...p) => stableId('rs-dir', tag, seed, 'overlay', k, ...p), lane: () => 'T1', emit: () => {}, warn: () => {} }), o.text, stableId('rs-dir', tag, seed, 'overlay', k, sct));
+      for (let sct = o.from; sct <= o.to; sct += 1) clipText(sct, style.clipEffect({ W, H, fps, start: a, end: b, beats: 0, text: styleText(style.id, o.text), params, seed, beatFrame: frame, id: (...p) => stableId('rs-dir', tag, seed, 'overlay', k, ...p), lane: () => 'T1', emit: () => {}, warn: () => {} }), o.text, stableId('rs-dir', tag, seed, 'overlay', k, sct), a);
       return;
     }
     if (style.id === BAND_STYLE_ID) {

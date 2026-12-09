@@ -386,6 +386,32 @@ assert.ok(volumes(music).every((v) => v === 0), 'under a song the clips are mute
   const shots = ((assemble({ recipe: directorRecipe(fp), clips, music, texts: {}, params: {}, seed: 5, plan: fp }).action?.actions ?? []) as any[]).filter((x) => x.type === 'add' && (x.item.kind === 'video' || x.item.kind === 'image'));
   assert.ok(shots.filter((x) => x.item.props?.rsSection?.startsWith('1-')).every((x) => x.item.props.rsFit === 'blur'));
   assert.ok(shots.filter((x) => !x.item.props?.rsSection?.startsWith('1-')).every((x) => x.item.props?.rsFit === undefined));
+  // the hook without a fit crops to fill (rsFit 'fill'), even a clip too small to fill sharply; later sections stay 'auto'
+  const hooked = parsePlan({ ratio: '9:16', music: 'song', sections: [{ move: 'hold', beats: 4, text: 'bro, PT on a hilltop?', textStyle: 'pop-words' }, { move: 'hold', beats: 4, text: 'full attendance', textStyle: 'pop-words' }] });
+  assert.ok(hooked.ok);
+  const hs = ((assemble({ recipe: directorRecipe((hooked as { plan: ReelPlan }).plan), clips, music, texts: {}, params: {}, seed: 5, plan: (hooked as { plan: ReelPlan }).plan }).action?.actions ?? []) as any[]).filter((x) => x.type === 'add' && (x.item.kind === 'video' || x.item.kind === 'image'));
+  assert.ok(hs.filter((x) => x.item.props?.rsSection?.startsWith('1-')).every((x) => x.item.props.rsFit === 'fill'));
+  assert.ok(hs.filter((x) => !x.item.props?.rsSection?.startsWith('1-')).every((x) => x.item.props?.rsFit === undefined));
+  // the line on from frame 0 shows its first word whole there (firstIn); a later line pops in
+  const lines = ((assemble({ recipe: directorRecipe((hooked as { plan: ReelPlan }).plan), clips, music, texts: {}, params: {}, seed: 5, plan: (hooked as { plan: ReelPlan }).plan }).action?.actions ?? []) as any[]).filter((x) => x.type === 'add' && x.item.props?.preset === 'pop-words');
+  assert.deepEqual(lines.map((x) => [x.startFrame === 0, x.item.props.firstIn === true]), [[true, true], [false, false]]);
+}
+// a sky title over a cut section: each later shot is told how long the title has been on (since), so it does not rise
+// again on every cut (Ghoradeshwar 2026-12-09); the same for an overlay carried over two sections
+{
+  const sky = parsePlan({ ratio: '9:16', music: 'song', sections: [{ move: 'hold', beats: 4 }, { move: 'cut', beats: 8, params: { every: 2 }, clips: ['ridge', 'fort', 'trail', 'group'], text: 'Harishchandragad', textStyle: 'landscape-title' }, { move: 'hold', beats: 4, clips: ['fort'] }], overlays: [{ text: 'Ghorawadeshwar', style: 'landscape-title', from: 1, to: 2 }] });
+  assert.ok(sky.ok);
+  const acts = ((assemble({ recipe: directorRecipe((sky as { plan: ReelPlan }).plan), clips, music, texts: {}, params: {}, seed: 5, plan: (sky as { plan: ReelPlan }).plan }).action?.actions ?? []) as any[]);
+  const shots = acts.filter((x) => x.type === 'add' && (x.item.kind === 'video' || x.item.kind === 'image') && (x.item.effects ?? []).some((e: any) => e.assetId === 'builtin:fx-text-scenery')).sort((a, b) => a.startFrame - b.startFrame);
+  const cut = shots.filter((x) => x.item.props?.rsSection?.startsWith('2-'));
+  assert.ok(cut.length >= 3, 'the cut section has its shots');
+  const sinceOf = (x: any) => x.item.effects.filter((e: any) => e.assetId === 'builtin:fx-text-scenery').map((e: any) => e.overrides.since);
+  cut.slice(1).forEach((x: any) => sinceOf(x).forEach((v: number) => assert.ok(Math.abs(v - (x.startFrame - cut[0].startFrame) / fps) < 0.01 || v > (x.startFrame - cut[0].startFrame) / fps, 'since counts from the title start')));
+  const later = cut.slice(1).flatMap((x: any) => x.item.effects.filter((e: any) => e.assetId === 'builtin:fx-text-scenery'));
+  assert.ok(later.length && later.every((e: any) => e.overrides.since > 0), 'later shots pick the title up');
+  assert.ok(cut[0].item.effects.filter((e: any) => e.assetId === 'builtin:fx-text-scenery').every((e: any) => e.overrides.since === undefined), 'the first shot rises');
+  const last = shots.find((x) => x.item.props?.rsSection?.startsWith('3-'))!;
+  assert.ok(last.item.effects.some((e: any) => e.assetId === 'builtin:fx-text-scenery' && e.overrides.since > 2), 'the overlay goes on into the next section');
 }
 // RS-1272 (5): the plan rule's list of moves a transition cannot reach is exactly the moves the build drops it for
 {

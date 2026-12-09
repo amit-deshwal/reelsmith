@@ -42,6 +42,11 @@ export interface TextGraphicProps {
   rsFixedPosition?: boolean;
   /** bounce of popping units, 1 = the preset's own (the tone's motion rule sets it, RS-1219) */
   overshoot?: number;
+  /**
+   * the line is on from the reel's first frame: its first word (or letter, or line) is already in, so the autoplay's
+   * first picture shows a word at full size, not at half size mid-pop (hook frame 0, Ghoradeshwar 2026-12-09)
+   */
+  firstIn?: boolean;
 }
 
 export const TEXT_GRAPHIC_CODE = String.raw`const DirectorText = ({ item }) => {
@@ -89,7 +94,7 @@ export const TEXT_GRAPHIC_CODE = String.raw`const DirectorText = ({ item }) => {
   units.forEach((u) => { u.k = u.space ? Math.max(0, k - 1) : k++; });
   const count = Math.max(1, k);
   const stagger = P.stagger != null ? P.stagger : Math.min(0.08, (enter * 0.7) / count);
-  const startOf = (u) => (P.beats && P.beats[u.k] != null ? P.beats[u.k] : u.k * stagger);
+  const startOf = (u) => (P.firstIn && u.k === 0 ? -enter : P.beats && P.beats[u.k] != null ? P.beats[u.k] : u.k * stagger);
 
   // a marker needs dark letters on a bright stroke (and no shadow): white on yellow can't be read
   const lum = (c) => { const m = /^#?([0-9a-f]{6})/i.exec(String(c || '')); if (!m) return 1; const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };

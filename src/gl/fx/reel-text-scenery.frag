@@ -12,6 +12,7 @@ uniform float u_size;          // title height as a share of the frame height
 uniform float u_opacity;
 uniform float u_rise;          // seconds the title takes to rise into place
 uniform float u_delay;         // seconds before it starts
+uniform float u_since;         // seconds the title was already on before this clip (a later shot of the same title)
 uniform float u_outline;       // 1 hollow outline, 0 solid
 uniform float u_sky;           // how readily a pixel counts as sky (0 strict .. 1 loose)
 in vec2 v_texCoord;
@@ -32,7 +33,7 @@ float skyness(vec2 uv) {
 void main() {
   vec2 uv = v_texCoord;
   vec4 base = texture(u_input, uv);
-  float p = clamp((u_time - u_delay) / max(0.05, u_rise), 0.0, 1.0);
+  float p = clamp((u_time + u_since - u_delay) / max(0.05, u_rise), 0.0, 1.0);
   float e = 1.0 - pow(1.0 - p, 3.0);
   float h = u_size;
   float w = h * u_textAspect * (u_resolution.y / u_resolution.x);

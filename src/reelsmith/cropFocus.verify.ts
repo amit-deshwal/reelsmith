@@ -88,4 +88,8 @@ assert.ok(autoFor(4000, 3000)!.transform && !autoFor(4000, 3000)!.backgroundFill
 assert.ok(autoFor(1920, 1080, 'video')!.transform, '1080p landscape video (1.8x): crop to fill');
 assert.ok(autoFor(800, 600)!.backgroundFill === true && !autoFor(800, 600)!.transform, 'small 800x600 photo (3.2x): blurred fit');
 assert.ok(autoFor(1280, 720, 'video')!.backgroundFill === true, '720p landscape video (2.7x): blurred fit');
+// a director hook (rsFit 'fill') crops even a clip too small to fill sharply: the 1024x576 push-ups opened small between blur bands
+const hookShot = withCropFocus([{ type: 'add', startFrame: 0, item: { id: 'h', track: 'V2', kind: 'video', name: 'h', src: '/h', sourceAssetId: 'h', durationInFrames: 30, props: { rsFit: 'fill' } } }],
+  [{ ...clip, assetId: 'h', kind: 'video', width: 1024, height: 576, sourceAnalysis: undefined }], { width: 1080, height: 1920 }, 'auto')[0]!;
+assert.ok(hookShot.type === 'add' && hookShot.item.transform && !hookShot.item.backgroundFill, 'hook: small clip cropped to fill');
 console.log('cropFocus.verify: ok');

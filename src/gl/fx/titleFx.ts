@@ -39,6 +39,8 @@ export const TITLE_FX_EFFECTS: Record<string, FxDef> = {
       { key: 'opacity', label: 'Opacity', default: 0.75, min: 0.1, max: 1, step: 0.01 },
       { key: 'rise', label: 'Rise (seconds)', default: 1.8, min: 0.2, max: 5, step: 0.05 },
       { key: 'delay', label: 'Delay (seconds)', default: 0.2, min: 0, max: 5, step: 0.05 },
+      // a title carried over several shots: the later shots pick it up where it is, not rising again from below
+      { key: 'since', label: 'Already on for (seconds, later shots of one title)', default: 0, min: 0, max: 600, step: 0.05 },
       { key: 'outline', label: 'Hollow outline (1) or solid (0)', default: 1, min: 0, max: 1, step: 1 },
       { key: 'sky', label: 'How easily the picture counts as sky', default: 0.5, min: 0, max: 1, step: 0.01 },
     ],

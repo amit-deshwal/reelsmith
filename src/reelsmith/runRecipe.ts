@@ -324,8 +324,10 @@ export function withCropFocus(actions: AtomicAction[], clips: AssemblyClip[], ca
     const flaws = clip.sourceAnalysis?.flaws;
     const content = flaws?.content ? fillTransformForContent(clip.width ?? 0, clip.height ?? 0, canvas.width, canvas.height, flaws.content) : null;
     const fill = content ?? fillTransformForFocus(clip.width ?? 0, clip.height ?? 0, canvas.width, canvas.height, focus);
-    // a director section with fit 'whole' (rsFit) shows its shots uncropped over a blurred copy, whatever the reel's setting
-    const blur = !!fill && !content && ((action.item.props as { rsFit?: unknown } | undefined)?.rsFit === 'blur' || usesBlurFit(fit, clip.width ?? 0, clip.height ?? 0, canvas, fill.scale));
+    // a director section with fit 'whole' (rsFit 'blur') shows its shots uncropped over a blurred copy, and its hook (rsFit
+    // 'fill') crops to fill, whatever the reel's setting
+    const rsFit = (action.item.props as { rsFit?: unknown } | undefined)?.rsFit;
+    const blur = !!fill && !content && rsFit !== 'fill' && (rsFit === 'blur' || usesBlurFit(fit, clip.width ?? 0, clip.height ?? 0, canvas, fill.scale));
     // RS-1286: a shaky clip from another phone is steadied after the compile (steadyClips.ts)
     const shaky = action.item.kind === 'video' && isShaky(flaws);
     return { ...action, item: { ...action.item,

@@ -285,16 +285,7 @@ console.log('validatePlan.verify: ok');
     { move: 'zoom-punch', beats: 4, clips: ['#1', '#2'], ...(fit0 ? { fit: fit0 } : {}) }, { move: 'cut', beats: 8, clips: ['#3@0'], ...(fit1 ? { fit: fit1 } : {}) }] });
   const rule = (plan: any) => validatePlan({ ...base, plan }).filter((x) => x.rule === 'hook-fit');
   assert.deepEqual(rule(hf('whole')).map((v) => v.sections), [[0]]);
-  assert.match(rule(hf('whole'))[0]!.fix, /keep fit "whole" and small clips for a later section/);
+  assert.match(rule(hf('whole'))[0]!.fix, /keep fit "whole" for a later section/);
   assert.deepEqual(rule(hf(undefined, 'whole')), []);
   assert.deepEqual(rule(hf('whole', undefined, { shotList: true })), []);
-}
-// a hook cast from a clip too small to fill the frame (the 1024x576 push-up video) is refused like fit whole
-{
-  const softClips = clips.map((c, i) => ({ ...c, ...(i === 0 ? { soft: true } : {}) }));
-  const sp = (c0: string): any => ({ version: 1, ratio: '9:16', sections: [{ move: 'zoom-punch', beats: 4, clips: [c0, '#2'] }, { move: 'cut', beats: 8, clips: ['#1@0'] }] });
-  const r = validatePlan({ ...base, clips: softClips, plan: sp('#1@3') }).filter((x) => x.rule === 'hook-fit');
-  assert.equal(r.length, 1);
-  assert.match(r[0]!.issue, /#1@3 in section 0 is a video too small to fill the frame/);
-  assert.deepEqual(validatePlan({ ...base, clips: softClips, plan: sp('#3') }).filter((x) => x.rule === 'hook-fit'), [], 'a small clip later in the reel is fine');
 }
