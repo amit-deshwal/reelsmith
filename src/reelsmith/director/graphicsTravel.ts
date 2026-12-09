@@ -172,7 +172,8 @@ export const CHAPTER_BAR_CODE = graphicComponent('ChapterBar', String.raw`
   const starts = Array.isArray(P.sections) && P.sections.length ? P.sections : [0];
   const n = starts.length;
   const ends = starts.map((s, i) => (i + 1 < n ? starts[i + 1] : total));
-  const y = H * (tall ? 0.115 : 0.06);
+  // under Instagram's top bar on 9:16 (the safe area starts 250 of 1920 px down): at 0.115 the bars sat in it
+  const y = H * (tall ? 0.14 : 0.06);
   const x0 = W * 0.05, x1 = W * 0.95, gap = W * 0.01;
   const segW = (x1 - x0 - gap * (n - 1)) / n;
   const bh = Math.max(4, S * 0.006);
