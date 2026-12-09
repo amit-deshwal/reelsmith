@@ -128,3 +128,11 @@ console.log('clearOfPeople.verify: ok');
   assert.ok(props.y - half >= 0.703 + 0.045 - 1e-9, `clear of his chin with room (y ${props.y.toFixed(3)})`);
   assert.ok(props.y + half <= 1 - 360 / 1920 + 1e-9, 'inside the safe area');
 }
+// a photo stack: six photos dropped in under one line, the last held shortest; its head is looked at too
+{
+  const stack = [0, 1, 2, 3, 4, 5].map((k) => ({ type: 'add', startFrame: k * 10, item: { id: `ps${k}`, track: 'V1', kind: 'image', name: 'p', src: '/p', sourceAssetId: `p${k}`, durationInFrames: 120 - k * 10, width: 1080, height: 1920 } }) as unknown as AtomicAction);
+  const photos = [0, 1, 2, 3, 4, 5].map((k) => ({ id: `p${k}`, src: `/media/uploads/p${k}.jpg`, kind: 'image', width: 1080, height: 1920 }));
+  const top = line('stack', 'same time next Sunday?', -20);
+  const r = await clearCaptionsOfPeople([...stack, top], photos, canvas, 30, async (shot: { src: string }) => (shot.src.includes('p5') ? [{ x: 0.3, y: 0.25, w: 0.4, h: 0.6, score: 0.9, face: { x: 0.42, y: 0.27, w: 0.16, h: 0.06 } }] : []));
+  assert.equal(r.moved, 1, 'the last photo of the stack counts');
+}

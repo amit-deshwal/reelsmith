@@ -51,8 +51,10 @@ function spanX(item: Add['item'], canvas: Canvas, r: { x: number; w: number }): 
  * Shots under one line that are looked at (the first, then the longest): a line over a run of cuts sits on several.
  * RS-1271 (7): three of the longest missed the Goa hook's car selfie, one of five equal zoom-punch shots, where "GOA
  * TRIP WITH THE BOYS" crossed a man's eyes at 1.1 s. A hook burst is five shots; the first is what a scroller sees.
+ * A photo stack drops six photos under one line, the last (held shortest) on top at the end: with five looked at, it was
+ * the one skipped and "same time next Sunday?" sat on its tallest man's head (Ghoradeshwar, 2026-12-09).
  */
-const SHOTS_PER_LINE = 5;
+const SHOTS_PER_LINE = 8;
 
 interface LineBox { x0: number; x1: number; centre: number; half: number; label: string; pinned: boolean; move: (centre: number) => Add['item'] }
 
