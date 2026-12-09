@@ -11,6 +11,13 @@ const PERSON_MODEL = '/mediapipe/efficientdet_lite0.tflite';
 const FACE_MODEL = '/mediapipe/blaze_face_short_range.tflite';
 /** Long edge of the picture handed to the detectors; small people at the back need more than the models' 320 px. */
 const EDGE = 640;
+/**
+ * The short-range face model (BlazeFace, made for faces near the camera) finds no face in a group photo at the caves:
+ * eight people, 0 faces at 640 px (Ghoradeshwar, 2026-12-09). Run on a 4x4 grid of overlapping crops of the picture at
+ * up to 1280 px, where each face is four times bigger to the model, it found seven, about 100 ms a picture.
+ */
+const FACE_EDGE = 1280;
+const TILES = 4;
 const MIN_SCORE = 0.3;
 const TIMEOUT_MS = 15_000;
 
@@ -29,8 +36,8 @@ function load() {
   return detectors;
 }
 
-async function frameOf(shot: AimShot, signal: AbortSignal): Promise<HTMLCanvasElement> {
-  const scale = Math.min(1, EDGE / Math.max(shot.width, shot.height));
+async function frameOf(shot: AimShot, signal: AbortSignal, edge = EDGE): Promise<HTMLCanvasElement> {
+  const scale = Math.min(1, edge / Math.max(shot.width, shot.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(2, Math.round(shot.width * scale));
   canvas.height = Math.max(2, Math.round(shot.height * scale));
@@ -68,12 +75,47 @@ export async function findPeople(shot: AimShot): Promise<FoundPerson[]> {
   const ready = await load();
   if (!ready) return [];
   const signal = AbortSignal.timeout(TIMEOUT_MS);
-  return peopleIn(ready, await frameOf(shot, signal));
+  return peopleIn(ready, await frameOf(shot, signal, FACE_EDGE));
 }
 
-async function peopleIn(ready: { people: ObjectDetector; faces: FaceDetector }, canvas: HTMLCanvasElement): Promise<FoundPerson[]> {
+type Box = { x: number; y: number; w: number; h: number };
+
+/** Faces in the whole picture and in a TILES x TILES grid of overlapping crops, duplicates merged (best score kept). */
+export function facesInTiles(canvas: HTMLCanvasElement, detect: (c: HTMLCanvasElement) => Array<Box & { score: number }>): Box[] {
+  const all = detect(canvas);
+  const tw = 1.6 / (TILES + 0.6);
+  for (let i = 0; i < TILES; i++) for (let j = 0; j < TILES; j++) {
+    const x0 = (i * (1 - tw)) / (TILES - 1), y0 = (j * (1 - tw)) / (TILES - 1);
+    const tile = document.createElement('canvas');
+    tile.width = Math.max(2, Math.round(canvas.width * tw));
+    tile.height = Math.max(2, Math.round(canvas.height * tw));
+    tile.getContext('2d')!.drawImage(canvas, x0 * canvas.width, y0 * canvas.height, tw * canvas.width, tw * canvas.height, 0, 0, tile.width, tile.height);
+    for (const f of detect(tile)) all.push({ x: x0 + f.x * tw, y: y0 + f.y * tw, w: f.w * tw, h: f.h * tw, score: f.score });
+  }
+  return mergeFaces(all);
+}
+
+/** One box per face: a box whose centre lies in a better-scored kept box is the same face. */
+export function mergeFaces(faces: ReadonlyArray<Box & { score: number }>): Box[] {
+  const kept: Array<Box & { score: number }> = [];
+  for (const f of [...faces].sort((a, b) => b.score - a.score)) {
+    const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
+    if (kept.some((k) => cx >= k.x && cx <= k.x + k.w && cy >= k.y && cy <= k.y + k.h)) continue;
+    kept.push(f);
+  }
+  return kept.map(({ x, y, w, h }) => ({ x, y, w, h }));
+}
+
+async function peopleIn(ready: { people: ObjectDetector; faces: FaceDetector }, big: HTMLCanvasElement): Promise<FoundPerson[]> {
+  const faces = facesInTiles(big, (c) => ready.faces.detect(c).detections.flatMap((d) => (d.boundingBox
+    ? [{ x: d.boundingBox.originX / c.width, y: d.boundingBox.originY / c.height, w: d.boundingBox.width / c.width, h: d.boundingBox.height / c.height, score: d.categories[0]?.score ?? 0 }] : [])));
+  // the person detector reads the picture at EDGE
+  const k = Math.min(1, EDGE / Math.max(big.width, big.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(2, Math.round(big.width * k));
+  canvas.height = Math.max(2, Math.round(big.height * k));
+  canvas.getContext('2d')!.drawImage(big, 0, 0, canvas.width, canvas.height);
   const W = canvas.width, H = canvas.height;
-  const faces = ready.faces.detect(canvas).detections.flatMap((d) => (d.boundingBox ? [{ x: d.boundingBox.originX / W, y: d.boundingBox.originY / H, w: d.boundingBox.width / W, h: d.boundingBox.height / H }] : []));
   const people = ready.people.detect(canvas).detections.flatMap((d) => {
     const b = d.boundingBox;
     return b ? [{ x: b.originX / W, y: b.originY / H, w: b.width / W, h: b.height / H, score: d.categories[0]?.score ?? 0 }] : [];
