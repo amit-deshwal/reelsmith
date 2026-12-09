@@ -6,7 +6,7 @@ import type { ClipFeatures, WindowFeatures } from '../assembler/scoring';
 import type { ClipShotTags, ShotTag } from '../shotTags';
 import { SHOT_TAG_INFO } from '../shotTags';
 import { UNSEEN_EXPOSURE } from './pickAudit';
-import { stillThroughout } from './stillShots';
+import { panSpeed, SLOW_PAN, stillThroughout } from './stillShots';
 import { soundLogText } from '../../../shared/reelsmith/clipSounds';
 import { flawsLogText } from '../../../shared/reelsmith/footageFlaws';
 
@@ -147,6 +147,7 @@ export function shotLogLines(clips: readonly ShotLogClip[], fps: number, k: numb
     const moving = spans(ws, fps, (w) => w.motion >= scale.motionHi);
     // RS-1271: the shake-compensated curve when there is one (the window motion saturates on handheld phone footage)
     const still = c.features?.motionCurve ? stillThroughout(c.features.motionCurve, c.seconds) : scale.stillOk && ws.every((w) => w.motion <= scale.motionLo);
+    const panning = still && panSpeed(c.features?.panCurve, c.seconds) >= SLOW_PAN;
     const talking = spans(ws, fps, (w) => w.speech);
     // RS-1272 (6): "dark" means what the plan rule and the review mean by it
     const soft = spans(ws, fps, (w) => w.sharpness < scale.sharpLo || w.exposure < UNSEEN_EXPOSURE);
@@ -154,7 +155,7 @@ export function shotLogLines(clips: readonly ShotLogClip[], fps: number, k: numb
     const cuts = (c.features?.shotBoundariesFrame ?? []).map((f) => `${r1(f / fps)}s`);
     return [
       head, tags, `best @${ranked.join(' @')}`,
-      still ? 'still throughout (a long shot of it looks frozen)' : moving.length ? `moving ${moving.slice(0, 3).join(' ')}` : '',
+      panning ? 'slow camera pan (moves, though nothing in it does)' : still ? 'still throughout (a long shot of it looks frozen)' : moving.length ? `moving ${moving.slice(0, 3).join(' ')}` : '',
       face && !c.who ? 'face' : '', talking.length ? `talking ${talking.slice(0, 2).join(' ')}` : '',
       // RS-1285: what is heard in it, for a naturalSound moment chosen by what is in it, not only how loud it is
       soundLogText(c.features?.sounds, c.seconds),

@@ -69,15 +69,20 @@ function titleCellFor(wordIndex: number | string): TextCell {
 // RS-1202 "landscape title": thin, very widely spaced capitals, white on black with a margin, for a title that sits in
 // the sky behind the scenery. Cached per text.
 const SCENERY_LINE = 200;
+/** Letters from which a scenery title is set tight and heavy (kept equal to textStyles.ts SCENERY_TIGHT_FROM). */
+const SCENERY_TIGHT_FROM = 10;
 function sceneryCellFor(text: string): TextCell {
   const word = text.toUpperCase();
   const key = `scenery:${word}`;
   const cached = cells.get(key);
   if (cached) return cached;
-  const font = `300 ${Math.round(SCENERY_LINE * 0.8)}px "Montserrat", "Helvetica Neue", "Avenir Next", Arial, sans-serif`;
+  // Reelsmith: a long place name (10+ letters, GHORAWADESHWAR) spaced this wide came out tiny and too thin to read:
+  // it is set tighter and heavier (sceneryTitleSize in src/reelsmith/director/textStyles.ts sizes it to match)
+  const long = [...word.trim()].length >= SCENERY_TIGHT_FROM;
+  const font = `${long ? 500 : 300} ${Math.round(SCENERY_LINE * 0.8)}px "Montserrat", "Helvetica Neue", "Avenir Next", Arial, sans-serif`;
   const probe = document.createElement('canvas').getContext('2d')! as CanvasRenderingContext2D & { letterSpacing?: string };
   probe.font = font;
-  const spacing = SCENERY_LINE * 0.42;
+  const spacing = SCENERY_LINE * (long ? 0.16 : 0.42);
   probe.letterSpacing = `${spacing}px`;
   const margin = SCENERY_LINE * 0.3;
   const width = Math.ceil(probe.measureText(word).width + margin * 2);

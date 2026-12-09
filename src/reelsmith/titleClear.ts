@@ -16,15 +16,40 @@ export function focusForRange(clip: AssemblyClip, startFrame: number, endFrame: 
   return best?.focusRect;
 }
 
-/** Where the focus rect lands vertically on the canvas, given how the shot is placed (cover transform, or contain fit). */
-export function focusBand(item: { width?: number; height?: number; transform?: { scale?: number; scaleY?: number; y?: number } }, canvas: Canvas, focus: FocusRect): Band | null {
+/**
+ * The scales a shot is drawn at over its time: the transform's, or (a push-in, a punch, a photo-3d move) its scale
+ * keyframes, which fillPlacement multiplies by the cover scale and leaves the transform without one. Reading the
+ * transform alone took a 1.33-1.52 zoom for scale 1 (contain), so faces were placed in the wrong band and lines landed
+ * on them (Ghoradeshwar runs, 2026-12-08).
+ */
+export function scaleRange(item: { transform?: { scale?: number; scaleX?: number; scaleY?: number }; keyframes?: { scale?: ReadonlyArray<{ value: number }> } }, axis: 'x' | 'y'): [number, number] {
+  const kfs = (item.keyframes?.scale ?? []).map((k) => Math.abs(k.value)).filter((v) => Number.isFinite(v) && v > 0);
+  if (kfs.length) return [Math.min(...kfs), Math.max(...kfs)];
+  const t = item.transform;
+  const v = Math.abs((axis === 'x' ? t?.scaleX : t?.scaleY) ?? t?.scale ?? 1);
+  return [v, v];
+}
+
+/**
+ * Where the focus rect lands vertically on the canvas, given how the shot is placed (cover transform, or contain fit).
+ * A shot that zooms covers every band from its smallest scale to its largest (`span`), or the one at its middle scale.
+ */
+export function focusBand(item: { width?: number; height?: number; transform?: { scale?: number; scaleY?: number; y?: number }; keyframes?: { scale?: ReadonlyArray<{ value: number }> } }, canvas: Canvas, focus: FocusRect, span = true): Band | null {
   const { width: w, height: h } = item;
   if (!(w && h)) return null;
   const containH = Math.min(canvas.width / w, canvas.height / h) * h; // px of canvas height the contain-fitted picture spans
-  const scale = Math.abs(item.transform?.scaleY ?? item.transform?.scale ?? 1);
-  const drawn = containH * scale;
-  const top = canvas.height / 2 + ((item.transform?.y ?? 0) / 100) * canvas.height - drawn / 2;
-  return [(top + focus.y * drawn) / canvas.height, (top + (focus.y + focus.h) * drawn) / canvas.height];
+  const centre = canvas.height / 2 + ((item.transform?.y ?? 0) / 100) * canvas.height;
+  const band = (scale: number): Band => {
+    const drawn = containH * scale;
+    const top = centre - drawn / 2;
+    return [(top + focus.y * drawn) / canvas.height, (top + (focus.y + focus.h) * drawn) / canvas.height];
+  };
+  const [lo, hi] = scaleRange(item, 'y');
+  // a line placed across the person (span false) aims at the middle of the zoom; one kept off them clears all of it
+  if (!span) return band((lo + hi) / 2);
+  const a = band(lo);
+  const b = band(hi);
+  return [Math.min(a[0], b[0]), Math.max(a[1], b[1])];
 }
 
 const MARGIN = 0.02;
@@ -53,7 +78,7 @@ export function withTitleClear(actions: AtomicAction[], clips: AssemblyClip[], c
     const rate = under.item.playbackRate ?? 1;
     const from = under.item.srcInFrame ?? 0;
     const focus = focusForRange(clip, from, from + under.item.durationInFrames * rate);
-    const band = focus ? focusBand(under.item, canvas, focus) : null;
+    const band = focus ? focusBand(under.item, canvas, focus, !behind) : null;
     if (!band) return action;
     // a line behind the person crosses their head and shoulders (they are cut out on top), as on a magazine cover
     if (behind) {

@@ -3,7 +3,9 @@
 // The prompts are Chinese because the model's text tower is Chinese-RoBERTa; English labels are for the UI.
 import { normalizeVector, dot } from '../media/semantic-search/vectorSearch';
 
-export const SHOT_TAGS = ['scenery', 'people', 'portrait', 'action', 'food', 'detail', 'city', 'water', 'night', 'laughing', 'shouting', 'falling', 'dancing', 'celebrating', 'posing'] as const;
+// sunrise, forest and workout (2026-12-09): without them a hazy sunrise read 'night lights', a forest trail and a cave
+// shrine 'street / buildings', a push-up set 'cheering' (Ghoradeshwar), and the stage 1 log steered the agent wrong
+export const SHOT_TAGS = ['scenery', 'people', 'portrait', 'action', 'food', 'detail', 'city', 'water', 'night', 'laughing', 'shouting', 'falling', 'dancing', 'celebrating', 'posing', 'sunrise', 'forest', 'workout'] as const;
 /** Tags for people doing something worth watching (used by character-driven recipes to prefer them over scenery). */
 export const CHARACTER_TAGS: readonly ShotTag[] = ['laughing', 'shouting', 'falling', 'dancing', 'celebrating', 'posing', 'portrait', 'action'];
 export type ShotTag = typeof SHOT_TAGS[number];
@@ -15,7 +17,7 @@ export const SHOT_TAG_INFO: Record<ShotTag, { label: string; prompts: string[] }
   action: { label: 'person moving', prompts: ['一个人在走路', '一个人在跑步或跳跃', '一个人在徒步登山'] },
   food: { label: 'food and drink', prompts: ['一盘美食', '桌上的食物和饮料', '一杯咖啡'] },
   detail: { label: 'close-up detail', prompts: ['物品的近距离特写', '手里拿着的东西', '花朵或植物的特写'] },
-  city: { label: 'street / buildings', prompts: ['城市街道和建筑', '热闹的街头', '一座古老的建筑或寺庙'] },
+  city: { label: 'buildings / temple / street', prompts: ['城市街道和建筑', '热闹的街头', '一座古老的建筑或寺庙'] },
   water: { label: 'beach / water', prompts: ['海边的沙滩和海浪', '湖泊或河流', '瀑布'] },
   night: { label: 'night lights', prompts: ['夜晚的城市灯光', '夜景', '篝火或烟花'] },
   laughing: { label: 'laughing', prompts: ['一个人开怀大笑', '一群朋友笑得前仰后合'] },
@@ -24,6 +26,9 @@ export const SHOT_TAG_INFO: Record<ShotTag, { label: string; prompts: string[] }
   dancing: { label: 'dancing', prompts: ['一个人在跳舞', '几个人一起跳舞'] },
   celebrating: { label: 'cheering / summit pose', prompts: ['登顶后高举双手欢呼庆祝', '一群人欢呼击掌'] },
   posing: { label: 'posing', prompts: ['一个人摆拍姿势', '戴着墨镜的人在摆造型'] },
+  sunrise: { label: 'sunrise / sunset sky', prompts: ['日出时橙色的天空', '日落的晚霞', '清晨薄雾中的太阳'] },
+  forest: { label: 'forest / trail', prompts: ['树林中的小路', '森林里的徒步小径', '茂密的树木和灌木'] },
+  workout: { label: 'workout / exercise', prompts: ['一群人在做俯卧撑', '户外健身锻炼', '一个人在做运动训练'] },
 };
 
 /** Normalised text vectors per tag (one per prompt). */

@@ -7,7 +7,7 @@
 // the critic named (25 of 89 over 24 runs to 2026-11-07). They are moved the same way, by their `y`.
 import type { AtomicAction } from '../../editor/reducerActions';
 import { safeRect, textBox } from '../safeZone';
-import { focusBand } from '../titleClear';
+import { focusBand, scaleRange } from '../titleClear';
 import { headOf, type PeopleFinder } from './aimMarkers';
 import type { AimShot } from './graphics';
 import { TEXT_GRAPHIC_CODE } from './textGraphic';
@@ -22,10 +22,18 @@ const MARGIN = 0.02;
 function spanX(item: Add['item'], canvas: Canvas, r: { x: number; w: number }): [number, number] | null {
   const { width: w, height: h } = item as { width?: number; height?: number };
   if (!(w && h)) return null;
-  const t = (item as { transform?: { scale?: number; scaleX?: number; x?: number } }).transform;
-  const drawn = Math.min(canvas.width / w, canvas.height / h) * w * Math.abs(t?.scaleX ?? t?.scale ?? 1);
-  const left = canvas.width / 2 + ((t?.x ?? 0) / 100) * canvas.width - drawn / 2;
-  return [(left + r.x * drawn) / canvas.width, (left + (r.x + r.w) * drawn) / canvas.width];
+  const t = (item as { transform?: { x?: number } }).transform;
+  const centre = canvas.width / 2 + ((t?.x ?? 0) / 100) * canvas.width;
+  // a zooming shot (scale keyframes) spans every position from its smallest scale to its largest
+  const at = (scale: number): [number, number] => {
+    const drawn = Math.min(canvas.width / w, canvas.height / h) * w * scale;
+    const left = centre - drawn / 2;
+    return [(left + r.x * drawn) / canvas.width, (left + (r.x + r.w) * drawn) / canvas.width];
+  };
+  const [lo, hi] = scaleRange(item as never, 'x');
+  const a = at(lo);
+  const b = at(hi);
+  return [Math.min(a[0], b[0]), Math.max(a[1], b[1])];
 }
 
 /**

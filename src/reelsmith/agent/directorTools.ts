@@ -37,6 +37,7 @@ import { HISTORY_MAX } from '../director/moveVariety';
 import { parseBrief, validatePlan, violationText, type PlanBrief, type PlanViolation } from '../director/validatePlan';
 import { unusedClips, unusedClipsNote } from '../director/unusedClips';
 import { behindTextCount, behindTextNote } from '../director/behindCount';
+import { showsGroup, showsPeople } from './clipPeople';
 export { directorOptions, directorVisuals, footageRateFor, sheetSamples, songSuggestion, warmShotTagsFor, type FindShots } from './directorOptions';
 const VISUAL = new Set(['video', 'image']);
 const secs = (frames: number, fps: number) => Math.round((frames / fps) * 10) / 10;
@@ -160,6 +161,8 @@ export async function runBuild(args: Record<string, unknown>, ctx: AgentContext,
     if (!hit) return { error: `unknown music ${JSON.stringify(plan.music)}; use a song assetId from reels_director_options` };
     if (!assets.some((a) => a.id === hit.id)) { assets.push(hit); added = hit; }
     plan.music = hit.id;
+    // 2026-12-09: no musicStart plays from stage 1's suggestion, which its phrase, drop and payoff beats count from
+    if (plan.musicStart === undefined && session?.song?.assetId === hit.id && typeof session.song.musicStart === 'number') plan.musicStart = session.song.musicStart;
   }
   // RS-1267: the plan against the brief, before the voiceover, the lyrics and the clip analysis the build waits on
   const violations = await checkPlan(plan, ctx, deps, assets, session?.treatment?.brief);
@@ -350,19 +353,6 @@ async function checkPlan(plan: ReelPlan, ctx: AgentContext, deps: ReelsDeps, ass
   });
 }
 
-/** Tags that mean people fill the shot, for the crop rule (a landscape view with a small figure in it is not one). */
-const PEOPLE_TAGS = ['people', 'portrait', 'posing', 'laughing', 'celebrating'] as const;
-/** RS-1271 (5): the clip's tags say a group: friends together, a cheer (the mirror selfies and the gang selfie of the Goa trip). */
-export function showsGroup(tags: { scores: Record<string, number> }): boolean {
-  return (tags.scores.people ?? 0) >= 0.18 || (tags.scores.celebrating ?? 0) >= 0.18;
-}
-
-/** The clip shows people: its shot tags say so, or (without tags) a face was found in it. */
-function showsPeople(clip: { tags?: { scores: Record<string, number> }; features?: ClipFeatures | null } | undefined): boolean {
-  if (clip?.tags) return PEOPLE_TAGS.some((t) => (clip.tags!.scores[t] ?? 0) >= 0.18);
-  return !!clip?.features?.windows.some((w) => (w.face ?? 0) > 0.01);
-}
-
 /**
  * RS-1267 reels_validate_plan: the plan checked against the brief (the treatment's, or `brief`) and the plan rules
  * without building anything. The build runs the same check first, so this is for a plan the agent is unsure of.
@@ -382,6 +372,7 @@ export async function validatePlanTool(args: Record<string, unknown>, ctx: Agent
     if (hit) plan.music = hit.id; else problems.push(`unknown music ${JSON.stringify(plan.music)}`);
   }
   const session = restoreDirectorSession(projectId(ctx), ctx.getState().items as never);
+  if (plan.musicStart === undefined && plan.music && session?.song?.assetId === plan.music && typeof session.song.musicStart === 'number') plan.musicStart = session.song.musicStart;
   const brief = parseBrief(args.brief) ?? session?.treatment?.brief;
   const violations = await checkPlan(plan, ctx, deps, assets, brief);
   const ok = !violations.length && !problems.length;

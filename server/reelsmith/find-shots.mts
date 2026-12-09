@@ -33,7 +33,9 @@ const vectorOf = (output: unknown, key: string) => norm(((output as Record<strin
 /** raw RGBA frames, one every `every` seconds, squashed to the model's square (the app's processor squashes too) */
 function frames(file: string): Promise<Buffer[]> {
   return new Promise((done, fail) => {
-    const ff = spawn(ffmpegBin(), ['-v', 'error', '-i', file, '-an', '-vf', `fps=1/${every},scale=${EDGE}:${EDGE}`, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-']);
+    // a photo is one frame (the fps filter gives none for a still)
+    const photo = /\.(jpe?g|png)$/i.test(file);
+    const ff = spawn(ffmpegBin(), ['-v', 'error', '-i', file, '-an', '-vf', photo ? `scale=${EDGE}:${EDGE}` : `fps=1/${every},scale=${EDGE}:${EDGE}`, ...(photo ? ['-frames:v', '1'] : []), '-f', 'rawvideo', '-pix_fmt', 'rgba', '-']);
     const chunks: Buffer[] = [];
     ff.stdout.on('data', (d: Buffer) => chunks.push(d));
     ff.stderr.resume();
@@ -47,7 +49,7 @@ function frames(file: string): Promise<Buffer[]> {
 }
 
 const folder = resolve(folderArg);
-const files = readdirSync(folder).filter((f) => /\.(mov|mp4|m4v)$/i.test(f)).sort();
+const files = readdirSync(folder).filter((f) => /\.(mov|mp4|m4v|jpe?g|png)$/i.test(f)).sort();
 const cacheDir = join(tmpdir(), 'rs-find-shots');
 mkdirSync(cacheDir, { recursive: true });
 const all: FrameVector[] = [];

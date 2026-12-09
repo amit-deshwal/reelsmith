@@ -29,6 +29,15 @@ assert.ok(line(/white sky/)!.features.includes('sky-recover'));
 assert.deepEqual(line(/talking/)?.refs, ['#3@1']);
 assert.ok(line(/^GPS/)!.features.some((f) => f.startsWith('trip-route')));
 assert.equal(line(/night/), undefined, 'no line without a shot for it');
+// 2026-12-09: a hazy sunrise scores 'night' too (Ghoradeshwar): only a dark picture is night lights
+{
+  const dark = { r: 0.1, g: 0.1, b: 0.15, luma: 0.12 };
+  const dawn = { r: 0.8, g: 0.55, b: 0.4, luma: 0.6 };
+  const nightOf = (c: ShotLogClip[]) => footageFit({ clips: c }, fps).find((l) => /night/.test(l.fits))?.refs;
+  assert.deepEqual(nightOf([{ n: 5, kind: 'video', seconds: 10, tags: tags({ night: 0.5 }), features: { assetId: 'e', dHash: '0', windows: [win(0, { exposure: 0.4, color: dark })] } }]), ['#5@0']);
+  assert.equal(nightOf([{ n: 6, kind: 'video', seconds: 10, tags: tags({ night: 0.4, sunrise: 0.2 }), features: { assetId: 'f', dHash: '0', windows: [win(0, { color: dawn })] } }]), undefined, 'a bright dawn is not night lights');
+  assert.equal(nightOf([{ n: 7, kind: 'video', seconds: 10, tags: tags({ night: 0.3, sunrise: 0.4 }), features: { assetId: 'g', dHash: '0', windows: [win(0, { exposure: 0.4, color: dark })] } }]), undefined, 'a dark sunrise is a sunrise');
+}
 assert.match(footageFitText(fit)[0]!, /→ .*: #/);
 
 // the kit findings

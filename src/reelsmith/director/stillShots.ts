@@ -3,7 +3,7 @@
 // user heard "it froze". The shot log's best moment favours sharp, steady footage, which is exactly the still kind.
 // The movement measure is the clip's shake-compensated motionCurve (4 Hz): on 37 Goa clips a 2.5 s stretch of people
 // moving or a camera walking reads 0.2-0.9; IMG_2644 reads 0.15 from end to end, still scenery 0.03-0.08.
-import type { MotionCurve } from '../assembler/scoring';
+import type { MotionCurve, PanCurve } from '../assembler/scoring';
 
 /** A shot whose mean movement is under this reads as frozen when it lasts LONG_SHOT_SEC or more. */
 export const STILL_MOTION = 0.16;
@@ -62,4 +62,22 @@ export function livelyFor(moveId: string, plan: { shotList?: boolean; tone?: str
 export function stillThroughout(curve: MotionCurve | undefined, clipSec: number, sec = 2.5): boolean {
   const best = liveliestStart(curve, clipSec, Math.min(sec, clipSec));
   return !!best && best.motion < STILL_MOTION;
+}
+
+/**
+ * A slow, steady camera pan reads as movement on screen, though the shake-compensated motion curve calls it still (the
+ * whole picture moves together). Frame widths (or heights) a second the picture drifts one way, at the fastest `sec`
+ * stretch; four Ghoradeshwar valley pans were logged "still throughout (looks frozen)" (2026-12-08).
+ */
+export const SLOW_PAN = 0.03;
+export function panSpeed(pan: PanCurve | undefined, clipSec: number, sec = 2.5): number {
+  if (!pan?.dx.length || pan.hz <= 0) return 0;
+  const n = Math.max(2, Math.round(Math.min(sec, clipSec) * pan.hz));
+  let best = 0;
+  for (let a = 1; a + n <= pan.dx.length; a += 1) {
+    let sx = 0, sy = 0;
+    for (let i = a; i < a + n; i += 1) { sx += pan.dx[i] ?? 0; sy += pan.dy[i] ?? 0; }
+    best = Math.max(best, (Math.hypot(sx, sy) / n) * pan.hz);
+  }
+  return best;
 }

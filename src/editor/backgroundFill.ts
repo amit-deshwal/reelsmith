@@ -49,8 +49,9 @@ export interface BackgroundFillAppearance {
 }
 
 export function isBackgroundFillEligible(state: TimelineState, item: TimelineItem): boolean {
+  // Reelsmith: the director's base footage sits on V2 over a black canvas on V1; it marks those items rsFillBase
   return (item.kind === 'video' || item.kind === 'image')
-    && item.track === defaultTrackId(state, 'video');
+    && (item.track === defaultTrackId(state, 'video') || (item.props as { rsFillBase?: unknown } | undefined)?.rsFillBase === true);
 }
 
 export function isBackgroundFillActive(state: TimelineState, item: TimelineItem): boolean {

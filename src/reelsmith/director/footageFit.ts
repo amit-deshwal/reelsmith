@@ -68,20 +68,21 @@ export function footageFit(input: FitInput, fps: number): FitLine[] {
       (c, w) => w.sharpness + (input.peopleByN ? alone(input.peopleByN.get(c.n), sec(w))!.size : (w.face ?? 0) * 4) - w.motion * 0.5));
   // an open view with nobody in front: titles in the picture, parallax
   add('open view, nobody in front', ['landscape-title', 'photo-parallax', 'cinematic-title'],
-    pick(clips, fps, (c, w) => lit(w) && (tag(c, 'scenery') + tag(c, 'water')) >= 0.3 && (w.face ?? 0) < 0.005 && !(input.peopleByN?.get(c.n)?.some((p) => p.size >= 0.12)),
-      (c, w) => tag(c, 'scenery') + tag(c, 'water') + w.sharpness * 0.5));
+    pick(clips, fps, (c, w) => lit(w) && (tag(c, 'scenery') + tag(c, 'water') + tag(c, 'sunrise')) >= 0.3 && (w.face ?? 0) < 0.005 && !(input.peopleByN?.get(c.n)?.some((p) => p.size >= 0.12)),
+      (c, w) => tag(c, 'scenery') + tag(c, 'water') + tag(c, 'sunrise') + w.sharpness * 0.5));
   // the phone's white sky: the fix nobody reached for
   add('washed-out white sky', ['sky-recover'],
-    pick(clips, fps, (c, w) => (tag(c, 'scenery') + tag(c, 'water') + tag(c, 'city')) >= 0.2 && tag(c, 'night') < 0.2 && washedSky(w), (c, w) => (w.color?.luma ?? 0) + tag(c, 'scenery')));
+    pick(clips, fps, (c, w) => (tag(c, 'scenery') + tag(c, 'water') + tag(c, 'city') + tag(c, 'sunrise')) >= 0.2 && tag(c, 'night') < 0.2 && washedSky(w), (c, w) => (w.color?.luma ?? 0) + tag(c, 'scenery')));
   // a face talking for two seconds or more
   add('someone talking to the camera', ['talk-zoom', 'pop-words', 'naturalSound'],
     pick(videos, fps, (_c, w) => w.speech && lit(w) && (w.face ?? 0) >= 0.01 && (w.endFrame - w.startFrame) / fps >= 1.5, (_c, w) => (w.face ?? 0) * 10 + (w.level ?? -40) / 40));
   // the biggest movements: a jump, a run, a dive
   add('a big movement', ['velocity', 'speed-ramp', 'rewind', 'echo-trails'],
-    pick(videos, fps, (c, w) => lit(w) && w.motion >= 0.55 && (tag(c, 'action') + tag(c, 'dancing') + tag(c, 'falling') + tag(c, 'celebrating')) >= 0.15, (_c, w) => w.motion + w.sharpness * 0.3));
+    pick(videos, fps, (c, w) => lit(w) && w.motion >= 0.55 && (tag(c, 'action') + tag(c, 'dancing') + tag(c, 'falling') + tag(c, 'celebrating') + tag(c, 'workout')) >= 0.15, (_c, w) => w.motion + w.sharpness * 0.3));
   // night lights that read
   add('night lights', ['neon', 'edge-glow', 'glitch'],
-    pick(videos, fps, (c, w) => tag(c, 'night') >= 0.25 && w.exposure >= 0.2 && w.sharpness >= 0.25, (c, w) => tag(c, 'night') + w.exposure));
+    // a dark picture: a hazy sunrise also scores 'night' (the Ghoradeshwar dawn views were offered neon and glitch)
+    pick(videos, fps, (c, w) => tag(c, 'night') >= 0.25 && tag(c, 'night') > tag(c, 'sunrise') && (w.color?.luma ?? 0) < 0.3 && w.exposure >= 0.2 && w.sharpness >= 0.25, (c, w) => tag(c, 'night') + w.exposure));
   // the same person across clips
   if (input.peopleByN) {
     const where = new Map<string, number[]>();

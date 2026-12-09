@@ -14,7 +14,7 @@ import type { ReferenceProfile } from './reference';
 import { NAMES_A_GROUP, PLAIN_MOVES, parseBrief, type PlanBrief } from './validatePlan';
 import { COPY_FIX, copiedRun } from './copyLines';
 import { varietyFinding } from './moveVariety';
-import { baitFinding, hookFinding } from './hookCheck';
+import { baitFinding, HOOK_LINE2_BY_SEC, hookFinding } from './hookCheck';
 import { hookSpanFinding } from './hookSpan';
 import { UNSEEN_EXPOSURE, betterStretch, nightClip, stretchOf } from './pickAudit';
 
@@ -23,6 +23,7 @@ export { PLAIN_MOVES };
 import { TONES, type Tone } from '../../../shared/reelsmith/directorPlan';
 import { tasteBreaks, type TasteRule } from '../../../shared/reelsmith/taste';
 import { payoffOffSong } from './payoffCheck';
+import { TONE_KIT, toneClashes } from './toneKit';
 
 export { payoffOffSong };
 
@@ -65,56 +66,7 @@ export interface Treatment {
 
 export interface TreatmentFinding { issue: string; fix: string; /** a question for the user: stop and ask it before planning */ ask?: string }
 
-// What each tone wants and what breaks it. Words and effects carry a voice: a bouncing pop caption on a summit the
-// user called "a big feat for us" read as childish, sparkles as cheap.
-const PLAYFUL_TEXT = ['pop-words', 'wave', 'highlight', 'draw-on'];
-const GLITCHY = ['glitch', 'neon', 'glitch-cut', 'chroma-glitch', 'pixelate', 'rgb-split', 'vhs', 'crt', 'prism-flash'];
-const CARTOONY = ['cartoon', 'crayon', 'crayon-doodles', 'cut-paper', 'sticker', 'scrapbook-paper', 'halftone', 'posterize', 'riso', 'kaleidoscope', 'mirror', 'thermal', 'predator', 'bounce', 'sparkle'];
-const PARTY = ['confetti', 'loading-bar'];
-const BOUNCY = ['tile-pop', 'page-curl', 'slide-over', 'cube-turn'];
-
-export const TONE_KIT: Record<Tone, { prefer: string[]; avoid: string[] }> = {
-  royal: {
-    prefer: ['cinematic-title', 'tracking-in', 'shine', 'rise-lines', 'landscape-title', 'big-title', 'light-dissolve', 'blur-focus', 'dipToBlack', 'zoom-through', 'light-leak', 'film-burn', 'light-rays', 'flare-sweep', 'anamorphic-flare', 'bloom', 'cinema-bars', 'soft-vignette', 'velocity', 'photo-3d', 'photo-parallax', 'hold', 'cards-finale'],
-    avoid: [...PLAYFUL_TEXT, ...GLITCHY, ...CARTOONY, ...PARTY, ...BOUNCY, 'slam', 'words-on-beat', 'caption'],
-  },
-  epic: {
-    prefer: ['cinematic-title', 'landscape-title', 'slam', 'punch-caps', 'rise-lines', 'tracking-in', 'split-reveal', 'zoom-through', 'whip-blur', 'impact-shake', 'radial-blur', 'flash', 'dipToBlack', 'zoom-blur', 'shake', 'light-rays', 'cinema-bars', 'anamorphic-flare', 'velocity', 'speed-ramp', 'strips-reveal', 'zoom-punch'],
-    avoid: [...PLAYFUL_TEXT, ...CARTOONY, ...PARTY, ...BOUNCY, 'caption'],
-  },
-  hype: {
-    prefer: ['punch-caps', 'rewind', 'slam', 'words-on-beat', 'glitch', 'title-shuffle', 'split-reveal', 'neon', 'glitch-cut', 'flash', 'spin-zoom', 'prism-flash', 'impact-shake', 'zoom-through', 'whip-blur', 'rgb-split', 'zoom-blur', 'shake', 'bounce', 'blackout', 'flash-cuts', 'zoom-punch', 'velocity'],
-    avoid: ['crossfade', 'light-dissolve', 'pro-mist', 'typewriter', 'watercolor', 'pencil-sketch'],
-  },
-  playful: {
-    prefer: ['pop-words', 'highlight', 'wave', 'rewind', 'follow-tag', 'draw-on', 'words-on-beat', 'sticker', 'annotate', 'chat-bubbles', 'notification', 'slide-over', 'tile-pop', 'whip-blur', 'zoomIn', 'bounce', 'subject-pop', 'freeze-intro', 'photo-stack'],
-    avoid: ['cinema-bars', 'film-grain', 'moody-bleach', 'dipToBlack'],
-  },
-  funny: {
-    prefer: ['pop-words', 'highlight', 'follow-tag', 'caption', 'rewind', 'slam', 'annotate', 'sticker', 'chat-bubbles', 'notification', 'loading-bar', 'freeze-intro', 'zoom-punch', 'whip-blur', 'impact-shake', 'bounce', 'subject-pop'],
-    avoid: ['cinema-bars', 'light-dissolve', 'crossfade', 'pro-mist', 'moody-bleach'],
-  },
-  emotional: {
-    prefer: ['typewriter', 'rise-lines', 'tracking-in', 'cinematic-title', 'crossfade', 'light-leak', 'blur-focus', 'light-dissolve', 'dipToWhite', 'pro-mist', 'halation', 'soft-vignette', 'fine-grain', 'hold', 'photo-drift', 'photo-parallax', 'photo-3d'],
-    avoid: ['rewind', ...PLAYFUL_TEXT, ...GLITCHY, ...CARTOONY, ...PARTY, ...BOUNCY, 'slam', 'words-on-beat', 'flash-cuts', 'zoom-punch', 'shake'],
-  },
-  calm: {
-    prefer: ['typewriter', 'rise-lines', 'tracking-in', 'cinematic-title', 'landscape-title', 'crossfade', 'light-dissolve', 'blur-focus', 'light-leak', 'soft-vignette', 'fine-grain', 'hold', 'photo-drift', 'photo-parallax'],
-    avoid: [...PLAYFUL_TEXT, ...GLITCHY, ...CARTOONY, ...PARTY, ...BOUNCY, 'slam', 'words-on-beat', 'flash-cuts', 'zoom-punch', 'shake', 'impact-shake'],
-  },
-  nostalgic: {
-    prefer: ['typewriter', 'draw-on', 'rise-lines', 'camcorder', 'film-burn', 'light-leak', 'dipToWhite', 'blur-focus', 'film-grain', 'sepia', 'vhs', 'film-damage', 'pro-mist', 'photo-stack', 'film-strip', 'photo-drift'],
-    avoid: ['glitch', 'neon', 'glitch-cut', 'prism-flash', 'chroma-glitch', ...CARTOONY, ...PARTY, 'slam'],
-  },
-  romantic: {
-    prefer: ['typewriter', 'rise-lines', 'tracking-in', 'shine', 'cinematic-title', 'light-leak', 'crossfade', 'blur-focus', 'light-dissolve', 'pro-mist', 'halation', 'bloom', 'photo-3d', 'hold'],
-    avoid: [...GLITCHY, ...CARTOONY, 'loading-bar', ...BOUNCY, 'slam', 'flash-cuts', 'shake'],
-  },
-  moody: {
-    prefer: ['cinematic-title', 'tracking-in', 'typewriter', 'dipToBlack', 'luma-blend', 'blur-focus', 'film-burn', 'film-grain', 'vignette', 'cinema-bars', 'duotone', 'silhouette'],
-    avoid: [...PLAYFUL_TEXT, ...CARTOONY, ...PARTY, ...BOUNCY],
-  },
-};
+export { TONE_KIT, toneClashes };
 
 /** Moves that carry a drop. */
 const PEAK_MOVES = new Set(['flash-cuts', 'zoom-punch', 'velocity', 'speed-ramp', 'match-cut', 'break-in', 'strips-reveal']);
@@ -202,12 +154,6 @@ export function treatmentIds(t: Treatment): string[] {
 
 const words = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').split(/[^\p{L}\p{N}']+/u).filter(Boolean);
 
-/** Kit items whose voice fights the tone, as "id" list. */
-export function toneClashes(tone: Tone, ids: readonly string[]): string[] {
-  const avoid = new Set(TONE_KIT[tone].avoid);
-  return ids.filter((id) => avoid.has(id));
-}
-
 export interface TreatmentContext {
   clips: readonly ShotLogClip[];
   fps: number;
@@ -255,6 +201,9 @@ const SHOT_LIST_KEEPS = [/^not in the catalogue/, /text styles$/, /^part \d+: ".
 
 /** Titled parts (after the hook) that would start off a 4-bar phrase or the drop, with where titles can go instead. */
 export function phraseTitles(t: Pick<Treatment, 'parts'>, song: TreatmentContext['song']): TreatmentFinding | undefined {
+  // the hook's second line (part 1 within HOOK_LINE2_BY_SEC) is part of the hook, as the plan's phrase rule counts it
+  const beatSec = song?.bpm ? 60 / song.bpm : 0.5;
+  const hookLine2 = (i: number) => i === 1 && (t.parts[0]?.beats ?? Infinity) * beatSec <= HOOK_LINE2_BY_SEC;
   const total = t.parts.reduce((s, p) => s + p.beats, 0);
   const inside = (song?.phraseBeats ?? []).filter((b) => b > 0 && b < total);
   if (!inside.length) return undefined;
@@ -263,7 +212,7 @@ export function phraseTitles(t: Pick<Treatment, 'parts'>, song: TreatmentContext
   let titled = 0;
   let at = 0;
   t.parts.forEach((p, i) => {
-    if (i > 0 && p.line?.trim()) { titled += 1; if (!allowed.includes(at)) off.push(`part ${i} "${p.line.trim().slice(0, 24)}" on beat ${at}`); }
+    if (i > 0 && p.line?.trim() && !hookLine2(i)) { titled += 1; if (!allowed.includes(at)) off.push(`part ${i} "${p.line.trim().slice(0, 24)}" on beat ${at}`); }
     at += p.beats;
   });
   if (!off.length) return undefined;
@@ -348,7 +297,7 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
   if (hookScore && hookWords <= 7) out.push(hookScore);
   const bait = baitFinding(t.parts.map((p) => p.line));
   if (bait) out.push(bait);
-  if (hookWords > 7) out.push({ issue: `the hook line is ${hookWords} words`, fix: 'open on 2-5 words (the sharpest part of their sentence); put the rest of it in the next part' });
+  if (hookWords > 7) out.push({ issue: `the hook line is ${hookWords} words`, fix: `open on 2-5 words (the sharpest part of their sentence); put the rest in a second hook line (part 1, starting by ${HOOK_LINE2_BY_SEC} s) or on the next phrase` });
   const first = hook.clips?.[0] ? clipOf(hook.clips[0], ctx.clips) : undefined;
   if (first && hook.move === 'hold' && motionAt(first.clip, first.at, ctx.fps, ctx.clips) === 'still') {
     const moving = ctx.clips.filter((c) => c.kind === 'video' && c.features && motionAt(c, c.seconds / 2, ctx.fps, ctx.clips) === 'moving').slice(0, 4).map((c) => `#${c.n}`);

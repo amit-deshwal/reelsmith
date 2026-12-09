@@ -12,7 +12,7 @@ import { UNSEEN_EXPOSURE, betterStretch, nightClip, stretchOf } from './pickAudi
 import { LONG_SHOT_SEC, LIVELY_MOTION, STILL_MOTION, STILL_TONES, liveliestStart, meanMotion } from './stillShots';
 import { COPY_FIX, copiedRun } from './copyLines';
 import { freshMoves, repeatsLast } from './moveVariety';
-import { planHookViolations } from './hookCheck';
+import { HOOK_LINE2_BY_SEC, planHookViolations } from './hookCheck';
 
 export { UNSEEN_EXPOSURE };
 
@@ -309,7 +309,8 @@ export function validatePlan(input: ValidateInput): PlanViolation[] {
     const inside = phrases.filter((b) => b > 0 && b < total);
     const ok = (b: number) => [...inside, ...(drop !== undefined ? [drop] : [])].some((x) => Math.abs(x - b) < 0.01);
     const off: number[] = [];
-    plan.sections.forEach((sec, k) => { if (k > 0 && sec.text?.trim() && !ok(times[k - 1]!.endBeat)) off.push(k); });
+    const hookLine2 = (k: number) => k === 1 && (times[0]?.sec ?? Infinity) <= HOOK_LINE2_BY_SEC; // the hook's 2nd line
+    plan.sections.forEach((sec, k) => { if (k > 0 && sec.text?.trim() && !hookLine2(k) && !ok(times[k - 1]!.endBeat)) off.push(k); });
     if (off.length && inside.length) {
       const at = off.slice(0, 4).map((k) => `section ${k} "${plan.sections[k]!.text!.slice(0, 24)}" on beat ${Math.round(times[k - 1]!.endBeat * 100) / 100}`).join(', ');
       const where = `beat${inside.length > 1 ? 's' : ''} ${inside.join(', ')}${drop !== undefined && !inside.includes(drop) ? ` (or the drop, beat ${drop})` : ''}`;

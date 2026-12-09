@@ -163,11 +163,18 @@ const behindYou: ClipTextStyle = {
  * word ("AMK") a fifth of the frame wide and barely visible.
  */
 export function sceneryTitleSize(text: string, W: number, H: number): number {
-  const aspect = ([...text.trim()].length * 183 + 120) / 320;
+  const letters = [...text.trim()].length;
+  const long = letters >= SCENERY_TIGHT_FROM;
+  // a long name is set tight and heavier (about 136 px a letter) and may span 86% of a tall frame: at 183 px and 72%,
+  // GHORAWADESHWAR was 4.8% of the frame high in hairline letters, unreadable (Ghoradeshwar runs, 2026-12-08)
+  const aspect = (letters * (long ? 136 : 183) + 120) / 320;
   const tall = H > W;
-  const size = (tall ? 0.72 : 0.5) / (aspect * (H / W));
+  const size = (tall ? (long ? 0.86 : 0.72) : (long ? 0.62 : 0.5)) / (aspect * (H / W));
   return Math.round(Math.min(tall ? 0.2 : 0.25, Math.max(0.03, size)) * 1000) / 1000;
 }
+
+/** Letters from which the sky title is set tight, heavy and solid (gl/textLayer.ts sceneryCellFor uses the same). */
+export const SCENERY_TIGHT_FROM = 10;
 
 const landscape: ClipTextStyle = {
   id: 'landscape-title', name: 'Landscape title', maxChars: 16,
@@ -179,7 +186,7 @@ const landscape: ClipTextStyle = {
     { id: 'solid', type: 'boolean', label: 'Solid letters instead of outlines', default: false },
   ],
   build: () => {},
-  clipEffect: (ctx) => ({ assetId: 'builtin:fx-text-scenery', overrides: { y: num(ctx.params.y, 0.2), rise: num(ctx.params.rise, 1.8), outline: ctx.params.solid === true ? 0 : 1, size: sceneryTitleSize(ctx.text, ctx.W, ctx.H) } }),
+  clipEffect: (ctx) => ({ assetId: 'builtin:fx-text-scenery', overrides: { y: num(ctx.params.y, 0.2), rise: num(ctx.params.rise, 1.8), outline: ctx.params.solid === true || [...ctx.text.trim()].length >= SCENERY_TIGHT_FROM ? 0 : 1, size: sceneryTitleSize(ctx.text, ctx.W, ctx.H) } }),
 };
 
 const followTag: ClipTextStyle = {

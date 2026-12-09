@@ -26,4 +26,13 @@ assert.equal(livelyPick(mixed, 60, 60, 120, 30, []), 60);
 assert.equal(livelyPick(mixed, 0, 30, 120, 30, []), 0, 'a 1 s shot is not a hold');
 assert.equal(livelyPick(cafe, 30, 90, 142, 30, []), 30, 'a clip that never moves keeps its pick');
 assert.equal(livelyPick(mixed, 0, 60, 120, 30, [[60, 120]]), 0, 'the moving stretch is taken already');
+// 2026-12-09: a slow steady pan over a valley (whole picture drifts, nothing in it moves) is not frozen
+{
+  const { panSpeed, SLOW_PAN } = await import('./stillShots');
+  const pan = { hz: 4, dx: [0, ...Array(16).fill(0.012)], dy: Array(17).fill(0) };
+  assert.ok(panSpeed(pan, 4) >= SLOW_PAN, `pans ${panSpeed(pan, 4)}`);
+  const shake = { hz: 4, dx: [0, ...Array.from({ length: 16 }, (_, i) => (i % 2 ? 0.02 : -0.02))], dy: Array(17).fill(0) };
+  assert.ok(panSpeed(shake, 4) < SLOW_PAN, 'handheld shake back and forth is no pan');
+  assert.equal(panSpeed(undefined, 4), 0);
+}
 console.log('stillShots.verify: ok');

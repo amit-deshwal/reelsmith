@@ -334,7 +334,9 @@ export function withCropFocus(actions: AtomicAction[], clips: AssemblyClip[], ca
       // the correction comes first, so a look or effect on top works on matched shots
       ...(gain && !action.item.effects?.some((e) => e.id === MATCH_EFFECT_ID) ? { effects: [matchEffect(gain), ...(action.item.effects ?? [])] } : {}),
       // Slot-placed clips (collage cells, split-screen halves) already carry their own transform: leave them.
-      ...(fill && !action.item.transform && blur ? { backgroundFill: true } : {}),
+      // the director's base footage is on V2 (over its black canvas on V1): rsFillBase lets the fill draw there
+      // (upstream allows it on V1 only, so fit 'whole' was cropped like any shot; Ghoradeshwar runs 2026-12-08)
+      ...(fill && !action.item.transform && blur ? { backgroundFill: true, props: { ...(action.item.props ?? {}), ...(shaky ? { rsShaky: flaws!.shake } : {}), ...(content ? { rsBars: true } : {}), rsFillBase: true } } : {}),
       ...(fill && !action.item.transform && !blur ? fillPlacement(action.item, fill) : {}),
     } };
   });

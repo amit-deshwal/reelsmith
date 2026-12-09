@@ -40,7 +40,7 @@ export async function behindCaptionLayout(items: TimelineItem[], captions: Capti
     const people = await find(shot).catch(() => []);
     const main = [...people].sort((a, b) => b.w * b.h - a.w * a.h)[0];
     if (!main) continue;
-    const band = focusBand(item, canvas, headOf(main, shot));
+    const band = focusBand(item, canvas, headOf(main, shot), false);
     if (band) centres.push(band[0] + (band[1] - band[0]) * ACROSS_HEAD);
   }
   if (!centres.length) return null;

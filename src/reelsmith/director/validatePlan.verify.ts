@@ -115,6 +115,9 @@ assert.deepEqual(phraseOf({ ...trek([12, 16, 4]), sections: [...trek([12, 16, 4]
 assert.deepEqual(phraseOf(trek([12, 8, 12]), { ...song, dropSec: song.beatTimesSec[136] }), [], 'the drop (reel beat 20) is a place for a big change');
 assert.deepEqual(validatePlan({ ...base, bpm: 107, plan: trek([4, 8, 12, 8]) }).filter((x) => x.rule === 'phrase'), [], 'no grid, no phrase rule');
 assert.deepEqual(phraseOf({ ...trek([4, 8, 12, 8]), music: undefined }), [], 'no song, no phrase rule');
+// 2026-12-08: the hook's second line (section 1 by 1.5 s, as hook-words advises) is not a new title
+assert.deepEqual(phraseOf(trek([2, 10, 16, 4])), [], 'a 2-beat hook (1.1 s), its second line, then titles on 12 and 28');
+assert.deepEqual(phraseOf(trek([4, 8, 16, 4]))[0]?.sections, [1], 'a 2.2 s hook: section 1 is a new title');
 
 // The rules that were critique findings until 2026-11-10: plain, dark, bar, crop
 const rulesOf = (plan: any, extra: Partial<ValidateInput> = {}) => validatePlan({ ...base, plan, ...extra }).map((x) => x.rule);

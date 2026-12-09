@@ -695,3 +695,8 @@ Everything is gated on the new `CaptionsData.rsSmart` (set by the Reels caption 
 
 - `src/geometry/visual-geometry.ts`: a reduced geometry run (`maxSamples` below `GEOM_MAX_FRAMES`, the director's 12-sample face finding) is now cached under its own key (`:s<n>`) instead of not at all, and falls back to a full run's cache. Before, every page reload made the director find every clip's faces again, and a build waiting on it ran past the 3-minute tool limit.
 - `server/plugins/project-store-agent-session.ts`: Clear chat is no longer blocked by a run whose `leaseExpiresAt` has passed (an owner that died). Not fixed: when a Claude Code turn hits its 1800 s limit, the external edit session it opened stays open, and the open editor keeps renewing that run's lease, so Clear chat stays blocked until the MCP session's 1 h idle expiry.
+
+## Ghoradeshwar director fixes (2026-12-09)
+
+- `src/editor/backgroundFill.ts`: `isBackgroundFillEligible` also accepts an item marked `props.rsFillBase` (the director's base footage on V2, over its black canvas on V1). Upstream allows the blur fill on the default video track only, so a director section with fit 'whole' was cropped like any other shot, in the preview and the export.
+- `src/gl/textLayer.ts`: the scenery cell sets a name of 10+ letters at weight 500 with letter spacing 0.16 (not 300 and 0.42), so a long place name is not a hairline a twentieth of the frame high. `sceneryTitleSize` (textStyles.ts) sizes it to match.
