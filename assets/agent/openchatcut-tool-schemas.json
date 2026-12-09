@@ -6404,7 +6404,7 @@
                       "enum": [
                         "whole"
                       ],
-                      "description": "whole shows this section's footage uncropped over a blurred copy of itself. For a landscape shot of people in a tall reel, where filling the frame would keep only a third of the picture."
+                      "description": "whole shows this section's footage uncropped over a blurred copy of itself. For a landscape shot of people in a tall reel, where filling the frame would keep only a third of the picture. Not for section 0: the hook must fill the frame."
                     },
                     "order": {
                       "type": "string",

@@ -97,6 +97,9 @@ export function planHookViolations(plan: ReelPlan, firstSectionSec: number, inpu
     const f = words ? hookFinding(words, input.hookContext) : undefined;
     if (f) out.push({ rule: 'hook-words', sections: [0], issue: f.issue, fix: `${f.fix}. Out of time for more words: give section 0 more beats, or drop a second line at 0.8-1.3 s (a 2-beat section 0 with line 1, line 2 on section 1)` });
   }
+  // the hook shown whole opens on a small picture between blurred bands: in the Ghoradeshwar run of 2026-12-09 a
+  // landscape push-up clip read as "tiny, distant, inside blurry grey bars" and stopped no one (stopScroll 2/5)
+  if (!plan.shotList && plan.sections[0]?.fit === 'whole') out.push({ rule: 'hook-fit', sections: [0], issue: 'section 0 is fit "whole": the reel opens on a small picture between blurred bands, the weakest first frame a scroller can see', fix: 'open on a tall shot that fills the frame (a portrait clip or photo, or a landscape shot whose subject stays in the middle third) and keep fit "whole" for a later section' });
   const lines = [...plan.sections.map((s, k) => ({ text: s.text, k })), ...(plan.overlays ?? []).map((o) => ({ text: o.text, k: o.from }))];
   const bad = lines.filter((l) => l.text && BAIT.test(l.text.replace(/[*/]/g, ' ')));
   if (bad.length) out.push({ rule: 'bait', sections: [...new Set(bad.map((l) => l.k))].sort((a, b) => a - b), issue: `engagement bait (Instagram demotes it): ${bad.slice(0, 3).map((l) => `"${l.text}" (section ${l.k})`).join(', ')}`, fix: 'ask for something real instead ("dates in bio", "WhatsApp link in bio"), or end on the payoff with no ask' });

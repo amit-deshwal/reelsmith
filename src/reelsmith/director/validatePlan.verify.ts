@@ -159,7 +159,7 @@ assert.deepEqual(crop.map((x) => x.rule), ['crop']);
 assert.match(crop[0]!.fix, /fit: "whole"/);
 assert.deepEqual(rulesOf(cropPlan({ move: 'hold', beats: 4, clips: ['#2@2'] }), { clips: shaped }), [], 'landscape scenery');
 assert.deepEqual(rulesOf(cropPlan({ move: 'hold', beats: 4, clips: ['#3@2'] }), { clips: shaped }), [], 'portrait people');
-assert.deepEqual(rulesOf(cropPlan({ move: 'hold', beats: 4, clips: ['#1@2'], fit: 'whole' }), { clips: shaped }), []);
+assert.deepEqual(rulesOf(cropPlan({ move: 'hold', beats: 4, clips: ['#1@2'], fit: 'whole' }), { clips: shaped }), ['hook-fit'], 'whole answers the crop rule; in section 0 the hook must fill the frame');
 assert.deepEqual(rulesOf(cropPlan({ move: 'split', beats: 4, clips: ['#1@2', '#3'] }), { clips: shaped }), []);
 assert.deepEqual(rulesOf(cropPlan({ move: 'hold', beats: 4, clips: ['#1@2'] }, '16:9'), { clips: shaped }), []);
 
@@ -278,3 +278,14 @@ assert.deepEqual(rulesOf(cropPlan({ move: 'hold', beats: 4, clips: ['#1@2'] }, '
 }
 
 console.log('validatePlan.verify: ok');
+
+// the hook shown whole (small picture between blurred bands) is refused; whole later in the reel, or in a shot list, is not
+{
+  const hf = (fit0?: string, fit1?: string, extra: Record<string, unknown> = {}): any => ({ version: 1, ratio: '9:16', ...extra, sections: [
+    { move: 'zoom-punch', beats: 4, clips: ['#1', '#2'], ...(fit0 ? { fit: fit0 } : {}) }, { move: 'cut', beats: 8, clips: ['#3@0'], ...(fit1 ? { fit: fit1 } : {}) }] });
+  const rule = (plan: any) => validatePlan({ ...base, plan }).filter((x) => x.rule === 'hook-fit');
+  assert.deepEqual(rule(hf('whole')).map((v) => v.sections), [[0]]);
+  assert.match(rule(hf('whole'))[0]!.fix, /keep fit "whole" for a later section/);
+  assert.deepEqual(rule(hf(undefined, 'whole')), []);
+  assert.deepEqual(rule(hf('whole', undefined, { shotList: true })), []);
+}
