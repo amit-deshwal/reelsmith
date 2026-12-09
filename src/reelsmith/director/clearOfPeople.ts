@@ -17,6 +17,13 @@ type Add = Extract<AtomicAction, { type: 'add' }>;
 export type ShotAsset = { id: string; src: string; kind: string; width?: number; height?: number };
 
 const MARGIN = 0.02;
+/**
+ * Room around a face, as shares of its height on the canvas: hair above it, chin and neck below. A line 2% of the
+ * canvas under a big face's box read as "on his face" to the grader (Ghoradeshwar cave photo, 2026-12-09: the hook line
+ * on the chin of the man in front, "Class photo" on the chest right under a face). Only when no height is clear with
+ * this room does the line fall back to MARGIN.
+ */
+const ROOM_ABOVE = 0.35, ROOM_BELOW = 0.6;
 
 /** Where a picture rect lands horizontally on the canvas (the x of focusBand). */
 function spanX(item: Add['item'], canvas: Canvas, r: { x: number; w: number }): [number, number] | null {
@@ -93,7 +100,7 @@ export async function clearCaptionsOfPeople(actions: AtomicAction[], assets: rea
     // the first shot under the line, then the longest of the rest
     const unders = [...(all.length ? [all[0]!] : []), ...all.slice(1).sort((a, b) => (b.to - b.from) - (a.to - a.from))].slice(0, SHOTS_PER_LINE);
     // the heads the line could cover in every shot it sits on: those under it side to side, as vertical bands of the canvas
-    const bands: Array<readonly [number, number]> = [];
+    const bands: Array<{ tight: readonly [number, number]; roomy: readonly [number, number] }> = [];
     for (const under of unders) {
       const asset = byId.get(String(under.v.item.sourceAssetId ?? ''));
       if (!asset?.width || !asset.height || !asset.src) continue;
@@ -106,15 +113,21 @@ export async function clearCaptionsOfPeople(actions: AtomicAction[], assets: rea
         const head = headOf(p, shot);
         const x = spanX(under.v.item, canvas, head);
         const band = focusBand(under.v.item as never, canvas, head);
-        if (band && x && x[1] > box.x0 && x[0] < box.x1) bands.push([band[0] - MARGIN, band[1] + MARGIN]);
+        if (!band || !x || x[1] <= box.x0 || x[0] >= box.x1) continue;
+        const mid = focusBand(under.v.item as never, canvas, head, false);
+        const fh = mid ? mid[1] - mid[0] : 0;
+        bands.push({ tight: [band[0] - MARGIN, band[1] + MARGIN], roomy: [band[0] - Math.max(MARGIN, ROOM_ABOVE * fh), band[1] + Math.max(MARGIN, ROOM_BELOW * fh)] });
       }
     }
     const { centre, half } = box;
-    const clear = (c: number) => bands.every(([a, b]) => c + half <= a || c - half >= b);
-    if (!bands.length || clear(centre)) continue;
-    const best = bands.flatMap(([a, b]) => [a - half, b + half])
-      .filter((c) => c - half >= safeTop && c + half <= safeBottom && clear(c))
+    const clearOf = (k: 'tight' | 'roomy') => (c: number) => bands.every((b) => c + half <= b[k][0] || c - half >= b[k][1]);
+    if (!bands.length || clearOf('roomy')(centre)) continue;
+    const nearest = (k: 'tight' | 'roomy') => bands.flatMap((b) => [b[k][0] - half, b[k][1] + half])
+      .filter((c) => c - half >= safeTop && c + half <= safeBottom && clearOf(k)(c))
       .sort((a, b) => Math.abs(a - centre) - Math.abs(b - centre))[0];
+    // a line already clear by the tight margin only moves when a roomier height exists
+    const best = nearest('roomy') ?? (clearOf('tight')(centre) ? centre : nearest('tight'));
+    if (best === centre) continue;
     if (best === undefined) {
       stuck.push(`the line "${box.label}" at ${(start / fps).toFixed(1)} s covers a head and no height in the safe area is clear of everyone: shorten it or make it smaller (size), or put it on a shot with room above or below the people`);
       continue;

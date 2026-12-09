@@ -83,3 +83,28 @@ assert.match(jam.stuck[0]!, /"bro said it's a simple trek" at 0\.0 s covers a he
   assert.notEqual(yOf(hook), 16);
 }
 console.log('clearOfPeople.verify: ok');
+
+// Ghoradeshwar cave photo (2026-12-09): two rows of faces, the man in front's face ends at 0.648. With a 2% margin the
+// hook line went to 0.72 and its top sat on his chin; with room for chin and neck it goes lower.
+{
+  const front: FoundPerson = { x: 0.3, y: 0.55, w: 0.4, h: 0.45, score: 0.9, face: { x: 0.42, y: 0.578, w: 0.15, h: 0.07 } };
+  const back: FoundPerson = { x: 0.2, y: 0.42, w: 0.6, h: 0.3, score: 0.9, face: { x: 0.3, y: 0.45, w: 0.4, h: 0.06 } };
+  const hook = { ...engine('cave', 0.6), item: { ...(engine('cave', 0.6) as { item: { props: object } }).item, props: { text: 'Sunday: no\nbunking', fontSize: 89, align: 'center', x: 0.5, y: 0.6, maxWidth: 0.8 } } } as unknown as AtomicAction;
+  assert.equal((await clearCaptionsOfPeople([clip, hook], assets, canvas, 30, async () => [front, back])).moved, 1);
+  const half = (2 * 89 * 1.08) / 2 / 1920;
+  assert.ok(pY(hook) - half >= 0.648 + 0.6 * 0.07 - 1e-9, `the line clears the front man's chin and neck (y ${pY(hook).toFixed(3)})`);
+  assert.ok(pY(hook) + half <= 1 - 360 / 1920, 'inside the safe area');
+}
+// no height with that room but one with the tight margin: the line takes the tight one rather than staying on a face
+{
+  const upper: FoundPerson = { x: 0.1, y: 0.1, w: 0.8, h: 0.4, score: 0.9, face: { x: 0.1, y: 0.13, w: 0.8, h: 0.3 } };
+  const lower: FoundPerson = { x: 0.1, y: 0.56, w: 0.8, h: 0.4, score: 0.9, face: { x: 0.1, y: 0.56, w: 0.8, h: 0.24 } };
+  const squeezed = line('sq', "bro said it's a simple trek", 10);
+  const r = await clearCaptionsOfPeople([clip, squeezed], assets, canvas, 30, async () => [upper, lower]);
+  assert.deepEqual(r, { moved: 1, stuck: [] });
+  const sc = 0.5 + yOf(squeezed) / 100;
+  assert.ok(sc - half >= 0.45 - 1e-9 && sc + half <= 0.54 + 1e-9, `in the tight gap between the faces (centre ${sc.toFixed(3)})`);
+  // already clear by the tight margin and nowhere roomier: it stays
+  const stays = line('st', "bro said it's a simple trek", 0);
+  assert.deepEqual(await clearCaptionsOfPeople([clip, stays], assets, canvas, 30, async () => [upper, lower]), { moved: 0, stuck: [] });
+}
