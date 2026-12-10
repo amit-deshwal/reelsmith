@@ -38,6 +38,7 @@ import { parseBrief, validatePlan, violationText, type PlanBrief, type PlanViola
 import { unusedClips, unusedClipsNote } from '../director/unusedClips';
 import { behindTextCount, behindTextNote } from '../director/behindCount';
 import { showsGroup, showsPeople } from './clipPeople';
+import { isEmptyView, showsSomeone } from '../director/endsCheck';
 export { directorOptions, directorVisuals, footageRateFor, sheetSamples, songSuggestion, warmShotTagsFor, type FindShots } from './directorOptions';
 const VISUAL = new Set(['video', 'image']);
 const secs = (frames: number, fps: number) => Math.round((frames / fps) * 10) / 10;
@@ -332,7 +333,7 @@ async function checkPlan(plan: ReelPlan, ctx: AgentContext, deps: ReelsDeps, ass
   const clips = visual.map((a, k) => {
     const log = session?.clips[k];
     const shape = log?.shape ?? (a.width && a.height ? (a.height > a.width ? 'portrait' as const : a.height < a.width ? 'landscape' as const : 'square' as const) : undefined);
-    return { n: k + 1, seconds: log?.seconds ?? a.durationInFrames / fps, features: log?.features ?? null, ...(shape ? { shape } : {}), people: showsPeople(log), ...(log?.tags ? { group: showsGroup(log.tags) } : {}) };
+    return { n: k + 1, seconds: log?.seconds ?? a.durationInFrames / fps, features: log?.features ?? null, ...(shape ? { shape } : {}), people: showsPeople(log), ...(log?.tags ? { group: showsGroup(log.tags), kind: log.kind, view: isEmptyView(log), someone: showsSomeone(log) } : {}) };
   });
   const clipNumber = (ref: string) => {
     const r = ref.trim();
@@ -345,7 +346,7 @@ async function checkPlan(plan: ReelPlan, ctx: AgentContext, deps: ReelsDeps, ass
   return validatePlan({
     plan, ...(brief ? { brief } : {}), ...(bpm ? { bpm } : {}), clips, clipNumber, fps, ...(songBeats ? { songGrid: songBeats } : {}),
     // RS-1271: the copy rule reads the story; a promo's lines are checked by the treatment against its brand kit
-    ...(t?.story && !session?.brand ? { story: t.story } : {}), ...(t?.quoteUser ? { quoteUser: true } : {}),
+    ...(t?.story && !session?.brand ? { story: t.story } : {}), ...(t?.quoteUser ? { quoteUser: true } : {}), ...(t ? { tone: t.tone } : {}),
     ...(session?.history?.length ? { history: session.history } : {}),
     ...(t?.parts.length ? { treatmentParts: t.parts } : {}),
     // RS-1289: the hook's words are scored again on the plan (a promo's brand counts as someone the hook speaks to)

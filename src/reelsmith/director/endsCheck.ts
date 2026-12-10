@@ -1,0 +1,98 @@
+// RS-1296: who the reel opens and ends on. The Ghoradeshwar trek (2026-12-08/09, every run) opened on a hazy valley and
+// ended on the same views with the cave group photos and the push-ups in the middle: "an establishing view, nothing
+// moves" (hookPicture no, payoff no, stopScroll 2/5). How washed out a view looks does not separate (its luma spread
+// reads like good Goa clips); that nobody is in it does, from the shot tags: on the two test sets the rule below marks
+// seven clips as empty views, all of them right. Also the RS-1271 (5) rule for a story that names a group.
+import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
+import type { PlanViolation } from './validatePlan';
+import type { ShotLogClip } from './shotLog';
+
+/** RS-1271 (5): a story that names a group of people ("the boys", "my gang", "with friends"). */
+export const NAMES_A_GROUP = /\b(boys|guys|gang|squad|crew|friends|girls|bros|homies|buddies|family|team|cousins)\b/i;
+
+const VIEW_TAGS = ['scenery', 'water', 'sunrise', 'forest'] as const;
+const SOMEONE_TAGS = ['people', 'portrait', 'action', 'laughing', 'shouting', 'falling', 'dancing', 'celebrating', 'posing', 'workout'] as const;
+const SOMEONE = 0.18;
+const VIEW = 0.6;
+
+type Tagged = Pick<ShotLogClip, 'tags' | 'features' | 'who'>;
+const score = (c: Tagged, tags: readonly string[]) => tags.reduce((n, t) => n + ((c.tags?.scores as Record<string, number> | undefined)?.[t] ?? 0), 0);
+
+/** Someone to look at: the shot tags say people, or they are doing something. */
+export const showsSomeone = (c: Tagged) => SOMEONE_TAGS.some((t) => score(c, [t]) >= SOMEONE);
+/** A view with nobody in it (by its tags; an untagged clip is never called one). */
+export const isEmptyView = (c: Tagged) => score(c, VIEW_TAGS) >= VIEW && !showsSomeone(c) && !c.who && !(c.features?.windows ?? []).some((w) => (w.face ?? 0) > 0.01);
+
+export interface EndsInput {
+  /** clip numbers of the first part, in order, and of the last */
+  hook: readonly number[];
+  ending: readonly number[];
+  clips: ReadonlyArray<{ n: number; kind?: 'video' | 'image'; view?: boolean; someone?: boolean }>;
+  story?: string;
+  tone?: string;
+}
+
+const VIEW_WORD = '(?:sunrise|sunset|views?|sky|scenery|landscape|sea|beach|ocean|lake|valley|mountains?|waterfall|clouds|nature)';
+/** "open on the sunrise", "end with the view": the user's own call. */
+const ASKS_OPEN = new RegExp(`\\b(?:open|opens|opening|start|starts|starting|begin|begins|first|hook)\\b[^.!?\\n]{0,40}\\b${VIEW_WORD}\\b`, 'i');
+const ASKS_END = new RegExp(`\\b(?:end|ends|ending|finish|finishes|close|closes|closing|last)\\b[^.!?\\n]{0,40}\\b${VIEW_WORD}\\b`, 'i');
+
+/** Fewer clips of people than this and the footage is about the place. */
+const ENOUGH_PEOPLE = 2;
+
+/** The reel's first picture, or everything in its last part, is an empty view while clips with people in them exist. */
+export function emptyEnds(r: EndsInput): { ends: Array<'hook' | 'ending'>; issue: string; fix: string } | undefined {
+  // a calm reel may open and close on the place
+  if (r.tone === 'calm') return undefined;
+  const by = new Map(r.clips.map((c) => [c.n, c]));
+  // moving clips first: a hook wants them
+  const people = [...r.clips].filter((c) => c.someone).sort((a, b) => Number(a.kind === 'image') - Number(b.kind === 'image') || a.n - b.n).map((c) => c.n);
+  if (people.length < ENOUGH_PEOPLE) return undefined;
+  const view = (n: number | undefined) => n !== undefined && by.get(n)?.view === true;
+  const story = r.story ?? '';
+  const open = view(r.hook[0]) && !ASKS_OPEN.test(story);
+  const close = r.ending.length > 0 && r.ending.every(view) && !ASKS_END.test(story);
+  if (!open && !close) return undefined;
+  const name = (ns: readonly number[]) => [...new Set(ns)].slice(0, 6).map((n) => `#${n}`).join(', ');
+  return {
+    ends: [...(open ? ['hook' as const] : []), ...(close ? ['ending' as const] : [])],
+    issue: [open ? `the first picture is a view with nobody in it (#${r.hook[0]})` : '', close ? `the reel ends on views with nobody in them (${name(r.ending)})` : ''].filter(Boolean).join(', and '),
+    fix: [
+      open ? `open on people doing something or reacting (${name(people)} show people) and let the view come after it` : '',
+      close ? `end on the people together (${name(people)}); the view can lead into it` : '',
+    ].filter(Boolean).join('; '),
+  };
+}
+
+type PlanEndsInput = { story?: string; tone?: string; clipNumber: (ref: string) => number | undefined; clips: ReadonlyArray<{ n: number; kind?: 'video' | 'image'; group?: boolean; view?: boolean; someone?: boolean }> };
+
+/** The plan rules 'group' and 'ends' (one of them: a group shot at an end answers both). */
+export function planEndsViolations(plan: ReelPlan, input: PlanEndsInput): PlanViolation[] {
+  if (plan.shotList || plan.sections.length < 2) return [];
+  const last = plan.sections.length - 1;
+  const cast = (k: number) => (plan.sections[k]!.clips ?? []).map((r) => input.clipNumber(r)).filter((n): n is number => n !== undefined);
+  if (input.story && NAMES_A_GROUP.test(input.story)) {
+    const groups = input.clips.filter((c) => c.group).map((c) => c.n);
+    if (groups.length && ![...cast(0), ...cast(last)].some((n) => groups.includes(n))) {
+      return [{ rule: 'group', sections: [0, last], issue: `the story names "${NAMES_A_GROUP.exec(input.story)![1]}" and neither the hook nor the ending shows them together`, fix: `cast a group shot in the hook or the ending (the log tags these as a group: ${groups.slice(0, 6).map((n) => `#${n}`).join(', ')}); a reel about people ends on their faces` }];
+    }
+  }
+  const e = emptyEnds({ hook: cast(0), ending: cast(last), clips: input.clips, ...(input.story ? { story: input.story } : {}), ...(input.tone ? { tone: input.tone } : {}) });
+  return e ? [{ rule: 'ends', sections: e.ends.map((x) => (x === 'hook' ? 0 : last)), issue: e.issue, fix: e.fix }] : [];
+}
+
+interface EndsPart { clips?: string[] }
+
+/** The same two checks on the treatment, before the plan is written. */
+export function treatmentEnds(t: { story: string; tone: string; parts: readonly EndsPart[] }, clips: readonly ShotLogClip[], clipNumber: (ref: string) => number | undefined): { issue: string; fix: string } | undefined {
+  const cast = (p: EndsPart | undefined) => (p?.clips ?? []).map(clipNumber).filter((n): n is number => n !== undefined);
+  const hook = cast(t.parts[0]), ending = cast(t.parts.at(-1));
+  if (NAMES_A_GROUP.test(t.story) && clips.some((c) => c.tags)) {
+    const groups = clips.filter((c) => c.tags && ((c.tags.scores.people ?? 0) >= SOMEONE || (c.tags.scores.celebrating ?? 0) >= SOMEONE)).map((c) => c.n);
+    if (groups.length && ![...hook, ...ending].some((n) => groups.includes(n))) {
+      return { issue: `the story names "${NAMES_A_GROUP.exec(t.story)![1]}" and neither the hook nor the ending shows them together`, fix: `put a group shot in the hook or the ending (${groups.slice(0, 6).map((n) => `#${n}`).join(', ')} show a group); a squad intro (freeze-intro, one per person) or ending on their faces makes it theirs` };
+    }
+  }
+  const e = emptyEnds({ hook, ending, story: t.story, tone: t.tone, clips: clips.map((c) => ({ n: c.n, kind: c.kind, view: isEmptyView(c), someone: showsSomeone(c) })) });
+  return e && { issue: e.issue, fix: e.fix };
+}

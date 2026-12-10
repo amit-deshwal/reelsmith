@@ -13,6 +13,7 @@ import { LONG_SHOT_SEC, LIVELY_MOTION, STILL_MOTION, STILL_TONES, liveliestStart
 import { COPY_FIX, copiedRun } from './copyLines';
 import { freshMoves, repeatsLast } from './moveVariety';
 import { HOOK_LINE2_BY_SEC, planHookViolations } from './hookCheck';
+import { planEndsViolations } from './endsCheck';
 
 export { UNSEEN_EXPOSURE };
 
@@ -32,7 +33,7 @@ export interface PlanBrief {
   useAll?: boolean;
 }
 
-export const PLAN_RULES = ['length', 'beats', 'must-use', 'short-shot', 'safe-zone', 'duplicate', 'phrase', 'plain', 'dark', 'bar', 'crop', 'still', 'copy', 'repeat', 'transition', 'hook', 'group', 'hook-words', 'bait', 'hook-fit'] as const;
+export const PLAN_RULES = ['length', 'beats', 'must-use', 'short-shot', 'safe-zone', 'duplicate', 'phrase', 'plain', 'dark', 'bar', 'crop', 'still', 'copy', 'repeat', 'transition', 'hook', 'group', 'hook-words', 'bait', 'hook-fit', 'ends'] as const;
 export type PlanRule = (typeof PLAN_RULES)[number];
 
 export interface PlanViolation { rule: PlanRule; sections?: number[]; issue: string; fix: string }
@@ -43,7 +44,7 @@ export interface ValidateInput {
   /** the song's tempo (no beat rules without one) */
   bpm?: number;
   /** the numbered clip list: n (the "#n"), its length and its features (for near-identical clips) */
-  clips: ReadonlyArray<{ n: number; seconds: number; features?: ClipFeatures | null; shape?: 'portrait' | 'landscape' | 'square'; /** the clip shows people (its shot tags, or a face found) */ people?: boolean; /** RS-1271 (5): its shot tags say a group of people (undefined: not tagged) */ group?: boolean }>;
+  clips: ReadonlyArray<{ n: number; seconds: number; features?: ClipFeatures | null; shape?: 'portrait' | 'landscape' | 'square'; /** the clip shows people (its shot tags, or a face found) */ people?: boolean; /** RS-1271 (5): its shot tags say a group of people (undefined: not tagged) */ group?: boolean; /** RS-1296: an empty view, or someone to look at (endsCheck.ts) */ view?: boolean; someone?: boolean; kind?: 'video' | 'image' }>;
   /** the rate the clip features count frames at (the timeline's; default 30) */
   fps?: number;
   /** "#n", "#n@t" or an assetId → its list number */
@@ -59,10 +60,9 @@ export interface ValidateInput {
   treatmentParts?: ReadonlyArray<{ clips?: readonly string[] }>;
   /** RS-1289: names the hook may speak to (the story, and a promo's brand name and words); set to score the hook's words */
   hookContext?: string;
+  /** RS-1296: the treatment's tone (a calm reel may open and close on a view) */
+  tone?: string;
 }
-
-/** RS-1271 (5): a story that names a group of people ("the boys", "my gang", "with friends"). */
-export const NAMES_A_GROUP = /\b(boys|guys|gang|squad|crew|friends|girls|bros|homies|buddies|family|team|cousins)\b/i;
 
 export interface SongBeatGrid { beatTimesSec: readonly number[]; downbeatIndex: number; beatsPerBar?: number; dropSec?: number }
 
@@ -457,15 +457,8 @@ export function validatePlan(input: ValidateInput): PlanViolation[] {
   }
   // RS-1289: the hook's words scored again, and bait in any line (hookCheck.ts)
   out.push(...planHookViolations(plan, times[0]?.sec ?? Infinity, input));
-  // group: the story names a group of people and neither the hook nor the ending shows one
-  if (!plan.shotList && input.story && NAMES_A_GROUP.test(input.story) && plan.sections.length > 1) {
-    const groups = clips.filter((c) => c.group).map((c) => c.n);
-    const ends = [plan.sections[0]!, plan.sections[plan.sections.length - 1]!];
-    const cast = ends.flatMap((s) => (s.clips ?? []).map((r) => clipNumber(r)));
-    if (groups.length && !cast.some((n) => n !== undefined && groups.includes(n))) {
-      out.push({ rule: 'group', sections: [0, plan.sections.length - 1], issue: `the story names "${NAMES_A_GROUP.exec(input.story)![1]}" and neither the hook nor the ending shows them together`, fix: `cast a group shot in the hook or the ending (the log tags these as a group: ${groups.slice(0, 6).map((n) => `#${n}`).join(', ')}); a reel about people ends on their faces` });
-    }
-  }
+  // group, ends: the hook or the ending shows the people the reel is about (endsCheck.ts)
+  out.push(...planEndsViolations(plan, input));
   // repeat: the last reel's moves again (RS-1271: five Goa runs, one skeleton)
   if (!plan.shotList && input.history?.length) {
     const same = repeatsLast(plan.sections.map((s) => s.move), input.history);

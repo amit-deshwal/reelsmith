@@ -11,11 +11,12 @@ import { motionAt, type ShotLogClip } from './shotLog';
 import { PERSON } from './review';
 import { missingThingQuestion, missingThings } from './storyThings';
 import type { ReferenceProfile } from './reference';
-import { NAMES_A_GROUP, PLAIN_MOVES, parseBrief, type PlanBrief } from './validatePlan';
+import { PLAIN_MOVES, parseBrief, type PlanBrief } from './validatePlan';
 import { COPY_FIX, copiedRun } from './copyLines';
 import { varietyFinding } from './moveVariety';
 import { baitFinding, HOOK_LINE2_BY_SEC, hookFinding } from './hookCheck';
 import { hookSpanFinding } from './hookSpan';
+import { treatmentEnds } from './endsCheck';
 import { UNSEEN_EXPOSURE, betterStretch, nightClip, stretchOf } from './pickAudit';
 
 export { PLAIN_MOVES };
@@ -401,14 +402,9 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
   }
   // RS-1275: the kit uses something a rule of the user's says no to
   for (const b of tasteBreaks(ctx.taste ?? [], treatmentIds(t))) out.push({ issue: `${b.id} is in the kit and the user said "${b.rule.rule}"${b.rule.reason ? ` (${b.rule.reason})` : ''}`, fix: `leave ${b.id} out, or keep it only where the rule does not reach` });
-  // RS-1271 (5): the story names a group and the arc never shows them together where it counts
-  if (NAMES_A_GROUP.test(t.story) && ctx.clips.some((c) => c.tags)) {
-    const groups = ctx.clips.filter((c) => c.tags && ((c.tags.scores.people ?? 0) >= 0.18 || (c.tags.scores.celebrating ?? 0) >= 0.18)).map((c) => c.n);
-    const ends = [t.parts[0]!, t.parts[t.parts.length - 1]!].flatMap((p) => (p.clips ?? []).map((r) => clipOf(r, ctx.clips)?.clip.n));
-    if (groups.length && !ends.some((n) => n !== undefined && groups.includes(n))) {
-      out.push({ issue: `the story names "${NAMES_A_GROUP.exec(t.story)![1]}" and neither the hook nor the ending shows them together`, fix: `put a group shot in the hook or the ending (${groups.slice(0, 6).map((n) => `#${n}`).join(', ')} show a group); a squad intro (freeze-intro, one per person) or ending on their faces makes it theirs` });
-    }
-  }
+  // RS-1271 (5), RS-1296: the people the reel is about, in the hook or the ending
+  const endsFinding = treatmentEnds(t, ctx.clips, (ref) => clipOf(ref, ctx.clips)?.clip.n);
+  if (endsFinding) out.push(endsFinding);
   // RS-1272 (6): a hero or a cast moment the plan rule will refuse as dark (#26@9.6 at exposure 0.05 was a hero in both runs)
   {
     const dark: string[] = [];
@@ -482,7 +478,7 @@ export function kitFindings(t: Treatment, ctx: Pick<TreatmentContext, 'fit' | 'b
 export const PLAN_BRIEF = [
   'Stage 3: the plan. Turn each part into one or two sections ({ move, beats, clips, text, textStyle, params, transition, effects }); keep the beats of the arc.',
   'A plan is refused once when it breaks a rule: most sections plain cuts or holds, a moment the log marks dark, a reel that ends mid-bar, a landscape shot of people filling a tall frame (give that section fit "whole", or a split in rows), a hold or long cut on a moment where nothing moves (it looks frozen), a line copied from the brief.',
-  'Casting: name clips by number in the order the move uses them; start each at its best moment from the shot log ("#5@12"); the hook and the drop get the moving, sharp moments, the ending the most beautiful one; never the same moment in neighbouring sections; leave a shot\'s length after its start.',
+  'Casting: name clips by number in the order the move uses them; start each at its best moment from the shot log ("#5@12"); the hook and the drop get the moving, sharp moments, the ending the people together, or the most beautiful shot when the reel is about a place (never open on a view with nobody in it); never the same moment in neighbouring sections; leave a shot\'s length after its start.',
   'Words: write the lines yourself (a hook that makes people stay, a joke, a claim or a kicker, in the voice of the tone); never copy three words of the brief in a row (the build refuses it once) unless the user asked for their own words (quoteUser) or quoted them; names, places and numbers only as they gave them; one line per section at most, 3 words a second at most; keep to the kit styles (a place, a number or a punchline may take its own); style params go in the section\'s params.',
   'The drop gets everything at once: the peak move, a drop-timed effect and its hit; the section before it may build. Transitions from your kit only where something changes (the hook, the drop, a new place, the ending).',
   'Effects move with the song: timing beat/drop/build/fade at strength 0.5-0.8, region background to keep a person natural.',
