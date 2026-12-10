@@ -8,6 +8,7 @@ import { rewindClips } from '../agent/rewindClips';
 import { smoothSlowClips } from '../agent/smoothSlowClips';
 import { steadyClips } from '../agent/steadyClips';
 import { voiceClips } from '../agent/voiceClips';
+import { muffleSong } from './songBuild';
 import { clearCaptionsOfPeople } from './clearOfPeople';
 import { findPeople, lookAtShot } from '../peopleFinder';
 import { placeSmartCaptions, withSmartPlacement, type ShotLooker } from '../captionPlace';
@@ -41,7 +42,7 @@ export async function attachDepthMaps(actions: AtomicAction[], fps: number, onPr
  * depth track follows the file a clip plays).
  * Returns notes.
  */
-export async function finishDirectorActions(actions: AtomicAction[], assets: readonly MediaAsset[], api: Pick<AnalyzeApi, 'reverseClip' | 'smoothSlow' | 'motionBlur' | 'stabilize' | 'voiceSplit'>, fps: number, onProgress?: (text: string) => void): Promise<string[]> {
+export async function finishDirectorActions(actions: AtomicAction[], assets: readonly MediaAsset[], api: Pick<AnalyzeApi, 'reverseClip' | 'smoothSlow' | 'motionBlur' | 'stabilize' | 'voiceSplit' | 'songMuffle'>, fps: number, onProgress?: (text: string) => void): Promise<string[]> {
   const notes: string[] = [];
   if (actions.some((a) => a.type === 'add' && (a.item as { props?: { rsAim?: unknown } }).props?.rsAim)) onProgress?.('Finding who the markers point at');
   notes.push(...await aimMarkers(actions, findPeople));
@@ -49,6 +50,8 @@ export async function finishDirectorActions(actions: AtomicAction[], assets: rea
   notes.push(...await steadyClips(actions, api, fps, onProgress));
   // RS-1293: talking over a clip's own music: the voice-only copy (of the steadied file, when it was steadied)
   notes.push(...await voiceClips(actions, api, onProgress));
+  // RS-1300: the song muffled before the drop
+  notes.push(...await muffleSong(actions, api, onProgress));
   notes.push(...await rewindClips(actions, api, fps, onProgress));
   const canvas = actions.find((a): a is Extract<AtomicAction, { type: 'setCanvas' }> => a.type === 'setCanvas');
   if (canvas) { onProgress?.('Keeping captions off faces'); const clear = await clearCaptionsOfPeople(actions, assets, canvas, fps, findPeople); notes.push(...clear.stuck, ...clear.notes); }

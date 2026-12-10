@@ -8,7 +8,7 @@ import { GLT_TRANSITIONS } from '../glTransitionsMeta';
 
 /** What happens at a frame: a cut that moves (whoosh), a flash or photo landing (shutter), a hit, a glitch, or a build that ends here (riser). */
 export type SfxCue = 'whoosh' | 'whoosh-heavy' | 'whoosh-soft' | 'shutter' | 'hit' | 'glitch' | 'riser' | 'pop' | 'scratch'
-  | 'ping' | 'message' | 'chime' | 'ding' | 'click';
+  | 'ping' | 'message' | 'chime' | 'ding' | 'click' | 'action' | 'thud';
 export type SfxLevel = 'auto' | 'subtle' | 'off';
 export const SFX_LEVELS: readonly SfxLevel[] = ['auto', 'subtle', 'off'];
 
@@ -35,6 +35,9 @@ const CUES: Record<SfxCue, { sound: string; meanDb: number; rank: number }> = {
   ding: { sound: 'clean-ding', meanDb: -21, rank: 2 },
   message: { sound: 'sent-message-ping', meanDb: -21, rank: 1 },
   click: { sound: 'crisp-ui-click', meanDb: -25, rank: 1 },
+  // RS-1299: movement inside a shot (actionSounds.ts), under every sound that belongs to the edit
+  thud: { sound: 'deep-impact-hit', meanDb: -22, rank: 1 },
+  action: { sound: 'airy-short-whoosh', meanDb: -23, rank: 1 },
 };
 
 /** Measured mean and peak (dBFS) of the cue sounds (ffmpeg volumedetect on assets/sound-effects). */

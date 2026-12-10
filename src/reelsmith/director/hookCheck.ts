@@ -47,6 +47,9 @@ export function scoreHook(line: string, context = ''): HookScore | undefined {
   return { score: passed.length, passed, missed: HOOK_TESTS.filter((k) => !pass[k]) };
 }
 
+/** RS-1301: a poster's line, not a friend's: an aphorism, or two or more abstract words (one alone can be a place's name or a joke). */
+export const posterLine = (line: string): boolean => APHORISM.test(line.trim()) || new Set(tokens(line).filter((w) => ABSTRACT.has(w))).size >= 2;
+
 const HOW: Record<HookTest, string> = {
   glance: '6 words at most, read in one glance',
   texted: 'words a friend would text, not a poster (no "memories", "journey", "adventure", "life is")',

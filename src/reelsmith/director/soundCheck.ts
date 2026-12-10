@@ -38,6 +38,8 @@ export function soundCheck(input: SoundCheckInput): SoundFinding[] {
     const p = props(a);
     if (typeof p.rsSfx !== 'string' || typeof p.rsAt !== 'number') continue;
     if (p.rsAt <= 0 || p.rsAt >= input.totalFrames) continue;
+    // RS-1299: these play on a movement inside a shot, on purpose
+    if (p.rsSfx === 'action' || p.rsSfx === 'thud') continue;
     if (!near(visual, p.rsAt, MISS)) out.push({ at: sec(p.rsAt), issue: `the ${p.rsSfx} sound at ${sec(p.rsAt)} s plays on no cut, line or graphic`, fix: 'move the section sound to the beat its cut lands on, or drop it' });
   }
   // the drop: a cut or a hit must land on it

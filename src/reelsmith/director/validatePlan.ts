@@ -14,6 +14,8 @@ import { COPY_FIX, copiedRun } from './copyLines';
 import { freshMoves, repeatsLast } from './moveVariety';
 import { HOOK_LINE2_BY_SEC, planHookViolations } from './hookCheck';
 import { planEndsViolations } from './endsCheck';
+import { DOING, posedViolations } from './posedHook';
+import { slopViolations } from './slopCheck';
 
 export { UNSEEN_EXPOSURE };
 
@@ -33,7 +35,7 @@ export interface PlanBrief {
   useAll?: boolean;
 }
 
-export const PLAN_RULES = ['length', 'beats', 'must-use', 'short-shot', 'safe-zone', 'duplicate', 'phrase', 'plain', 'dark', 'bar', 'crop', 'still', 'copy', 'repeat', 'transition', 'hook', 'group', 'hook-words', 'bait', 'hook-fit', 'ends', 'hook-behind'] as const;
+export const PLAN_RULES = ['length', 'beats', 'must-use', 'short-shot', 'safe-zone', 'duplicate', 'phrase', 'plain', 'dark', 'bar', 'crop', 'still', 'copy', 'repeat', 'transition', 'hook', 'group', 'hook-words', 'bait', 'hook-fit', 'ends', 'hook-behind', 'hook-posed', 'slop'] as const;
 export type PlanRule = (typeof PLAN_RULES)[number];
 
 export interface PlanViolation { rule: PlanRule; sections?: number[]; issue: string; fix: string }
@@ -44,7 +46,7 @@ export interface ValidateInput {
   /** the song's tempo (no beat rules without one) */
   bpm?: number;
   /** the numbered clip list: n (the "#n"), its length and its features (for near-identical clips) */
-  clips: ReadonlyArray<{ n: number; seconds: number; features?: ClipFeatures | null; shape?: 'portrait' | 'landscape' | 'square'; /** the clip shows people (its shot tags, or a face found) */ people?: boolean; /** RS-1271 (5): its shot tags say a group of people (undefined: not tagged) */ group?: boolean; /** RS-1296: an empty view, or someone to look at (endsCheck.ts) */ view?: boolean; someone?: boolean; kind?: 'video' | 'image' }>;
+  clips: ReadonlyArray<{ n: number; seconds: number; features?: ClipFeatures | null; shape?: 'portrait' | 'landscape' | 'square'; /** the clip shows people (its shot tags, or a face found) */ people?: boolean; /** RS-1271 (5): its shot tags say a group of people (undefined: not tagged) */ group?: boolean; /** RS-1296: an empty view, or someone to look at (endsCheck.ts) */ view?: boolean; someone?: boolean; kind?: 'video' | 'image'; /** RS-1298: how much of it is people doing something (posedHook.ts) */ doing?: number }>;
   /** the rate the clip features count frames at (the timeline's; default 30) */
   fps?: number;
   /** "#n", "#n@t" or an assetId → its list number */
@@ -383,6 +385,8 @@ export function validatePlan(input: ValidateInput): PlanViolation[] {
         for (const ref of s.clips ?? []) {
           const clip = clips.find((c) => c.n === clipNumber(ref));
           if (clip?.shape !== 'landscape' || !clip.people) continue;
+          // RS-1298: the hook fills the frame with the action (hook-posed names such a clip, hook-fit refuses it whole)
+          if (k === 0 && (clip.doing ?? 0) >= DOING) continue;
           bad.push(`${ref} (section ${k})`);
           if (!ks.includes(k)) ks.push(k);
         }
@@ -459,6 +463,8 @@ export function validatePlan(input: ValidateInput): PlanViolation[] {
   out.push(...planHookViolations(plan, times[0]?.sec ?? Infinity, input));
   // group, ends: the hook or the ending shows the people the reel is about (endsCheck.ts)
   out.push(...planEndsViolations(plan, input));
+  // hook-posed, slop: not a posed photo first, not a poster's words or effects everywhere (posedHook.ts, slopCheck.ts)
+  out.push(...posedViolations(plan, input), ...slopViolations(plan, input));
   // repeat: the last reel's moves again (RS-1271: five Goa runs, one skeleton)
   if (!plan.shotList && input.history?.length) {
     const same = repeatsLast(plan.sections.map((s) => s.move), input.history);

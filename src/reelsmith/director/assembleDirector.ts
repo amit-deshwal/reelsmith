@@ -13,6 +13,7 @@ import { textStyleById, type MoveDef } from './moves';
 import { BAND_STYLE_ID, underBand } from './bandText';
 import { isClipTextStyle, styleText } from './textStyles';
 import { effectMixFor, momentParamsFor } from './effectTiming';
+import { actionSounds } from './actionSounds';
 import { isSfxCue, sfxActions, TRANSITION_CUES, type SfxEvent } from './sfx';
 import { serializableDefsFor } from '../../gl/fx/effects';
 import { customTransitionUniforms, getCustomTransition } from '../../gl/customTransitions';
@@ -29,13 +30,12 @@ import { traceShots } from './shotTrace';
 import { FLASHING_MOVES, markBehind, outlineOnFlash, tagLine } from './lineMarks';
 import { effectAsset, resolveParams, resolvePlanSections } from './planSections';
 import { songStart } from './songWindow';
+import { songMuffleProps } from './songBuild';
 import { sectionOnsets } from './onsetCuts';
 import { FLOW_MOVES, sectionFlow } from './shotFlow';
 import { beatClock, directorRecipe, withSpeed } from './directorClock';
 
-export { tagLine };
-export { beatClock, directorRecipe, withSpeed };
-export { resolveParams, resolvePlanSections };
+export { tagLine, beatClock, directorRecipe, withSpeed, resolveParams, resolvePlanSections };
 
 /** Video lanes: V1 holds the black canvas, each section uses V2.. ; text lanes T1..T3 per section, T4.. for overlays. */
 const SECTION_TEXT_LANES = 3;
@@ -449,6 +449,8 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
     }
   });
 
+  // RS-1299: a few sounds on the movement inside the shots
+  if (music && !voice) sfx.push(...actionSounds(plan, resolved.flatMap((_, i) => bases(i)) as never, input.clips, { fps, total, taken: sfx.map((e) => e.frame), quiet: natural }));
   // 5. sound effects under the song (hand-placed ones always; the rest unless the plan turns them off)
   const level = plan.sfx ?? (voice ? 'subtle' : 'auto');
   actions.push(...sfxActions(level === 'off' ? sfx.filter((e) => e.soundId) : sfx, { fps, total, level: level === 'off' ? 'auto' : level, id: (...p) => stableId('rs-dir', tag, seed, ...p) }));
@@ -468,6 +470,7 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
         id: stableId('rs-dir', tag, seed, 'music'), track: 'A1', kind: 'audio', name: music.name, src: music.src, durationInFrames: Math.max(1, total),
         srcInFrame: Math.round(startSec * fps), sourceAssetId: music.assetId, volume: gain, ...(fade > 0 ? { fadeOutFrames: fade } : {}),
         ...(duck.length ? { keyframes: { volume: duck } } : {}),
+        ...(voice ? {} : songMuffleProps(plan, music, { startSec, clock, sectionBeats: spans, fps, quiet: natural })), // RS-1300
       } as never,
     });
     if (lyricWords.length) actions.push(lyricsCaptions(lyricWords, { style: plan.lyrics!.style, color: plan.lyrics!.color, script: plan.captionScript }));

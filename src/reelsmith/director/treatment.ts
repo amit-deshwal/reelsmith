@@ -16,7 +16,8 @@ import { COPY_FIX, copiedRun } from './copyLines';
 import { varietyFinding } from './moveVariety';
 import { baitFinding, HOOK_LINE2_BY_SEC, hookFinding } from './hookCheck';
 import { hookSpanFinding } from './hookSpan';
-import { treatmentEnds } from './endsCheck';
+import { showsSomeone, treatmentEnds } from './endsCheck';
+import { doingScore, posedHook } from './posedHook';
 import { UNSEEN_EXPOSURE, betterStretch, nightClip, stretchOf } from './pickAudit';
 
 export { PLAIN_MOVES };
@@ -405,6 +406,10 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
   // RS-1271 (5), RS-1296: the people the reel is about, in the hook or the ending
   const endsFinding = treatmentEnds(t, ctx.clips, (ref) => clipOf(ref, ctx.clips)?.clip.n);
   if (endsFinding) out.push(endsFinding);
+  // RS-1298: not a posed photo first, when a clip shows people doing something
+  const firstRef = t.parts[0]?.clips?.[0];
+  const posed = posedHook(firstRef === undefined ? undefined : clipOf(firstRef, ctx.clips)?.clip.n, ctx.clips.map((c) => ({ n: c.n, kind: c.kind, seconds: c.seconds, someone: showsSomeone(c), doing: doingScore(c), features: c.features })), { story: t.story, tone: t.tone });
+  if (posed) out.push(posed);
   // RS-1272 (6): a hero or a cast moment the plan rule will refuse as dark (#26@9.6 at exposure 0.05 was a hero in both runs)
   {
     const dark: string[] = [];

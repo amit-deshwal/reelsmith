@@ -71,6 +71,11 @@ export function createAnalyzeApi(fetcher: typeof fetch = fetch, subjects: typeof
         ? { src: r.src, voiceDb: r.voiceDb, restDb: r.restDb, cached: !!r.cached }
         : { error: r.error ?? `the voice split failed (${response.status})` };
     },
+    songMuffle: async (src, fromSec, toSec) => {
+      const response = await fetcher('/api/reelsmith/song-muffle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ src, fromSec, toSec }) });
+      const r = await response.json().catch(() => ({})) as { src?: string; error?: string };
+      return response.ok && r.src ? { src: r.src } : { error: r.error ?? `muffling the song failed (${response.status})` };
+    },
     smoothSlow: async (src, startSec, rate, frames, fps) => {
       const response = await fetcher('/api/reelsmith/smooth-slow', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ src, startSec, rate, frames, fps }) });
       const r = await response.json().catch(() => ({})) as { src?: string; width?: number; height?: number; frames?: number; skipped?: string; unavailable?: boolean; error?: string };

@@ -53,6 +53,8 @@ import { steadyClips } from '../../src/reelsmith/agent/steadyClips.ts';
 import { voiceClips } from '../../src/reelsmith/agent/voiceClips.ts';
 import { steadyWithShake } from './stabilize.ts';
 import { voiceCopy, voiceSplitAvailable } from './voiceSplit.ts';
+import { muffledSong } from './songMuffle.ts';
+import { muffleSong } from '../../src/reelsmith/director/songBuild.ts';
 import { REEL_PRESETS, presetForCanvas } from '../../shared/reelsmith/instagramPreset.ts';
 import type { ClipFeatures } from '../../src/reelsmith/assembler/scoring.ts';
 import { reviewMoments, sheetSidecarName } from '../../src/reelsmith/exportReview.ts';
@@ -157,6 +159,13 @@ const api: AnalyzeApi = {
     console.log(`voice split: ${basename(file)} -> ${r.name} (voice ${r.voiceDb} dB, rest ${r.restDb} dB, ${r.cached ? 'cached' : `${(r.ms / 1000).toFixed(1)} s`})`);
     return { src: upload(r.name), voiceDb: r.voiceDb, restDb: r.restDb, cached: r.cached };
   },
+  // RS-1300: the song muffled before the drop; RS_MUFFLE=off for a before
+  songMuffle: async (src, fromSec, toSec) => {
+    if (process.env.RS_MUFFLE === 'off') return { error: 'RS_MUFFLE=off' };
+    const r = await muffledSong(byFile({ src }), fromSec, toSec, media, basename(byFile({ src })));
+    console.log(`song muffled ${fromSec}-${toSec} s -> ${r.name}`);
+    return { src: upload(r.name) };
+  },
   // RS-1284: map graphics from the clips' GPS (or the plan's GPX file), drawn into this run's media folder
   geoGraphic: async (req) => {
     const r = await geoGraphic({
@@ -234,10 +243,11 @@ for (const f of out.result.report.flowOrders ?? []) console.log(`flow: section $
     .filter((f) => /jumps across the frame|turns round/.test(f.issue));
   for (const f of found) console.log(`eye trace: ${f.issue} -> ${f.fix}`);
 }
+for (const a of out.action.actions) if (a.type === 'add' && (a.item.props?.rsSfx === 'action' || a.item.props?.rsSfx === 'thud')) console.log(`sound on the action: ${a.item.props.rsSfx} at ${(Number(a.item.props.rsAt) / FPS).toFixed(2)} s`);
 for (const f of out.result.report.actionFits ?? []) console.log(`start moved for the movement: section ${f.section} ${assets.find((a) => a.id === f.assetId)?.name} ${f.shiftSec > 0 ? '+' : ''}${f.shiftSec} s`);
 {
   const at = Date.now();
-  const notes = [...await steadyClips(out.action.actions, api, FPS), ...await voiceClips(out.action.actions, api), ...await rewindClips(out.action.actions, api, FPS), ...await smoothSlowClips(out.action.actions, api, FPS)];
+  const notes = [...await steadyClips(out.action.actions, api, FPS), ...await voiceClips(out.action.actions, api), ...await muffleSong(out.action.actions, api), ...await rewindClips(out.action.actions, api, FPS), ...await smoothSlowClips(out.action.actions, api, FPS)];
   // RS-1288: the captions' scrim measured page by page on the shots (no faces or hands here: the app finds those in-page)
   const canvasAction = out.action.actions.find((a): a is Extract<typeof a, { type: 'setCanvas' }> => a.type === 'setCanvas');
   if (canvasAction) {

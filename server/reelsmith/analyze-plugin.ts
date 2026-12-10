@@ -30,7 +30,7 @@
 //   POST /api/reelsmith/people         { op: find|name, clips?: [{ id, src }], thumbs?, name?, centroid?, was? } -> RS-1282: the people across the clips (`{ available:false }` without the helper)
 import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 import { resolveUploadFile, uploadDir, uploadNameOfSource } from '../media-dir.ts';
@@ -52,6 +52,7 @@ import { frameScores } from './frameScore.ts';
 import { reverseSpan } from './reverseClip.ts';
 import { motionBlurSpan, smoothSlowSpan } from './smoothSlow.ts';
 import { presteadyClip, steadyWithShake } from './stabilize.ts';
+import { muffledSong } from './songMuffle.ts';
 import { voiceCopy, voiceSplitAvailable } from './voiceSplit.ts';
 import { isShaky } from '../../shared/reelsmith/footageFlaws.ts';
 import { smoothCutSpan } from './smoothCut.ts';
@@ -249,6 +250,12 @@ export function reelsmithAnalyzePlugin(): Plugin {
         const part = body.part === 'rest' ? 'rest' : 'voice';
         const r = await voiceCopy(file, part, uploadDir(), uploadNameOfSource(String(body.src))!);
         return { available: true, src: `/media/uploads/${encodeURIComponent(r.name)}`, part, voiceDb: r.voiceDb, restDb: r.restDb, seconds: r.seconds, ms: r.ms, cached: r.cached };
+      });
+      route('/api/reelsmith/song-muffle', async (body) => {
+        const file = localFile(body.src);
+        if (typeof file !== 'string') throw new Error(file.error);
+        const r = await muffledSong(file, Number(body.fromSec), Number(body.toSec), uploadDir(), uploadNameOfSource(String(body.src)) ?? basename(String(body.src)));
+        return { src: `/media/uploads/${encodeURIComponent(r.name)}`, cached: r.cached };
       });
       route('/api/reelsmith/smooth-slow', async (body) => {
         const file = localFile(body.src);

@@ -37,9 +37,9 @@ import { HISTORY_MAX } from '../director/moveVariety';
 import { parseBrief, validatePlan, violationText, type PlanBrief, type PlanViolation } from '../director/validatePlan';
 import { unusedClips, unusedClipsNote } from '../director/unusedClips';
 import { behindTextCount, behindTextNote } from '../director/behindCount';
-import { showsGroup, showsPeople } from './clipPeople';
+import { showsPeople } from './clipPeople';
+import { planClips } from './planClips';
 import { behindViolation, openingMoment } from '../director/seenFromBehind';
-import { isEmptyView, showsSomeone } from '../director/endsCheck';
 export { directorOptions, directorVisuals, footageRateFor, sheetSamples, songSuggestion, warmShotTagsFor, type FindShots } from './directorOptions';
 const VISUAL = new Set(['video', 'image']);
 const secs = (frames: number, fps: number) => Math.round((frames / fps) * 10) / 10;
@@ -331,18 +331,7 @@ async function checkPlan(plan: ReelPlan, ctx: AgentContext, deps: ReelsDeps, ass
   // RS-1268: the beat grid for the phrase rule (none when the song has no steady beat)
   const grid = song && bpm ? await songGrid(song, deps).then((r) => r.grid).catch(() => null) : null;
   const songBeats = grid && grid.beatTimesSec.length >= 2 ? { beatTimesSec: grid.beatTimesSec, downbeatIndex: grid.downbeatIndex, ...(grid.beatsPerBar ? { beatsPerBar: grid.beatsPerBar } : {}), ...(grid.dropSec !== undefined ? { dropSec: grid.dropSec } : {}) } : undefined;
-  const clips = visual.map((a, k) => {
-    const log = session?.clips[k];
-    const shape = log?.shape ?? (a.width && a.height ? (a.height > a.width ? 'portrait' as const : a.height < a.width ? 'landscape' as const : 'square' as const) : undefined);
-    return { n: k + 1, seconds: log?.seconds ?? a.durationInFrames / fps, features: log?.features ?? null, ...(shape ? { shape } : {}), people: showsPeople(log), ...(log?.tags ? { group: showsGroup(log.tags), kind: log.kind, view: isEmptyView(log), someone: showsSomeone(log) } : {}) };
-  });
-  const clipNumber = (ref: string) => {
-    const r = ref.trim();
-    const m = /^#(\d+)/.exec(r);
-    if (m) { const n = Number(m[1]); return n >= 1 && n <= visual.length ? n : undefined; }
-    const k = visual.findIndex((a) => a.id === r.split('@')[0]);
-    return k >= 0 ? k + 1 : undefined;
-  };
+  const { clips, clipNumber } = planClips(visual, session, fps);
   const t = session?.treatment;
   const violations = validatePlan({
     plan, ...(brief ? { brief } : {}), ...(bpm ? { bpm } : {}), clips, clipNumber, fps, ...(songBeats ? { songGrid: songBeats } : {}),
