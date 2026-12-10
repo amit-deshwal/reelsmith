@@ -1,7 +1,7 @@
 // In-app wiring for the Reelsmith agent tools: real analysis routes.
 import type { AgentContext } from '../../agent/context';
 import { analyzeApi } from '../analyzeApi';
-import { loadSemanticFrames, loadShotTags } from '../shotTagApi';
+import { loadSemanticFrames, loadShotTags, seenFromBehind } from '../shotTagApi';
 import { warmDirectorAnalysis, type WarmInput } from '../director/warmup';
 import { warmShotTagsFor } from './directorTools';
 import { execReelsTool } from './reelsTools';
@@ -21,5 +21,6 @@ export function execReelsAppTool(name: string, args: Record<string, unknown>, ct
     api: analyzeApi,
     shotTags: (id) => (assets, progress) => loadShotTags(id, assets, progress),
     semantic: loadSemanticFrames,
+    seenFromBehind,
   });
 }

@@ -94,7 +94,7 @@ export const TEXT_GRAPHIC_CODE = String.raw`const DirectorText = ({ item }) => {
   units.forEach((u) => { u.k = u.space ? Math.max(0, k - 1) : k++; });
   const count = Math.max(1, k);
   const stagger = P.stagger != null ? P.stagger : Math.min(0.08, (enter * 0.7) / count);
-  const startOf = (u) => (P.firstIn && u.k === 0 ? -enter : P.beats && P.beats[u.k] != null ? P.beats[u.k] : u.k * stagger);
+  const startOf = (u) => (P.firstIn && (u.k === 0 || preset === 'highlight') ? -enter : P.beats && P.beats[u.k] != null ? P.beats[u.k] : u.k * stagger);
 
   // a marker needs dark letters on a bright stroke (and no shadow): white on yellow can't be read
   const lum = (c) => { const m = /^#?([0-9a-f]{6})/i.exec(String(c || '')); if (!m) return 1; const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
@@ -214,11 +214,12 @@ export const TEXT_GRAPHIC_CODE = String.raw`const DirectorText = ({ item }) => {
       const spans = own.map((u, i) => {
         const st = unitStyle(u, units.indexOf(u));
         if (marker) {
+          // dark letters wait for their stroke (bare, they were lost on dark clothes); the hook has the whole stroke at frame 0
           // spaces get the stroke too (one band per line, not a box per word), tall enough for capitals
           const q = clamp((t - startOf(u)) / enter, 0, 1);
           return React.createElement('span', { key: i, style: { position: 'relative', display: 'inline-block' } },
             React.createElement('span', { style: { position: 'absolute', left: u.space ? '-0.02em' : '-0.1em', right: u.space ? '-0.02em' : '-0.1em', top: '4%', bottom: '2%', background: P.accent, transformOrigin: 'left center', transform: 'scaleX(' + outCubic(q).toFixed(3) + ')', zIndex: 0, borderRadius: size * 0.06 } }),
-            React.createElement('span', { style: { position: 'relative', zIndex: 1 } }, u.s));
+            React.createElement('span', { style: { position: 'relative', zIndex: 1, opacity: clamp(q * 4, 0, 1) } }, u.s));
         }
         return React.createElement('span', { key: i, style: st }, u.s);
       });

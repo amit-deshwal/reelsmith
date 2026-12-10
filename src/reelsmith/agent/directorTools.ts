@@ -38,6 +38,7 @@ import { parseBrief, validatePlan, violationText, type PlanBrief, type PlanViola
 import { unusedClips, unusedClipsNote } from '../director/unusedClips';
 import { behindTextCount, behindTextNote } from '../director/behindCount';
 import { showsGroup, showsPeople } from './clipPeople';
+import { behindViolation, openingMoment } from '../director/seenFromBehind';
 import { isEmptyView, showsSomeone } from '../director/endsCheck';
 export { directorOptions, directorVisuals, footageRateFor, sheetSamples, songSuggestion, warmShotTagsFor, type FindShots } from './directorOptions';
 const VISUAL = new Set(['video', 'image']);
@@ -343,7 +344,7 @@ async function checkPlan(plan: ReelPlan, ctx: AgentContext, deps: ReelsDeps, ass
     return k >= 0 ? k + 1 : undefined;
   };
   const t = session?.treatment;
-  return validatePlan({
+  const violations = validatePlan({
     plan, ...(brief ? { brief } : {}), ...(bpm ? { bpm } : {}), clips, clipNumber, fps, ...(songBeats ? { songGrid: songBeats } : {}),
     // RS-1271: the copy rule reads the story; a promo's lines are checked by the treatment against its brand kit
     ...(t?.story && !session?.brand ? { story: t.story } : {}), ...(t?.quoteUser ? { quoteUser: true } : {}), ...(t ? { tone: t.tone } : {}),
@@ -352,6 +353,11 @@ async function checkPlan(plan: ReelPlan, ctx: AgentContext, deps: ReelsDeps, ass
     // RS-1289: the hook's words are scored again on the plan (a promo's brand counts as someone the hook speaks to)
     ...(t ? { hookContext: `${t.story}\n${session?.brand ? `${session.brand.name}\n${brandWords(session.brand)}` : ''}` } : {}),
   });
+  // RS-1297: what the reel opens on, looked at: not people's backs (one refusal, so it is not looked at again)
+  const opening = openingMoment(plan, { ...(t ? { story: t.story, tone: t.tone } : {}), clipNumber });
+  const refusal = opening && !(session?.refusedRules ?? []).includes('hook-behind') ? behindViolation(opening.n, clips) : undefined;
+  if (refusal && await deps.seenFromBehind?.(visual[opening!.n - 1]!, opening!.atSec)) violations.push(refusal);
+  return violations;
 }
 
 /**

@@ -10,6 +10,8 @@ import { isSemanticMedia } from '../media/semantic-search/mediaFrames';
 import { readSemanticVectors } from '../media/semantic-search/vectorStore';
 import { embedTagPrompts, tagClips, type ClipShotTags, type TagPrompts } from './shotTags';
 import { pageWork } from './pageWork';
+import { BACK_PROMPTS, FRONT_PROMPTS, fromBehind } from './director/seenFromBehind';
+import type { FramePixels } from '../media/semantic-search/types';
 
 /** More clips than this are not read automatically (index them from the Media pool instead). */
 const MAX_AUTO_INDEX = 200;
@@ -142,4 +144,59 @@ export async function loadSemanticFrames(scopeId: string, assets: MediaAsset[], 
     });
     return { frames: frames.map((r) => ({ assetId: r.assetId, sampleTime: r.sampleTime, vector: r.vector })), queries };
   } catch { return null; } finally { client.dispose(); }
+}
+
+/** The check is a nicety: a slow model must not hold up a build. */
+const BEHIND_LIMIT_MS = 15_000;
+let facingPrompts: { back: number[][]; front: number[][] } | null = null;
+const behindKnown = new Map<string, boolean>();
+
+async function frameAt(asset: MediaAsset, atSec: number): Promise<FramePixels> {
+  const media = asset.kind === 'video' ? document.createElement('video') : new Image();
+  media.crossOrigin = 'anonymous';
+  const event = (target: EventTarget, name: string, start: () => void) => new Promise<void>((resolve, reject) => {
+    target.addEventListener(name, () => resolve(), { once: true });
+    target.addEventListener('error', () => reject(new Error(`${asset.name} could not be read`)), { once: true });
+    start();
+  });
+  try {
+    if (media instanceof HTMLVideoElement) {
+      media.muted = true; media.preload = 'auto';
+      await event(media, 'loadeddata', () => { media.src = asset.src; });
+      const at = Math.min(Math.max(0, media.duration - 0.05), atSec + 0.1);
+      if (Math.abs(media.currentTime - at) > 0.01) await event(media, 'seeked', () => { media.currentTime = at; });
+    } else await event(media, 'load', () => { media.src = asset.src; });
+    const w = media instanceof HTMLVideoElement ? media.videoWidth : media.naturalWidth;
+    const h = media instanceof HTMLVideoElement ? media.videoHeight : media.naturalHeight;
+    const s = Math.min(1, 448 / Math.max(w, h));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w * s)); canvas.height = Math.max(1, Math.round(h * s));
+    const c = canvas.getContext('2d', { willReadFrequently: true })!;
+    c.drawImage(media, 0, 0, canvas.width, canvas.height);
+    return { data: c.getImageData(0, 0, canvas.width, canvas.height).data, width: canvas.width, height: canvas.height, sampleTime: atSec };
+  } finally {
+    if (media instanceof HTMLVideoElement) { media.removeAttribute('src'); media.load(); }
+  }
+}
+
+/** RS-1297: are the people at this moment of a clip seen from behind? undefined when the visual model cannot say. */
+export async function seenFromBehind(asset: MediaAsset, atSec: number): Promise<boolean | undefined> {
+  const key = `${asset.id}:${sourceRevisionOf(asset)}@${asset.kind === 'video' ? atSec : 0}`;
+  const known = behindKnown.get(key);
+  if (known !== undefined) return known;
+  if (!await packInstalled()) return undefined;
+  const client = new SemanticClient();
+  const started = Date.now();
+  try {
+    const answer = await timeLimit(pageWork('vectors', async () => {
+      await client.load(device());
+      const embed = async (list: string[]) => { const out: number[][] = []; for (const t of list) out.push(await client.embedText(t)); return out; };
+      facingPrompts ??= { back: await embed(BACK_PROMPTS), front: await embed(FRONT_PROMPTS) };
+      return fromBehind(await client.embedImage(await frameAt(asset, atSec)), facingPrompts.back, facingPrompts.front);
+    }), BEHIND_LIMIT_MS);
+    if (answer === 'late') return undefined;
+    behindKnown.set(key, answer);
+    console.info(`[hook] ${asset.name}@${atSec}: ${answer ? 'people seen from behind' : 'fine'} (${Date.now() - started} ms)`);
+    return answer;
+  } catch { return undefined; } finally { client.dispose(); }
 }

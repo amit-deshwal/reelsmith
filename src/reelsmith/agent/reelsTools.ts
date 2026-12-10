@@ -41,6 +41,8 @@ export interface ReelsDeps {
   shotTags?: (projectId: string) => AnalyzeApi['shotTags'];
   /** RS-1256: the visual model's vectors for the clips' frames, and the given phrases as vectors (null when the model is not installed); tests inject fakes */
   semantic?: (projectId: string, assets: MediaAsset[], texts: string[]) => Promise<{ frames: FrameVector[]; queries: number[][] } | null>;
+  /** RS-1297: whether the people at this second of a clip are seen from behind (the visual model; undefined when it cannot say) */
+  seenFromBehind?: (asset: MediaAsset, atSec: number) => Promise<boolean | undefined>;
 }
 
 export function projectId(ctx: AgentContext): string {
