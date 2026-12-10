@@ -700,3 +700,7 @@ Everything is gated on the new `CaptionsData.rsSmart` (set by the Reels caption 
 
 - `src/editor/backgroundFill.ts`: `isBackgroundFillEligible` also accepts an item marked `props.rsFillBase` (the director's base footage on V2, over its black canvas on V1). Upstream allows the blur fill on the default video track only, so a director section with fit 'whole' was cropped like any other shot, in the preview and the export.
 - `src/gl/textLayer.ts`: the scenery cell sets a name of 10+ letters at weight 500 with letter spacing 0.16 (not 300 and 0.42), so a long place name is not a hairline a twentieth of the frame high. `sceneryTitleSize` (textStyles.ts) sizes it to match.
+
+## Runs survive sleep (2026-12-10)
+
+- `server/plugins/project-store-agent-runtime.ts`: a run's expired lease renews with its own token (a claim by anyone else replaces the token). Upstream refused it, so a Mac that slept over 2 minutes mid-run ended the run with "Agent run ownership lost". Check in `server/external-agent/agent-runtime-persistence.verify.ts`.

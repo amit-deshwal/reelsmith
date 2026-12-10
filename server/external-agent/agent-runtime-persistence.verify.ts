@@ -115,6 +115,16 @@ async function createLeaseRace(): Promise<LeaseFixture> {
 
 async function verifyExpiredLeaseTakeover(fixture: LeaseFixture): Promise<LeasedResponse> {
   const { projectId, runId, store, request, winner, loserOwner } = fixture;
+  // the owner whose computer slept past its lease carries on, as long as nobody else claimed the run meanwhile
+  const afterSleep = await store.lease({
+    key: `agent-runtime:${projectId}`,
+    runId,
+    action: 'renew',
+    ownerInstanceId: winner.lease.ownerInstanceId,
+    leaseToken: winner.lease.leaseToken,
+    leaseMs: 1_000,
+  });
+  assert.equal(afterSleep.accepted, true, 'an unclaimed expired lease renews with its own token');
   const takeover = await store.lease({ ...request(loserOwner), leaseMs: 120_000 });
   assert.equal(takeover.accepted, true);
   assert(takeover.lease);

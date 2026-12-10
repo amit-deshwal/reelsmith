@@ -186,7 +186,9 @@ function acceptedLease(
       : null;
   }
   if (input.action === 'renew') {
-    if (!exact || expiresAt <= now) return null;
+    // An expired lease may still be renewed by its own token: a claim by anyone else replaces the token, so a match means
+    // nobody took the run over while the computer slept past the lease.
+    if (!exact) return null;
     return { ownerInstanceId: owner, leaseToken: token, leaseExpiresAt: now + input.leaseMs! };
   }
   if (input.action === 'release') {
