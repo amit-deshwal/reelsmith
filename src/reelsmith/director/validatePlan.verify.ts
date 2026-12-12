@@ -138,6 +138,15 @@ assert.deepEqual(dark.map((x) => x.rule), ['dark']);
 assert.deepEqual(dark[0]!.sections, [0]);
 assert.match(dark[0]!.issue, /#1@1 \(section 0, exposure 0\.00\): #1@6 is lit/);
 assert.deepEqual(rulesOf({ ...darkPlan, sections: [{ move: 'zoom-punch', beats: 4, clips: ['#1@7', '#1'] }, darkPlan.sections[1]] }, { clips: withNight }), [], 'a lit moment, and a clip left to the build');
+// RS-1302: the build casts the lit moment itself and says so; a fix round keeps the moments it was given
+{
+  const repaired: string[] = [];
+  const plan = structuredClone(darkPlan);
+  assert.deepEqual(validatePlan({ ...base, clips: withNight, plan, repaired }).map((x) => x.rule), ['dark'], 'the second dark moment would repeat the first one\'s lit moment');
+  assert.deepEqual(plan.sections[0].clips, ['#1@6', '#1@3']);
+  assert.match(repaired[0]!, /^\[dark\] section 0: #1@1 is nearly black, cast #1@6/);
+  assert.deepEqual(validatePlan({ ...base, clips: withNight, plan: structuredClone(darkPlan), repaired: [], keepMoments: true }), []);
+}
 // RS-1270: a clip that is dark from end to end is night footage (the Goa club shots), not a mistake
 const club = { assetId: 'a1', dHash: hashes[0]!, windows: [{ startFrame: 0, endFrame: 150, sharpness: 0.6, exposure: 0.1, motion: 0.4, subject: 0.1, speech: false }, { startFrame: 150, endFrame: 300, sharpness: 0.6, exposure: 0.14, motion: 0.4, subject: 0.1, speech: false }] };
 assert.deepEqual(rulesOf(darkPlan, { clips: clips.map((c, i) => (i === 0 ? { ...c, features: club } : c)) }), [], 'a night clip with no lit moment is cast as it is');
@@ -185,6 +194,14 @@ assert.deepEqual(rulesOf(cropPlan({ move: 'hold', beats: 4, clips: ['#1@2'] }, '
   assert.deepEqual(stillOnly(stillPlan({ move: 'cut', beats: 8, clips: ['#1@1', '#3'], params: { every: 2 } }), { clips: moving }), [], 'a 2-beat cut');
   assert.deepEqual(stillOnly(stillPlan({ move: 'cut', beats: 8, clips: ['#1@0.5', '#3'], params: { every: 4 } }), { clips: moving }), ['still'], 'a 4-beat cut');
   assert.deepEqual(stillOnly(stillPlan({ move: 'hold', beats: 8, clips: ['#1@1'] }, 'calm'), { clips: moving }), [], 'a calm reel holds still views');
+  // RS-1302: a still start in a clip that moves later is moved there by the build; one still from end to end is refused
+  const repaired: string[] = [];
+  const movedPlan = stillPlan({ move: 'hold', beats: 4, clips: ['#2@0.5'] });
+  assert.deepEqual(stillOnly(movedPlan, { clips: moving, repaired }), []);
+  assert.match(movedPlan.sections[1].clips[0], /^#2@\d+(\.\d+)?$/);
+  assert.notEqual(movedPlan.sections[1].clips[0], '#2@0.5');
+  assert.match(repaired[0]!, /^\[still\] section 1: nothing moves at #2@0\.5/);
+  assert.deepEqual(stillOnly(stillPlan({ move: 'hold', beats: 8, clips: ['#1@1'] }), { clips: moving, repaired: [] }), ['still'], 'still from end to end: no moment to move to');
 }
 // RS-1271 (2) copy: a line lifted from the brief, refused with "write the line"; quoted phrases and quoteUser pass
 {
@@ -219,6 +236,13 @@ assert.deepEqual(rulesOf(cropPlan({ move: 'hold', beats: 4, clips: ['#1@2'] }, '
   assert.deepEqual(tr[0]!.sections, [1, 2]);
   assert.match(tr[0]!.issue, /section 1's zoom-through \(zoom-punch → split\)/);
   assert.deepEqual(rulesOf(tp(undefined, 'hold')), []);
+  // RS-1302: the build drops them itself (they would have played as plain cuts) and says so
+  const repaired: string[] = [];
+  const plan = tp('zoom-through');
+  assert.deepEqual(validatePlan({ ...base, plan, repaired }), []);
+  assert.deepEqual(plan.sections.map((x: any) => x.transition), [undefined, undefined, undefined]);
+  assert.equal(repaired.length, 2);
+  assert.match(repaired[0]!, /^\[transition\] section 1: zoom-through dropped \(zoom-punch → split/);
 }
 
 // RS-1271 (4) hook: the treatment's hook previews the car, the sea, the pool and the club; the plan's hook must too

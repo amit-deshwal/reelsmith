@@ -370,7 +370,9 @@ export async function runRecipe(api: AnalyzeApi, o: RunOptions): Promise<RunOutc
 
   const prefix: AtomicAction[] = [
     ...(o.replaceTimeline ? [{ type: 'clear' } as AtomicAction] : []),
-    { type: 'setCanvas', width: input.recipe.canvas.width, height: input.recipe.canvas.height, fit: 'cover' } as AtomicAction,
+    // RS-1304: contain, the fit every placement here is computed for (the fill transform, slot covers, title and face
+    // bands, the quality lint). It was 'cover', which zoomed every shot not of the canvas's shape twice.
+    { type: 'setCanvas', width: input.recipe.canvas.width, height: input.recipe.canvas.height, fit: 'contain' } as AtomicAction,
   ];
   return {
     result, messages, run, ...(input.plan ? { plan: input.plan } : {}),

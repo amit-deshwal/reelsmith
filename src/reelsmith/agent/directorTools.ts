@@ -167,11 +167,12 @@ export async function runBuild(args: Record<string, unknown>, ctx: AgentContext,
     if (plan.musicStart === undefined && session?.song?.assetId === hit.id && typeof session.song.musicStart === 'number') plan.musicStart = session.song.musicStart;
   }
   // RS-1267: the plan against the brief, before the voiceover, the lyrics and the clip analysis the build waits on
-  const violations = await checkPlan(plan, ctx, deps, assets, session?.treatment?.brief);
+  // RS-1302: mechanical fixes (transition, dark, still) are applied here and reported with the build
+  const violations = await checkPlan(plan, ctx, deps, assets, session?.treatment?.brief, userFixOf(args) ? undefined : repaired, Array.isArray(args.keep));
   // a fix round repairs a reel that was built already: how plain its arc is was settled then
   // RS-1273: a fix the user asked for in their own words is their timing: its rule breaks go in the notes, not a refusal
   // (the session that remembered a refusal is rebuilt from the reel on every fix, so each one paid a refused call)
-  const userFix = Array.isArray(args.keep) && args.userRequest === true;
+  const userFix = userFixOf(args);
   const fresh = userFix ? [] : violations.filter((v) => !(session?.refusedRules ?? []).includes(v.rule) && !(Array.isArray(args.keep) && v.rule === 'plain'));
   if (fresh.length) {
     updateDirectorSession(id, { refusedRules: [...new Set([...(session?.refusedRules ?? []), ...violations.map((v) => v.rule)])] });
@@ -322,7 +323,10 @@ export async function runBuild(args: Record<string, unknown>, ctx: AgentContext,
  * RS-1267: the plan's violations of the brief and the plan rules (validatePlan), with the song's tempo and the numbered
  * clips of this project. Clip refs may be "#n" or assetIds.
  */
-async function checkPlan(plan: ReelPlan, ctx: AgentContext, deps: ReelsDeps, assets: readonly MediaAsset[], brief: PlanBrief | undefined): Promise<PlanViolation[]> {
+/** RS-1273: a fix the user asked for in their own words (their timing and moments are kept as given) */
+const userFixOf = (args: Record<string, unknown>) => Array.isArray(args.keep) && args.userRequest === true;
+
+async function checkPlan(plan: ReelPlan, ctx: AgentContext, deps: ReelsDeps, assets: readonly MediaAsset[], brief: PlanBrief | undefined, repaired?: string[], keepMoments = false): Promise<PlanViolation[]> {
   const session = directorSession(projectId(ctx));
   const visual = directorVisuals(ctx);
   const fps = ctx.getState().fps;
@@ -341,6 +345,7 @@ async function checkPlan(plan: ReelPlan, ctx: AgentContext, deps: ReelsDeps, ass
     ...(t?.parts.length ? { treatmentParts: t.parts } : {}),
     // RS-1289: the hook's words are scored again on the plan (a promo's brand counts as someone the hook speaks to)
     ...(t ? { hookContext: `${t.story}\n${session?.brand ? `${session.brand.name}\n${brandWords(session.brand)}` : ''}` } : {}),
+    ...(repaired ? { repaired } : {}), ...(keepMoments ? { keepMoments } : {}),
   });
   // RS-1297: what the reel opens on, looked at: not people's backs (one refusal, so it is not looked at again)
   const opening = openingMoment(plan, { ...(t ? { story: t.story, tone: t.tone } : {}), clipNumber });
@@ -370,7 +375,7 @@ export async function validatePlanTool(args: Record<string, unknown>, ctx: Agent
   const session = restoreDirectorSession(projectId(ctx), ctx.getState().items as never);
   if (plan.musicStart === undefined && plan.music && session?.song?.assetId === plan.music && typeof session.song.musicStart === 'number') plan.musicStart = session.song.musicStart;
   const brief = parseBrief(args.brief) ?? session?.treatment?.brief;
-  const violations = await checkPlan(plan, ctx, deps, assets, brief);
+  const violations = await checkPlan(plan, ctx, deps, assets, brief, repaired);
   const ok = !violations.length && !problems.length;
   return {
     ok, ...(brief ? { brief } : {}), violations, ...(problems.length ? { problems } : {}), ...(repaired.length ? { repaired: repaired.slice(0, 8) } : {}),

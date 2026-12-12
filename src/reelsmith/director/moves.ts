@@ -4,6 +4,7 @@
 // Times inside a move scale with the section's length, so the agent sets the pace with beats.
 import type { Keyframe } from '../../editor/types';
 import { placeInSlot } from '../../editor/layouts';
+import { containShare, coverBox } from './coverBox';
 import { LAYOUT_SLOTS, withGutter } from '../assembler/collageGrid';
 import { BAR_STEPS, isCloseUp, postcardOrder } from '../assembler/postcardCollage';
 import { FINALE, FINALE_GRID_FROM_SEC, FINALE_NEEDS_SEC, FINALE_ROLES, finaleWindows, stripWindows } from '../postcardGraphics';
@@ -181,8 +182,11 @@ const split: MoveDef = {
     slots.forEach((slot, i) => {
       const clip = ctx.clips[i % ctx.clips.length]!;
       const from = Math.min(ctx.end - 1, ctx.beatFrame(i * stagger));
-      const transform = placeInSlot(withGutter(slot, num(ctx.params.gutter, 12), { width: ctx.W, height: ctx.H }), 'cover');
       const inFrame = ctx.moment(clip, ctx.end - from).inFrame;
+      // RS-1304: the tile is filled round the shot's subject (a group photo in a row keeps their heads), on the
+      // contain-fit canvas; a shot of no known size keeps the plain centre crop
+      const tile = withGutter(slot, num(ctx.params.gutter, 12), { width: ctx.W, height: ctx.H });
+      const transform = clip.width && clip.height ? coverBox(tile, clip, { width: ctx.W, height: ctx.H }, focusForRange(clip, inFrame, inFrame + (ctx.end - from))) : placeInSlot(tile, 'cover');
       // RS-1272 (4): a tile that lands on a later beat waits as its own opening frame, dimmed, never as black: a
       // half-black frame under the line read as a broken cut (0.13-0.23 s in two Goa exports)
       if (from > ctx.start) clipAt(ctx, 1 + i, ['tile-wait', i], clip, ctx.start, from, inFrame, { transform: { ...transform, opacity: 0.45 }, ...(clip.kind === 'video' ? { playbackRate: 0.02 } : {}) });
@@ -415,9 +419,15 @@ const photoStack: MoveDef = {
       const rot = ((((ctx.seed + 1) * 9301 + i * 49297) % 233280) / 233280 - 0.5) * 16;
       const dx = ((((ctx.seed + 7) * 7919 + i * 104729) % 1000) / 1000 - 0.5) * 14;
       const dy = ((((ctx.seed + 3) * 6007 + i * 15485863) % 1000) / 1000 - 0.5) * 10;
-      const keys = (s: number): Record<string, Keyframe[]> => ({ y: [{ frame: 0, value: dy - 70, easing: 'easeOut' }, { frame: drop, value: dy }], opacity: [{ frame: 0, value: 0 }, { frame: Math.round(drop / 2), value: 1 }], scale: [{ frame: 0, value: s * 1.15, easing: 'easeOut' }, { frame: drop, value: s }] });
-      // a white print behind the picture: the same transform, a little bigger
-      solid(ctx, 1 + i * 2, ['print', i], 'Print', from, ctx.end, '#f7f4ee', { transform: { x: dx, y: dy, scale: 0.7, rotation: rot }, keyframes: keys(0.7) });
+      const fall = (): Record<string, Keyframe[]> => ({ y: [{ frame: 0, value: dy - 70, easing: 'easeOut' }, { frame: drop, value: dy }], opacity: [{ frame: 0, value: 0 }, { frame: Math.round(drop / 2), value: 1 }] });
+      const grow = (s: number): Keyframe[] => [{ frame: 0, value: s * 1.15, easing: 'easeOut' }, { frame: drop, value: s }];
+      const keys = (s: number): Record<string, Keyframe[]> => ({ ...fall(), scale: grow(s) });
+      // a white print behind the picture, the picture's own shape (RS-1304: a landscape photo is a landscape print, the
+      // whole group on it; it was a tall print showing the middle 40%), with an even border
+      const pic = containShare(clip, { width: ctx.W, height: ctx.H });
+      const border = 0.03 * ctx.W;
+      const px = 0.64 * pic.w + (2 * border) / ctx.W, py = 0.64 * pic.h + (2 * border) / ctx.H;
+      solid(ctx, 1 + i * 2, ['print', i], 'Print', from, ctx.end, '#f7f4ee', { transform: { x: dx, y: dy, scaleX: px, scaleY: py, rotation: rot }, keyframes: { ...fall(), scaleX: grow(px), scaleY: grow(py) } });
       clipAt(ctx, 2 + i * 2, ['stack', i], clip, from, ctx.end, ctx.moment(clip, ctx.end - from).inFrame, { transform: { x: dx, y: dy, scale: 0.64, rotation: rot }, keyframes: keys(0.64) });
     }
   },

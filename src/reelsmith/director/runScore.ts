@@ -120,7 +120,8 @@ export function scoreRun(lines: readonly string[]): RunScore | null {
   return {
     startedAt, model, seconds: Math.round((last - first) / 1000), toolSeconds: Math.round(calls.reduce((s, c) => s + c.ms, 0) / 1000),
     stages, full: stages.options > 0 && stages.treatment > 0 && stages.build > 0, refusals, treatmentFindings, defects, extraChecks, frameFailures,
-    reportWords: said.split(/\s+/).filter(Boolean).length, ...(tone ? { tone } : {}), moves,
+    // the skill's limit leaves out the one line about a commercial song (Instagram may mute it)
+    reportWords: said.split('\n').filter((l) => !/instagram may mute/i.test(l)).join(' ').split(/\s+/).filter(Boolean).length, ...(tone ? { tone } : {}), moves,
   };
 }
 

@@ -2,6 +2,7 @@
 // clips play in the frames of a strip of film running through the picture, the last frame growing to fill it).
 // Picture-in-picture is plain clip items, so crop focus, looks and the export treat both shots like any other; the
 // film strip is one window-player graphic (postcardGraphics.ts), like the card finale.
+import { coverBox, coverFactor } from './coverBox';
 import type { Keyframe } from '../../editor/types';
 import type { AssemblyClip } from '../assembler/types';
 import type { GraphicSource, GraphicWindow, Rect, WindowKey } from '../postcardGraphics';
@@ -89,7 +90,13 @@ function insetLayers(ctx: MoveContext, i: number, clip: AssemblyClip, from: numb
   const card = (sx: number, sy: number, r: number, dy = 0, peak = 1) => ({ transform: { scaleX: sx, scaleY: sy, x, y: y + dy, borderRadius: r / s }, keyframes: popKeys(sx, sy, peak) });
   solid(ctx, 1, ['pip-shadow', i], 'Inset shadow', from, to, '#000000', { ...card(bx, by, radius + line, 0.4, 0.45), filters: { blur: Math.round(W * 0.018) } });
   solid(ctx, 2, ['pip-border', i], 'Inset border', from, to, border, card(bx, by, radius + line));
-  clipAt(ctx, 3, ['pip-inset', i], clip, from, to, inFrame, { name: `${clip.name} (inset)`, ...card(s, s, radius) });
+  // RS-1304: a shot of another shape fills the window, cropped round its subject (the canvas is contain-fit)
+  const fill = coverFactor(clip, { width: W, height: H }) > 1.001
+    ? coverBox({ x: box.x / W, y: box.y / H, w: box.w / W, h: box.h / H }, clip, { width: W, height: H }, focusForRange(clip, inFrame, inFrame + (to - from))) : null;
+  const inset = fill
+    ? { transform: { scaleX: fill.scale!, scaleY: fill.scale!, x: fill.x, y: fill.y, crop: fill.crop, borderRadius: radius / fill.scale! }, keyframes: popKeys(fill.scale!, fill.scale!) }
+    : card(s, s, radius);
+  clipAt(ctx, 3, ['pip-inset', i], clip, from, to, inFrame, { name: `${clip.name} (inset)`, ...inset });
 }
 
 // ---- film strip --------------------------------------------------------------------------------------------------
@@ -221,7 +228,7 @@ export const filmStrip: MoveDef = {
       // a soft, dark copy of the first clip behind the strip
       const first = ctx.clips[0]!;
       clipAt(ctx, 0, ['strip-bg'], first, ctx.start, ctx.end, ctx.moment(first, ctx.end - ctx.start).inFrame, {
-        name: `${first.name} (behind the strip)`, transform: { scale: 1.12 }, filters: { blur: Math.round(W * 0.03), brightness: 0.55, saturate: 0.8 },
+        name: `${first.name} (behind the strip)`, transform: { scale: 1.12 * coverFactor(first, { width: W, height: H }) }, filters: { blur: Math.round(W * 0.03), brightness: 0.55, saturate: 0.8 },
       });
     }
     graphic(ctx, 1, ['film-strip'], 'Film strip', ctx.start, ctx.end, sources, windows);

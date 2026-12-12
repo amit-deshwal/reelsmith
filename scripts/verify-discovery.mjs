@@ -42,6 +42,7 @@ export const SLOW_VERIFIES = [
   'server/reelsmith/smoothSlowRender.verify.ts',
   'server/reelsmith/smoothCutRender.verify.ts',
   'server/reelsmith/skyRender.verify.ts',
+  'server/reelsmith/coverBoxRender.verify.ts',
   'server/reelsmith/depthTrackRender.verify.ts',
   'server/reelsmith/depthTrack.verify.ts',
   'server/reelsmith/skyTrackRender.verify.ts',

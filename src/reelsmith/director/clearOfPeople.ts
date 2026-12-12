@@ -30,7 +30,7 @@ const ROOM_ABOVE = 0.35, ROOM_BELOW = 0.6;
 const ROOM_CAP = 0.045;
 
 /** Where a picture rect lands horizontally on the canvas (the x of focusBand). */
-function spanX(item: Add['item'], canvas: Canvas, r: { x: number; w: number }): [number, number] | null {
+export function spanX(item: Add['item'], canvas: Canvas, r: { x: number; w: number }): [number, number] | null {
   const { width: w, height: h } = item as { width?: number; height?: number };
   if (!(w && h)) return null;
   const t = (item as { transform?: { x?: number } }).transform;
@@ -56,10 +56,10 @@ function spanX(item: Add['item'], canvas: Canvas, r: { x: number; w: number }): 
  */
 const SHOTS_PER_LINE = 8;
 
-interface LineBox { x0: number; x1: number; centre: number; half: number; label: string; pinned: boolean; move: (centre: number) => Add['item'] }
+export interface LineBox { x0: number; x1: number; centre: number; half: number; label: string; pinned: boolean; move: (centre: number) => Add['item'] }
 
 /** Where a line sits on the canvas (fractions), and how to move it; null for anything that is not a movable line. */
-function lineBox(item: Add['item'], canvas: Canvas): LineBox | null {
+export function lineBox(item: Add['item'], canvas: Canvas): LineBox | null {
   const props = (item.props ?? {}) as Record<string, unknown>;
   // a line the plan placed (x/y) is checked too: the agent picks the height without seeing the zoomed frame, and pinned
   // lines were on faces in both Ghoradeshwar runs of 2026-12-09 (y 0.2 on a photo zooming to 1.52x, y 0.78 on a chest)

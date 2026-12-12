@@ -8,8 +8,7 @@ import { RATIO_SIZES } from '../../../shared/reelsmith/ratios';
 import { groupNearDuplicates, type ClipFeatures } from '../assembler/scoring';
 import { safeAreaFor } from '../safeZone';
 import { moveById } from './moves';
-import { UNSEEN_EXPOSURE, betterStretch, nightClip, stretchOf } from './pickAudit';
-import { LONG_SHOT_SEC, LIVELY_MOTION, STILL_MOTION, STILL_TONES, liveliestStart, meanMotion } from './stillShots';
+import { atOf, momentViolations } from './planMoments';
 import { COPY_FIX, copiedRun } from './copyLines';
 import { freshMoves, repeatsLast } from './moveVariety';
 import { HOOK_LINE2_BY_SEC, planHookViolations } from './hookCheck';
@@ -17,7 +16,7 @@ import { planEndsViolations } from './endsCheck';
 import { DOING, posedViolations } from './posedHook';
 import { slopViolations } from './slopCheck';
 
-export { UNSEEN_EXPOSURE };
+export { UNSEEN_EXPOSURE } from './pickAudit';
 
 /** What the user's brief fixes, written by the agent in the treatment (or passed to reels_validate_plan). */
 export interface PlanBrief {
@@ -64,6 +63,14 @@ export interface ValidateInput {
   hookContext?: string;
   /** RS-1296: the treatment's tone (a calm reel may open and close on a view) */
   tone?: string;
+  /**
+   * RS-1302: set by the build. The rules whose fix is mechanical (transition, dark, still with a named moment) change
+   * the plan themselves and say what they changed here, instead of refusing a build: 28, 20 and 17 of 54 December runs
+   * paid a refused build and a model turn for a fix the refusal had already worked out.
+   */
+  repaired?: string[];
+  /** RS-1302: a fix round: the moments were settled by the build (a repaired one named again is the agent's choice) */
+  keepMoments?: boolean;
 }
 
 export interface SongBeatGrid { beatTimesSec: readonly number[]; downbeatIndex: number; beatsPerBar?: number; dropSec?: number }
@@ -330,32 +337,8 @@ export function validatePlan(input: ValidateInput): PlanViolation[] {
       out.push({ rule: 'plain', sections: plain, issue: `${plain.length} of ${n} sections are plain cuts or holds: it will look like every phone edit`, fix: 'give the hook, the drop or the ending a move of its own (zoom-punch, velocity, break-in, strips-reveal, photo-3d, freeze-intro, match-cut, split, pip, cards-finale), so at most half the sections are cut, hold or black' });
     }
   }
-  // dark: a moment the plan names that is nearly black or blown out
-  if (!plan.shotList) {
-    const fps = input.fps ?? 30;
-    const bad: string[] = [];
-    const ks: number[] = [];
-    plan.sections.forEach((s, k) => {
-      const shotSec = Math.max(0.5, Math.min(times[k]!.sec, (beatsPerShot(s) ?? Infinity) * beatSec));
-      for (const ref of s.clips ?? []) {
-        const at = atOf(ref);
-        const features = clips.find((c) => c.n === clipNumber(ref))?.features;
-        // no @: the build picks the clip's best moment itself
-        if (at === undefined || !features?.windows.length) continue;
-        const frames = Math.round(shotSec * fps);
-        const stretch = stretchOf(features, Math.round(at * fps), frames);
-        if (!stretch || stretch.exposure >= UNSEEN_EXPOSURE) continue;
-        const alt = betterStretch(features, frames, 0.6 * stretch.sharpness + 0.4 * stretch.exposure);
-        // RS-1270: a clip that is dark from end to end is night footage (a club, a street at 3 am), not a mistake: the rule
-        // refused the Goa club shots and cost a build each time. Only a dark moment of a clip that also has a lit one counts.
-        if (!alt && nightClip(features)) continue;
-        const name = ref.split('@')[0]!;
-        bad.push(`${ref} (section ${k}, exposure ${stretch.exposure.toFixed(2)})${alt ? `: ${name}@${Math.round((alt.inFrame / fps) * 10) / 10} is lit` : ''}`);
-        if (!ks.includes(k)) ks.push(k);
-      }
-    });
-    if (bad.length) out.push({ rule: 'dark', sections: ks, issue: `nearly black or blown-out moments: ${bad.slice(0, 4).join('; ')}`, fix: 'cast the lit moment named, or another clip; when the dark is the point (a night shot that reads on the sheet), build again as is' });
-  }
+  // dark and still: the moments the plan names (planMoments.ts)
+  out.push(...momentViolations(input, times, beatSec, timed, beatsPerShot));
   // bar: with a song, the reel ends on a bar line so the music resolves
   if (timed && !plan.shotList && !plan.voiceover && times.length) {
     const beats = times[times.length - 1]!.endBeat;
@@ -394,33 +377,6 @@ export function validatePlan(input: ValidateInput): PlanViolation[] {
       if (bad.length) out.push({ rule: 'crop', sections: ks, issue: `landscape shots of people fill a tall frame: ${bad.slice(0, 5).join(', ')} would show about a third of the picture (heads and faces cut off)`, fix: 'cast a portrait clip there, or show the shot whole: `fit: "whole"` on the section (the picture over a blurred copy of itself) or a `split` with layout rows; when the sheet shows the person stays in the middle third, build again as is' });
     }
   }
-  // still: a long shot of a moment where nothing moves reads as a frozen frame (RS-1271: a 3.8 s hold on a seated crowd)
-  if (!plan.shotList && !STILL_TONES.has(plan.tone ?? '')) {
-    const bad: string[] = [];
-    const ks: number[] = [];
-    plan.sections.forEach((s, k) => {
-      if (s.move !== 'hold' && s.move !== 'cut') return;
-      const every = beatsPerShot(s);
-      const shotSec = s.move === 'hold' ? times[k]!.sec : Math.min(times[k]!.sec, (every ?? Infinity) * beatSec);
-      if (shotSec < LONG_SHOT_SEC - 0.01 || (s.move === 'cut' && timed && shotSec / beatSec < 4 - 1e-6)) return;
-      for (const ref of s.clips ?? []) {
-        const clip = clips.find((c) => c.n === clipNumber(ref));
-        const curve = clip?.features?.motionCurve;
-        if (!clip || !curve) continue;
-        const len = Math.min(shotSec, clip.seconds);
-        const at = atOf(ref);
-        const best = liveliestStart(curve, clip.seconds, len);
-        // no @: the build takes the clip's liveliest stretch for a long shot; only a clip still from end to end is a freeze
-        const here = at === undefined ? best?.motion : meanMotion(curve, Math.min(at, Math.max(0, clip.seconds - len)), len);
-        if (here === undefined || here >= STILL_MOTION) continue;
-        const name = ref.split('@')[0]!;
-        const alt = at !== undefined && best && best.motion >= LIVELY_MOTION && Math.abs(best.at - at) >= 0.5 ? `: ${name}@${best.at} moves (${best.motion.toFixed(2)})` : at === undefined || !best || best.motion < STILL_MOTION ? ': the clip is still from end to end' : '';
-        bad.push(`${ref} (section ${k}, ${fmt(shotSec)}, movement ${here.toFixed(2)})${alt}`);
-        if (!ks.includes(k)) ks.push(k);
-      }
-    });
-    if (bad.length) out.push({ rule: 'still', sections: ks, issue: `long shots of moments where nothing moves read as a frozen frame: ${bad.slice(0, 4).join('; ')}`, fix: 'start at the moving moment named, cast a clip that moves there, or keep that shot under 2 beats; when the stillness is the point (a view, a quiet face), build again as is' });
-  }
   // copy: a line lifted from the brief is a list of what the footage holds, not a line (RS-1271: four of four lines)
   if (!plan.shotList && !input.quoteUser && input.story?.trim()) {
     const bad: string[] = [];
@@ -437,7 +393,12 @@ export function validatePlan(input: ValidateInput): PlanViolation[] {
   // transition: one that cannot play (into or out of a move with no full-frame footage at the cut)
   {
     const bad = plan.sections.map((s, k) => (k > 0 && s.transition && (NO_EDGE_MOVES.has(s.move) || NO_EDGE_MOVES.has(plan.sections[k - 1]!.move)) ? k : -1)).filter((k) => k > 0);
-    if (bad.length) {
+    if (bad.length && input.repaired) {
+      for (const k of bad) {
+        input.repaired.push(`[transition] section ${k}: ${plan.sections[k]!.transition} dropped (${plan.sections[k - 1]!.move} → ${plan.sections[k]!.move} has no full-frame shot at the cut; the move's own entrance is the change)`);
+        delete plan.sections[k]!.transition;
+      }
+    } else if (bad.length) {
       const what = bad.slice(0, 3).map((k) => `section ${k}'s ${plan.sections[k]!.transition} (${plan.sections[k - 1]!.move} → ${plan.sections[k]!.move})`).join(', ');
       out.push({ rule: 'transition', sections: bad, issue: `transitions that cannot play: ${what}; ${[...NO_EDGE_MOVES].join(', ')} have no full-frame shot at their cuts, so the build would leave a plain cut`, fix: 'drop the transition there (the move\'s own entrance is the change), or put it on a cut between two full-frame moves' });
     }
@@ -477,10 +438,6 @@ export function validatePlan(input: ValidateInput): PlanViolation[] {
 }
 
 /** "#5@12" → 12; no @ → undefined. */
-function atOf(ref: string): number | undefined {
-  const m = /@([\d.]+)$/.exec(ref.trim());
-  return m ? Number(m[1]) : undefined;
-}
 
 /** The brief from loose JSON (the treatment's or the tool's `brief`), or undefined when it sets nothing. */
 export function parseBrief(raw: unknown): PlanBrief | undefined {

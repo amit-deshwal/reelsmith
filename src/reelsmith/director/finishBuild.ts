@@ -10,6 +10,7 @@ import { steadyClips } from '../agent/steadyClips';
 import { voiceClips } from '../agent/voiceClips';
 import { muffleSong } from './songBuild';
 import { clearCaptionsOfPeople } from './clearOfPeople';
+import { layoutLines } from './lineLayout';
 import { findPeople, lookAtShot } from '../peopleFinder';
 import { placeSmartCaptions, withSmartPlacement, type ShotLooker } from '../captionPlace';
 import type { CaptionsData } from '../../captions/types';
@@ -55,6 +56,8 @@ export async function finishDirectorActions(actions: AtomicAction[], assets: rea
   notes.push(...await rewindClips(actions, api, fps, onProgress));
   const canvas = actions.find((a): a is Extract<AtomicAction, { type: 'setCanvas' }> => a.type === 'setCanvas');
   if (canvas) { onProgress?.('Keeping captions off faces'); const clear = await clearCaptionsOfPeople(actions, assets, canvas, fps, findPeople); notes.push(...clear.stuck, ...clear.notes); }
+  // RS-1303: lines off other lines, the chapter bars and bodies; readable over their picture
+  if (canvas) { onProgress?.('Laying out the lines'); notes.push(...await layoutLines(actions, assets, canvas, fps, lookAtShot).catch(() => [])); }
   if (canvas) notes.push(...await placeCaptionOverlay(actions, assets, canvas, fps, lookAtShot, onProgress));
   notes.push(...await smoothSlowClips(actions, api, fps, onProgress));
   notes.push(...await attachDepthMaps(actions, fps, onProgress));
