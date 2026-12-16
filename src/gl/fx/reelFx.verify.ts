@@ -22,7 +22,7 @@ const supplied = (def: { needsMask?: boolean; needsText?: boolean; needsDepth?: 
 const declared = (frag: string) => [...frag.matchAll(/^uniform\s+\w+\s+(u_\w+)/gm)].map((m) => m[1]!);
 const source = (frag: string) => frag;
 
-assert.equal(REEL_FX_ORDER.length, 50); // + sky recover, sky swap (RS-1261); lens blur, depth haze, relight (RS-1260)
+assert.equal(REEL_FX_ORDER.length, 51); // + retouch (RS-1305); sky recover, sky swap (RS-1261); lens blur, depth haze, relight (RS-1260)
 for (const id of REEL_FX_ORDER) {
   const def = REEL_FX_EFFECTS[id]!;
   assert.ok(def, `${id} defined`);

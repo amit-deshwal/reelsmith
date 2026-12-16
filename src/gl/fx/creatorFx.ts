@@ -1,11 +1,13 @@
 // Reelsmith creator effects (RS-1207): the effects creators reach for in the paid phone editors that the library lacked.
-// A label that follows the person, a beat bounce, a blackout strobe, sparkle glints and a sweeping lens flare.
+// A label that follows the person, a beat bounce, a blackout strobe, sparkle glints and a sweeping lens flare. RS-1305 adds
+// Retouch (CapCut's skin smoothing), kept to skin inside the person matte.
 import type { FxDef } from './uniforms';
 import followTagFrag from './reel-follow-tag.frag.ts';
 import bounceFrag from './reel-bounce.frag.ts';
 import blackoutFrag from './reel-blackout.frag.ts';
 import sparkleFrag from './reel-sparkle.frag.ts';
 import flareSweepFrag from './reel-flare-sweep.frag.ts';
+import retouchFrag from './reel-retouch.frag.ts';
 
 export const CREATOR_FX_EFFECTS: Record<string, FxDef> = {
   'builtin:fx-follow-tag': {
@@ -67,6 +69,20 @@ export const CREATOR_FX_EFFECTS: Record<string, FxDef> = {
       { key: 'warmth', label: 'Warmth', default: 0.7, min: 0, max: 1, step: 0.05 },
     ],
   },
+  'builtin:fx-retouch': {
+    id: 'builtin:fx-retouch',
+    name: 'Retouch',
+    desc: 'Skin on the people in the shot is smoothed and evened like a beauty retouch, with some pores kept so it does not look plastic; red patches calm down and the skin lifts a little brighter. Eyes, hair, clothes and the view behind stay sharp: only skin-coloured pixels on the person change. Needs the person cut-out.',
+    needsMask: true,
+    frag: retouchFrag,
+    props: [
+      { key: 'smooth', label: 'Smooth skin', default: 0.6, min: 0, max: 1, step: 0.05 },
+      { key: 'texture', label: 'Pores kept', default: 0.3, min: 0, max: 1, step: 0.05 },
+      { key: 'even', label: 'Even out redness', default: 0.4, min: 0, max: 1, step: 0.05 },
+      { key: 'glow', label: 'Brighten skin', default: 0.3, min: 0, max: 1, step: 0.05 },
+      { key: 'detect', label: 'Find people (0 one person, sharp / 1 groups and distance)', default: 0, min: 0, max: 1, step: 1 },
+    ],
+  },
 };
 
-export const CREATOR_FX_ORDER = ['builtin:fx-follow-tag', 'builtin:fx-bounce', 'builtin:fx-blackout', 'builtin:fx-sparkle', 'builtin:fx-flare-sweep'] as const;
+export const CREATOR_FX_ORDER = ['builtin:fx-follow-tag', 'builtin:fx-bounce', 'builtin:fx-blackout', 'builtin:fx-sparkle', 'builtin:fx-flare-sweep', 'builtin:fx-retouch'] as const;

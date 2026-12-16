@@ -36,6 +36,7 @@ export const DIRECTOR_EFFECTS: readonly DirectorEffect[] = [
   fx('tilt-shift', 'lens', 'Miniature look: a sharp band, blurred top and bottom.', 'Towns, crowds, roads seen from above: "tiny world".'),
   fx('lens-blur', 'lens', 'Background blurred by depth, person sharp; timing drop/beat pulls focus to the view on that beat.', 'A person in front of a view, a portrait moment.', true),
   fx('depth-haze', 'grade', 'Far ridges fade into soft haze, thicker with distance.', 'Mountain and valley views, misty mornings, city skylines.'),
+  fx('retouch', 'person', 'Skin on faces smoothed and evened, a touch brighter; eyes, hair and the view stay sharp.', 'Close faces: selfies, portraits, a talking person; keep timing steady.', true),
   fx('relight', 'person', 'A soft light sweeps across the person; timing drop/beat starts it on that beat.', 'A hero shot of one person on the drop.', true),
   fx('water-ripple', 'motion', 'Picture wobbles as through water or heat.', 'Dreams, heat, underwater, transitions into memory.'),
   fx('swirl', 'motion', 'Picture twists around a point.', 'Psychedelic or dizzy moments; short.'),
