@@ -6,11 +6,16 @@ import { isEmptyView, showsSomeone } from '../director/endsCheck';
 import { doingScore } from '../director/posedHook';
 import { showsGroup, showsPeople } from './clipPeople';
 
+/** RS-1307: how far a clip is enlarged to fill a 1080x1920 frame; past this it reads blocky (a 1024x576 WhatsApp copy: 3.3x). */
+export const SOFT_FILL = 2;
+export const fillScale = (w?: number, h?: number) => (w && h ? Math.max(1080 / w, 1920 / h) : undefined);
+
 export function planClips(visual: readonly MediaAsset[], session: Pick<DirectorSession, 'clips'> | undefined, fps: number) {
   const clips = visual.map((a, k) => {
     const log = session?.clips[k];
     const shape = log?.shape ?? (a.width && a.height ? (a.height > a.width ? 'portrait' as const : a.height < a.width ? 'landscape' as const : 'square' as const) : undefined);
-    return { n: k + 1, seconds: log?.seconds ?? a.durationInFrames / fps, features: log?.features ?? null, ...(shape ? { shape } : {}), people: showsPeople(log), ...(log?.tags ? { group: showsGroup(log.tags), kind: log.kind, view: isEmptyView(log), someone: showsSomeone(log), doing: doingScore(log) } : {}) };
+    const fill = fillScale(a.width, a.height);
+    return { n: k + 1, seconds: log?.seconds ?? a.durationInFrames / fps, features: log?.features ?? null, ...(shape ? { shape } : {}), ...(fill !== undefined && fill > SOFT_FILL ? { soft: true } : {}), people: showsPeople(log), ...(log?.tags ? { group: showsGroup(log.tags), kind: log.kind, view: isEmptyView(log), someone: showsSomeone(log), doing: doingScore(log) } : {}) };
   });
   const clipNumber = (ref: string) => {
     const r = ref.trim();

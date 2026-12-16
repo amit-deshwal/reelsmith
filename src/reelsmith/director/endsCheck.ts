@@ -27,7 +27,7 @@ export interface EndsInput {
   /** clip numbers of the first part, in order, and of the last */
   hook: readonly number[];
   ending: readonly number[];
-  clips: ReadonlyArray<{ n: number; kind?: 'video' | 'image'; view?: boolean; someone?: boolean }>;
+  clips: ReadonlyArray<{ n: number; kind?: 'video' | 'image'; view?: boolean; someone?: boolean; soft?: boolean }>;
   story?: string;
   tone?: string;
 }
@@ -45,8 +45,8 @@ export function emptyEnds(r: EndsInput): { ends: Array<'hook' | 'ending'>; issue
   // a calm reel may open and close on the place
   if (r.tone === 'calm') return undefined;
   const by = new Map(r.clips.map((c) => [c.n, c]));
-  // moving clips first: a hook wants them
-  const people = [...r.clips].filter((c) => c.someone).sort((a, b) => Number(a.kind === 'image') - Number(b.kind === 'image') || a.n - b.n).map((c) => c.n);
+  // sharp moving clips first: a hook wants them (RS-1307: a clip blown up past 2x to fill the frame last)
+  const people = [...r.clips].filter((c) => c.someone).sort((a, b) => Number(!!a.soft) - Number(!!b.soft) || Number(a.kind === 'image') - Number(b.kind === 'image') || a.n - b.n).map((c) => c.n);
   if (people.length < ENOUGH_PEOPLE) return undefined;
   const view = (n: number | undefined) => n !== undefined && by.get(n)?.view === true;
   const story = r.story ?? '';
@@ -64,7 +64,7 @@ export function emptyEnds(r: EndsInput): { ends: Array<'hook' | 'ending'>; issue
   };
 }
 
-type PlanEndsInput = { story?: string; tone?: string; clipNumber: (ref: string) => number | undefined; clips: ReadonlyArray<{ n: number; kind?: 'video' | 'image'; group?: boolean; view?: boolean; someone?: boolean }> };
+type PlanEndsInput = { story?: string; tone?: string; clipNumber: (ref: string) => number | undefined; clips: ReadonlyArray<{ n: number; kind?: 'video' | 'image'; group?: boolean; view?: boolean; someone?: boolean; soft?: boolean }> };
 
 /** The plan rules 'group' and 'ends' (one of them: a group shot at an end answers both). */
 export function planEndsViolations(plan: ReelPlan, input: PlanEndsInput): PlanViolation[] {

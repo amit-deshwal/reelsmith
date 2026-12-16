@@ -19,8 +19,8 @@ import { scoreRun } from '../../../src/reelsmith/director/runScore.ts';
 import type { EvalCase } from './checks.ts';
 import { gradeAndWrite } from './grade.mts';
 
-const GOA = join(homedir(), 'Downloads', 'Gao trip reels video');
-const SONG = join(homedir(), 'Music/Music/Media.localized/Music/Unknown Artist/Unknown Album/Mohit_Chauhan_-_Phir_Se_Ud_Chala_(mp3.pm).mp3');
+const GOA = process.env.EVAL_FOOTAGE ?? join(homedir(), 'Downloads', 'Gao trip reels video');
+const SONG = process.env.EVAL_SONG ?? join(homedir(), 'Music/Music/Media.localized/Music/Unknown Artist/Unknown Album/Mohit_Chauhan_-_Phir_Se_Ud_Chala_(mp3.pm).mp3');
 const AGENT_MODEL = 'claude-code:claude-opus-5-5';
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const RUN_TIMEOUT_MS = 40 * 60_000;
@@ -70,7 +70,11 @@ class Page {
     for (;;) {
       const v = await this.eval<any>(body, args).catch(() => undefined);
       if (v) return v;
-      if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+      if (Date.now() > end) {
+        // say what the page shows instead, so a timeout can be read without a headed rerun
+        const seen = await this.eval<string>(`return (document.querySelector('section[aria-label="Direct my reel"]') ?? document.body)?.innerText.replace(/\\s+/g, ' ').slice(0, 300) ?? '';`).catch(() => '');
+        throw new Error(`timed out waiting for ${what}${seen ? `; the page shows: ${seen}` : ''}`);
+      }
       await sleep(1000);
     }
   }
@@ -143,7 +147,7 @@ async function direct(page: Page, projectId: string, c: EvalCase, videos: number
   // the editor opens on My Media: press the Director tab until its box is there
   await page.waitFor(`const t = document.querySelector('textarea[aria-label="Your story"]'); const s = document.querySelector('section[aria-label="Direct my reel"]');
     if (!s) [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Director')?.click();
-    return !!t && !!s && s.textContent.includes('Imported: ' + args.videos + ' clips');`, 120_000, 'the Director box', { videos });
+    return !!t && !!s && s.textContent.includes('Imported: ' + args.videos + ' clips');`, 120_000, 'the Director box', { videos: clips.filter((f) => /\.(mp4|mov)$/i.test(f)).length });
   // the box starts watching the clips 1.5 s after they land (RS-1258); a user types the story meanwhile
   await sleep(5000);
   const model = await page.eval<string>(`return [...document.querySelectorAll('button')].map((b) => b.title || '').find((t) => /claude|opus|sonnet/i.test(t)) ?? '';`);
@@ -161,8 +165,15 @@ async function direct(page: Page, projectId: string, c: EvalCase, videos: number
 
 const RUNNING = `return !![...document.querySelectorAll('button.cc-chat-send-btn')].find((b) => b.title === 'Stop');`;
 
+/** The agent's session log ends on its last reply (end_turn): the Stop button can stay off for over 20 s while the CLI is
+ *  still between steps, and closing the browser then cancels its review (2026-12-16: "Editor … closed or switched projects"). */
+function turnEnded(log: string[] | undefined): boolean {
+  const last = [...(log ?? [])].reverse().map((l) => { try { return JSON.parse(l); } catch { return undefined; } }).find((e) => e?.type === 'assistant' || e?.type === 'user');
+  return last?.type === 'assistant' && last.message?.stop_reason === 'end_turn';
+}
+
 /** Waits for the agent's turn to end; returns the seconds it ran. */
-async function waitForRun(page: Page): Promise<number> {
+async function waitForRun(page: Page, since: number, story: string): Promise<number> {
   const start = Date.now();
   await page.waitFor(RUNNING, 60_000, 'the run to start');
   let offSince = 0;
@@ -172,7 +183,8 @@ async function waitForRun(page: Page): Promise<number> {
     const running = await page.eval<boolean>(RUNNING).catch(() => true);
     if (running) { offSince = 0; continue; }
     offSince ||= Date.now();
-    if (Date.now() - offSince >= SETTLE_MS) return (offSince - start) / 1000;
+    if (Date.now() - offSince < SETTLE_MS) continue;
+    if (turnEnded(runLog(since, story)) || Date.now() - offSince >= 10 * SETTLE_MS) return (offSince - start) / 1000;
   }
 }
 
@@ -219,7 +231,7 @@ try {
         const importSeconds = (Date.now() - t0) / 1000;
         const clicked = Date.now();
         await direct(page, project.id, c, clips.length);
-        const runSeconds = await waitForRun(page);
+        const runSeconds = await waitForRun(page, clicked - 5000, c.story);
         const doc = await page.eval<any>(`const s = await import('/src/persist/projectStore.ts'); await s.flushProjectSaves(args.id); return s.loadProject(args.id);`, { id: project.id });
         const log = runLog(clicked - 5000, c.story);
         const score = log ? scoreRun(log) : undefined;

@@ -39,7 +39,7 @@ import { unusedClips, unusedClipsNote } from '../director/unusedClips';
 import { behindTextCount, behindTextNote } from '../director/behindCount';
 import { showsPeople } from './clipPeople';
 import { planClips } from './planClips';
-import { behindViolation, openingMoment } from '../director/seenFromBehind';
+import { lookAtOpening } from '../director/seenFromBehind';
 export { directorOptions, directorVisuals, footageRateFor, sheetSamples, songSuggestion, warmShotTagsFor, type FindShots } from './directorOptions';
 const VISUAL = new Set(['video', 'image']);
 const secs = (frames: number, fps: number) => Math.round((frames / fps) * 10) / 10;
@@ -347,11 +347,9 @@ async function checkPlan(plan: ReelPlan, ctx: AgentContext, deps: ReelsDeps, ass
     ...(t ? { hookContext: `${t.story}\n${session?.brand ? `${session.brand.name}\n${brandWords(session.brand)}` : ''}` } : {}),
     ...(repaired ? { repaired } : {}), ...(keepMoments ? { keepMoments } : {}),
   });
-  // RS-1297: what the reel opens on, looked at: not people's backs (one refusal, so it is not looked at again)
-  const opening = openingMoment(plan, { ...(t ? { story: t.story, tone: t.tone } : {}), clipNumber });
-  const refusal = opening && !(session?.refusedRules ?? []).includes('hook-behind') ? behindViolation(opening.n, clips) : undefined;
-  if (refusal && await deps.seenFromBehind?.(visual[opening!.n - 1]!, opening!.atSec)) violations.push(refusal);
-  return violations;
+  // RS-1297, RS-1307: what the reel opens on, looked at: not people's backs, and someone's back is not an empty view
+  return lookAtOpening(violations, plan, { ...(t ? { story: t.story, tone: t.tone } : {}), clipNumber, clips, refused: session?.refusedRules ?? [] },
+    async (n, atSec) => deps.seenFromBehind?.(visual[n - 1]!, atSec));
 }
 
 /**

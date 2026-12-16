@@ -23,17 +23,19 @@ export function doingScore(c: Pick<ShotLogClip, 'kind' | 'tags'>): number {
 /** "start with the group photo", "open on our selfie": the user's own call. */
 const ASKS_PHOTO = /\b(?:open|opens|opening|start|starts|starting|begin|begins|first|hook)\b[^.!?\n]{0,40}\b(?:photos?|pics?|pictures?|selfies?|group shot)\b/i;
 
-export interface PosedClip { n: number; kind?: 'video' | 'image'; someone?: boolean; doing?: number; seconds: number; features?: ShotLogClip['features'] }
+export interface PosedClip { n: number; kind?: 'video' | 'image'; someone?: boolean; doing?: number; seconds: number; features?: ShotLogClip['features']; /** RS-1307: blown up past 2x to fill the frame */ soft?: boolean }
 
 export function posedHook(first: number | undefined, clips: readonly PosedClip[], o: { story?: string; tone?: string } = {}): { issue: string; fix: string } | undefined {
   if (first === undefined || o.tone === 'calm' || ASKS_PHOTO.test(o.story ?? '')) return undefined;
   const c = clips.find((x) => x.n === first);
   if (c?.kind !== 'image' || !c.someone) return undefined;
-  const doing = clips.filter((x) => (x.doing ?? 0) >= DOING).sort((a, b) => b.doing! - a.doing!).slice(0, 4);
+  const doing = clips.filter((x) => (x.doing ?? 0) >= DOING).sort((a, b) => Number(!!a.soft) - Number(!!b.soft) || b.doing! - a.doing!).slice(0, 4);
   if (!doing.length) return undefined;
   const refs = doing.map((x) => {
     const best = liveliestStart(x.features?.motionCurve, x.seconds, Math.min(SHOT_SEC, x.seconds));
-    return best ? `#${x.n}@${best.at}` : `#${x.n}`;
+    const ref = best ? `#${x.n}@${best.at}` : `#${x.n}`;
+    // RS-1307: a small clip cropped to fill turns blocky (the Ghoradeshwar push-ups, 1024x576: 3.3x); rows keep it sharp
+    return x.soft ? `${ref} (small: as a split with layout rows, not cropped to fill)` : ref;
   });
   return {
     issue: `the first picture is a posed photo (#${first}): nothing moves, so nothing stops the scroll`,

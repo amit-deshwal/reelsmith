@@ -28,4 +28,11 @@ const input = { clips, clipNumber: (r: string) => Number(/^#(\d+)/.exec(r)?.[1])
 assert.equal(posedViolations(plan('#1'), input)[0]!.rule, 'hook-posed');
 assert.deepEqual(posedViolations(plan('#1', { shotList: true }), input), []);
 assert.deepEqual(posedViolations(plan('#9@2'), input), []);
+// RS-1307: a small clip is named after a sharp one, with how to show it
+{
+  const soft = clips.map((c) => (c.doing ? { ...c, soft: true } : c));
+  const sharp = { n: 20, kind: 'video' as const, someone: true, doing: 0.4, seconds: 6 };
+  const f = posedHook(1, [...soft, sharp])!;
+  assert.match(f.fix, /\(#20[^,]*, #\d+[^)]*\(small: as a split with layout rows/);
+}
 console.log('posedHook: ok');
