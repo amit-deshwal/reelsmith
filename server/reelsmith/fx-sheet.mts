@@ -1,10 +1,11 @@
 // Contact sheet of per-clip effects on a real clip: the original first, then each effect at its default settings.
 // Pass `look:<id>` (or `looks` for all of them) to render Reel looks instead of single effects.
-//   node --import tsx server/reelsmith/fx-sheet.mts <clip> <out.jpg> [effect id ...] [--at=FRAME] [--cols=N] [--tile=WIDTH]
+//   node --import tsx server/reelsmith/fx-sheet.mts <clip> <out.jpg> [effect id ...] [--at=FRAME] [--cols=N] [--tile=WIDTH] [--sat]
+// `--sat` prints how much colour each look keeps: mean saturation against the same look at strength 0 (RS-1273).
 // Rendered through the app's own export renderer (remotion), so what you see is what an export draws.
 import { execFileSync } from 'node:child_process';
 import { ffmpegBin, ffprobeBin } from '../media-binaries.ts';
-import { copyFileSync, linkSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import { emptyProjectDoc } from '../../src/app/appShell.ts';
@@ -12,6 +13,7 @@ import { historyReduce, type History } from '../../src/editor/reduce.ts';
 import { activeTimeline, type MediaAsset } from '../../src/editor/types.ts';
 import { REEL_FX_ORDER } from '../../src/gl/fx/reelFx.ts';
 import { lookById, lookEffects, REEL_LOOKS } from '../../src/reelsmith/looks.ts';
+import { imageChroma } from './frameChroma.ts';
 import { acceptExportSubmission } from '../plugins/export-submission.ts';
 import { setUploadsDirProvider } from '../plugins/export-rendering.ts';
 import { seedKeystore } from '../keystore.ts';
@@ -43,12 +45,13 @@ const rot = Math.abs(Number(v.side_data_list?.find((d: { rotation?: number }) =>
 const [w, h] = rot === 90 || rot === 270 ? [v.height, v.width] : [v.width, v.height];
 const asset = { id: 'a0', name: 'clip', kind: 'video', src: `/media/uploads/${safe}`, durationInFrames: Math.floor(Number(p.format.duration) * FPS), width: w, height: h } as MediaAsset;
 
-async function still(effectId: string | null): Promise<Buffer> {
+/** `off`: the same look at strength 0 (any GL effect shifts colour a little, so a look is measured against that copy). */
+async function still(effectId: string | null, off = false): Promise<Buffer> {
   let hist: History = { past: [], present: emptyProjectDoc(), future: [] };
   hist = historyReduce(hist, { type: 'addAsset', asset } as never);
   hist = historyReduce(hist, { type: 'setCanvas', width: 1080, height: 1920, fit: 'cover' } as never);
   hist = historyReduce(hist, { type: 'add', startFrame: 0, item: { id: 'v0', track: 'V1', kind: 'video', name: 'clip', src: asset.src, durationInFrames: 60, sourceAssetId: asset.id, srcInFrame: 60 } } as never);
-  if (effectId?.startsWith('look:')) hist = historyReduce(hist, { type: 'setEffects', id: 'v0', effects: lookEffects(lookById(effectId.slice(5))!), defs: [] } as never);
+  if (effectId?.startsWith('look:')) hist = historyReduce(hist, { type: 'setEffects', id: 'v0', effects: lookEffects(lookById(effectId.slice(5))!).map((e) => (off ? { ...e, mix: { amount: 0 } } : e)), defs: [] } as never);
   else if (effectId) hist = historyReduce(hist, { type: 'setEffects', id: 'v0', effects: [{ id: `fx_${effectId}`, assetId: effectId, overrides: {} }], defs: [] } as never);
   const doc = hist.present;
   const tl = activeTimeline(doc);
@@ -65,6 +68,10 @@ for (const id of [null, ...ids]) {
   writeFileSync(f, await still(id));
   tiles.push(f);
   console.log(`rendered ${id ?? 'original'}`);
+  if ('sat' in flags && id?.startsWith('look:')) {
+    const [now, before] = [imageChroma(readFileSync(f)), imageChroma(await still(id, true))];
+    console.log(`  saturation ${before.toFixed(1)} -> ${now.toFixed(1)} (${Math.round((now / Math.max(0.1, before) - 1) * 100)}%)`);
+  }
 }
 const rows: string[] = [];
 for (let i = 0; i < tiles.length; i += cols) {

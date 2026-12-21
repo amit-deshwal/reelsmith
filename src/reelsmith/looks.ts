@@ -7,14 +7,16 @@ import type { EffectRegion } from './effectMix';
 
 /** `region`: RS-1261, a step kept to the land (or the sky) by the clip's sky map; with no sky map it applies everywhere. */
 export interface ReelLookStep { assetId: string; overrides?: Record<string, number | number[]>; region?: Extract<EffectRegion, 'land' | 'sky'> }
-/** `avoid`: footage the look spoils, shown to the director so it picks by the shots rather than by the topic. */
-export interface ReelLook { id: string; name: string; mood: string; description: string; avoid?: string; steps: ReelLookStep[] }
+/** `avoid`: footage the look spoils, shown to the director so it picks by the shots rather than by the topic.
+ *  `keepsColour`: the look keeps the filmed colours, so it is turned down on a shot it drains (lookColour.ts); not for a
+ *  tint (neon, sunset): half a blue tint over green grass is greyer than the whole tint. */
+export interface ReelLook { id: string; name: string; mood: string; description: string; avoid?: string; keepsColour?: true; steps: ReelLookStep[] }
 
 export const LOOK_EFFECT_PREFIX = 'look_';
 
 export const REEL_LOOKS: ReelLook[] = [
   {
-    id: 'cinematic-travel', name: 'Cinematic travel', mood: 'travel, trips, landscapes',
+    id: 'cinematic-travel', name: 'Cinematic travel', mood: 'travel, trips, landscapes', keepsColour: true,
     description: 'Teal and orange grade, warm halation on the highlights, a soft mist glow, a gentle vignette and a touch of grain.',
     avoid: 'Only without the Photo depth model: then a bright blue midday sky turns beige and the sun blooms orange.',
     // RS-1261: the grade and the halation stay off the sky (a blue sky turned beige under them, and the sun bloomed orange)
@@ -71,7 +73,7 @@ export const REEL_LOOKS: ReelLook[] = [
     ],
   },
   {
-    id: 'soft-pastel', name: 'Soft pastel', mood: 'lifestyle, food, aesthetic, selfies',
+    id: 'soft-pastel', name: 'Soft pastel', mood: 'lifestyle, food, aesthetic, selfies', keepsColour: true,
     description: 'Fuji portrait colour with a gentle pro-mist glow and a little extra clarity. Clean and flattering.',
     steps: [
       { assetId: 'builtin:look-fuji-portra', overrides: { intensity: 0.8 } },
@@ -90,7 +92,7 @@ export const REEL_LOOKS: ReelLook[] = [
     ],
   },
   {
-    id: 'comic-pop', name: 'Comic pop', mood: 'playful, friends, funny, kids',
+    id: 'comic-pop', name: 'Comic pop', mood: 'playful, friends, funny, kids', keepsColour: true,
     description: 'Vivid Velvia colour pushed into flat bands with ink outlines, like a comic panel.',
     steps: [
       { assetId: 'builtin:look-fuji-velvia', overrides: { intensity: 0.6 } },

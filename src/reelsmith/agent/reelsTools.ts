@@ -30,6 +30,7 @@ import { reviewExportTool } from '../exportReview';
 import { qaReportTool } from '../qaReport';
 import { directorReshape } from './directorReshapeTool';
 import { loadTaste, rememberTool } from './tasteTool';
+import type { FrameChroma } from '../lookColour';
 import { directorSession } from '../director/directorSession';
 export { REELS_TOOL_NAMES, REELS_TOOL_SCHEMAS } from './reelsToolSchemas';
 
@@ -43,6 +44,8 @@ export interface ReelsDeps {
   semantic?: (projectId: string, assets: MediaAsset[], texts: string[]) => Promise<{ frames: FrameVector[]; queries: number[][] } | null>;
   /** RS-1297: whether the people at this second of a clip are seen from behind (the visual model; undefined when it cannot say) */
   seenFromBehind?: (asset: MediaAsset, atSec: number) => Promise<boolean | undefined>;
+  /** RS-1273: how colourful rendered frames are, to turn a look down where it drains a shot (left out: looks stay as they are) */
+  frameChroma?: FrameChroma;
 }
 
 export function projectId(ctx: AgentContext): string {
@@ -61,10 +64,10 @@ export async function execReelsTool(name: string, args: Args, ctx: AgentContext,
       return lintReel(state);
 
     case 'reels_apply_look':
-      return applyLookTool(args, ctx);
+      return applyLookTool(args, ctx, deps.frameChroma);
 
     case 'reels_apply_signature':
-      return applySignatureTool(args, ctx);
+      return applySignatureTool(args, ctx, deps.frameChroma);
 
     case 'reels_director_options':
       // RS-1258: `find` phrases are searched in the same call

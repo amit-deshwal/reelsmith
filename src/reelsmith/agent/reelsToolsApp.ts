@@ -2,6 +2,7 @@
 import type { AgentContext } from '../../agent/context';
 import { analyzeApi } from '../analyzeApi';
 import { loadSemanticFrames, loadShotTags, seenFromBehind } from '../shotTagApi';
+import { frameChroma } from '../lookColourFrames';
 import { warmDirectorAnalysis, type WarmInput } from '../director/warmup';
 import { warmShotTagsFor } from './directorTools';
 import { execReelsTool } from './reelsTools';
@@ -22,5 +23,6 @@ export function execReelsAppTool(name: string, args: Record<string, unknown>, ct
     shotTags: (id) => (assets, progress) => loadShotTags(id, assets, progress),
     semantic: loadSemanticFrames,
     seenFromBehind,
+    frameChroma,
   });
 }

@@ -81,6 +81,16 @@ export function mixColors(parts: ReadonlyArray<{ color: ShotColor; weight: numbe
   };
 }
 
+/** Mean chroma of 8-bit pixels (distance from grey in CbCr, 0..~180, as ffmpeg's SATAVG); `step` bytes a pixel (3 or 4). */
+export function meanChroma(px: ArrayLike<number>, step: 3 | 4): number {
+  let sum = 0, n = 0;
+  for (let i = 0; i + 2 < px.length; i += step) {
+    const r = px[i]!, g = px[i + 1]!, b = px[i + 2]!;
+    sum += Math.hypot(-0.168736 * r - 0.331264 * g + 0.5 * b, 0.5 * r - 0.418688 * g - 0.081312 * b); n += 1;
+  }
+  return n ? sum / n : 0;
+}
+
 /** HSV hue in degrees (0..360) of a colour; skin reads about 5-45. */
 export function hueOf(c: Rgb): number {
   const max = Math.max(c.r, c.g, c.b), min = Math.min(c.r, c.g, c.b), d = max - min;

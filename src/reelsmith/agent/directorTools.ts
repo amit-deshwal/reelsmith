@@ -16,6 +16,7 @@ import { peopleFindings } from '../director/people';
 import { pickFindings } from '../director/pickAudit';
 import { finishDirectorActions, sectionSpans, stampDirector } from '../director/finishBuild';
 import { lintReel } from '../reelLint';
+import { keepLookColour } from '../lookColour';
 import { execFramesTool } from '../../agent/tools/frames-tool';
 import type { ClipFeatures } from '../assembler/scoring';
 import { directorSession, restoreDirectorSession, savedDirector, updateDirectorSession } from '../director/directorSession';
@@ -246,6 +247,7 @@ export async function runBuild(args: Record<string, unknown>, ctx: AgentContext,
   if (flows.length) out.messages.push(`Shots reordered so the cuts flow (subject jump at the cuts, direction flips; before -> after): ${flows.map((f) => `section ${f.section} ${f.eyeBefore !== undefined && f.eyeAfter !== undefined ? `${Math.round(f.eyeBefore * 100)}% -> ${Math.round(f.eyeAfter * 100)}%` : `${f.moved} moved`}${f.flipsBefore || f.flipsAfter ? `, ${f.flipsBefore} -> ${f.flipsAfter} flips` : ''}`).join('; ')}.`);
   if (entries.length) out.messages.push(`${entries.length === 1 ? 'A line comes' : `${entries.length} lines come`} in with the singer, after the cut: ${entries.map((e) => `section ${e.section} +${e.afterSec} s`).join(', ')}.`);
   out.messages.push(...await finishDirectorActions(out.action.actions, assets, deps.api, state.fps, ctx.onToolProgress));
+  out.messages.unshift(...await keepLookColour(out.action.actions, state, deps.frameChroma, ctx.onToolProgress));
   step('finishing (reversed, slowed and depth copies)');
   const report = out.result.report;
   const fps = state.fps;

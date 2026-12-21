@@ -59,6 +59,8 @@ import { REEL_PRESETS, presetForCanvas } from '../../shared/reelsmith/instagramP
 import type { ClipFeatures } from '../../src/reelsmith/assembler/scoring.ts';
 import { reviewMoments, sheetSidecarName } from '../../src/reelsmith/exportReview.ts';
 import { coverCandidates, coverMoment, coverSidecarName, paintCover, pickCover } from '../../src/reelsmith/exportCover.ts';
+import { frameChroma } from './frameChroma.ts';
+import { keepLookColour } from '../../src/reelsmith/lookColour.ts';
 import { frameScores } from './frameScore.ts';
 import { buildSelectionSheets } from './selectionSheet.ts';
 import { placeCaptionOverlay, sectionSpans, stampDirector } from '../../src/reelsmith/director/finishBuild.ts';
@@ -319,6 +321,12 @@ if (people) {
 }
 let h: History = { past: [], present: emptyProjectDoc(), future: [] };
 h = historyReduce(h, { type: 'batch', label: 'pool', actions: [...assets, song, ...(voiceAsset ? [voiceAsset] : [])].map((asset) => ({ type: 'addAsset', asset })) } as never);
+// RS-1273: the look turned down where it drains a shot, as the app's build does; RS_LOOK_COLOUR=off for a before
+if (process.env.RS_LOOK_COLOUR !== 'off') {
+  const t0 = Date.now();
+  const notes = await keepLookColour(out.action.actions, { ...activeTimeline(h.present), assets: h.present.assets } as never, frameChroma);
+  console.log(`look colour (${((Date.now() - t0) / 1000).toFixed(1)} s): ${notes.join('; ') || 'nothing to turn down'}`);
+}
 // the run goes with the reel on its canvas, as the agent's build stamps it (the sheet and the cover read its sections)
 // RS_STORY: the user's story, saved as the treatment's (the publish pack's caption reads it)
 out.action.actions = stampDirector(out.action.actions, { v: 1, fps: FPS, ...(process.env.RS_STORY ? { treatment: { story: process.env.RS_STORY } as never } : {}), build: { plan, spans: sectionSpans(out.action.actions, plan.sections.length, FPS), builds: 1 } });
