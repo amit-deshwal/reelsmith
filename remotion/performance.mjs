@@ -45,10 +45,14 @@ export function resolveRenderConcurrency({
  * Reelsmith RS-803: with 4K sources, decoding dominates and extra render tabs only fight over it. Measured on an
  * M-series Mac (10 cores, 24 GB), 18 s of 4K60 HEVC: 8 workers 32.5 s, 6 28.9 s, 4 20.8 s, 3 19.6 s, 2 18.0 s, 1 20.2 s
  * (reelsmith-docs/BASELINE.md). With 540p sources the opposite held (8 workers 5.1 s, 2 workers 6.4 s), so the cap only
- * applies to heavy sources. An explicit OPENCHATCUT_RENDER_CONCURRENCY always wins.
+ * applies to heavy sources. RS-1308: the import now caps iPhone 4K at 1440x2560, just under that line, so those reels
+ * went back to 8 workers. Three saved director reels of such clips (1080p60 out): 8 workers 36.5, 48.3, 41.2 s, 6 -, 40.9,
+ * 38.2 s, 4 31.1, 37.3, 35.2 s; the first also 3 31.5 s, 2 39.0 s. An explicit OPENCHATCUT_RENDER_CONCURRENCY always wins.
  */
 export const HEAVY_SOURCE_PIXELS = 4_000_000;
 export const HEAVY_SOURCE_CONCURRENCY = 2;
+export const LARGE_SOURCE_PIXELS = 3_500_000;
+export const LARGE_SOURCE_CONCURRENCY = 4;
 
 /** Pixels of the largest video/image source on the timeline (0 when unknown). */
 export function maxSourcePixels(state) {
@@ -69,7 +73,9 @@ export function resolveSourceAwareConcurrency(state, {
   override = process.env.OPENCHATCUT_RENDER_CONCURRENCY,
 } = {}) {
   if (typeof override === 'string' && override.trim()) return base;
-  return maxSourcePixels(state) >= HEAVY_SOURCE_PIXELS ? Math.min(base, HEAVY_SOURCE_CONCURRENCY) : base;
+  const pixels = maxSourcePixels(state);
+  if (pixels >= HEAVY_SOURCE_PIXELS) return Math.min(base, HEAVY_SOURCE_CONCURRENCY);
+  return pixels >= LARGE_SOURCE_PIXELS ? Math.min(base, LARGE_SOURCE_CONCURRENCY) : base;
 }
 
 /** OffthreadVideo is memory-heavy; scale it more conservatively than pages. */

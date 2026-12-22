@@ -3,10 +3,10 @@
 // render, and spent a fix round on it. These rules are deterministic and need no clip analysis beyond the shot log:
 // the brief's song window and length, cuts on whole beats, the shots the user asked for, no shot under 0.5 s outside
 // a flash run, lines placed inside the safe area, and no shot shown twice (the same moment, or a near-identical clip).
+import { repairHook } from './hookRepair';
 import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
 import { RATIO_SIZES } from '../../../shared/reelsmith/ratios';
 import { groupNearDuplicates, type ClipFeatures } from '../assembler/scoring';
-import { safeAreaFor } from '../safeZone';
 import { moveById } from './moves';
 import { atOf, momentViolations } from './planMoments';
 import { COPY_FIX, copiedRun } from './copyLines';
@@ -15,6 +15,8 @@ import { HOOK_LINE2_BY_SEC, planHookViolations } from './hookCheck';
 import { planEndsViolations } from './endsCheck';
 import { DOING, posedViolations } from './posedHook';
 import { slopViolations } from './slopCheck';
+import { barOptions, repairDark, repairPlan, safeBounds, type RepairClock } from './planRepairs';
+import { movingCurve } from './stillShots';
 
 export { UNSEEN_EXPOSURE } from './pickAudit';
 
@@ -59,6 +61,8 @@ export interface ValidateInput {
   history?: ReadonlyArray<readonly string[]>;
   /** RS-1271 (4): the treatment's parts (their clips), for the hook rule */
   treatmentParts?: ReadonlyArray<{ clips?: readonly string[] }>;
+  /** the treatment's hook clips, when it has a spine (hookRepair.ts) */
+  plannedHook?: readonly string[];
   /** RS-1289: names the hook may speak to (the story, and a promo's brand name and words); set to score the hook's words */
   hookContext?: string;
   /** RS-1296: the treatment's tone (a calm reel may open and close on a view) */
@@ -174,9 +178,19 @@ function beatsPerShot(s: ReelPlan['sections'][number]): number | undefined {
 
 export function validatePlan(input: ValidateInput): PlanViolation[] {
   const { plan, brief = {}, clips, clipNumber } = input;
+  // the hook mended first, so every rule below reads the hook that is built (hookRepair.ts)
+  // (the hook's words are judged with the time tag the agent wrote: a tag the repair took off is not the agent's to answer)
+  const kicker = plan.sections[0]?.params?.kicker;
+  input.repaired?.push(...repairHook(plan, input));
   const out: PlanViolation[] = [];
   const timed = !!plan.music && !!input.bpm;
   const beatSec = input.bpm ? 60 / input.bpm : 0.5;
+  // then the fixes that are arithmetic (planRepairs.ts)
+  const clock: RepairClock = {
+    beatSec, timed, beatsPerShot, noEdge: NO_EDGE_MOVES, times: (p) => sectionTimes(p, beatSec),
+    pinned: (p) => { const r = input.songGrid ? reelPhraseBeats(input.songGrid, p.musicStart, sectionTimes(p, beatSec).at(-1)?.endBeat ?? 0) : { phrases: [] as number[], drop: undefined }; return { beats: r.phrases, ...(r.drop !== undefined ? { drop: r.drop } : {}) }; },
+  };
+  input.repaired?.push(...repairPlan(plan, input, clock));
   const times = sectionTimes(plan, beatSec);
   const total = times.reduce((a, t) => a + t.sec, 0);
   const last = plan.sections.length - 1;
@@ -257,15 +271,9 @@ export function validatePlan(input: ValidateInput): PlanViolation[] {
 
   // safe-zone: a line placed by hand (x, y) inside the area Instagram's UI leaves clear
   {
-    const size = RATIO_SIZES[plan.ratio] ?? RATIO_SIZES['9:16'];
-    const area = safeAreaFor(size);
-    if (area.kind !== 'none') {
-      const s = area.safe;
-      // the bounds as the fix states them (two decimals): checking 0.16 against an unrounded 0.1602 refused a line the
-      // agent had placed exactly where the message said (A/B run of 2026-11-07)
-      const r2 = (v: number) => Math.round(v * 100) / 100;
-      const yMin = r2((s.y + size.height * 0.03) / size.height), yMax = r2((s.y + s.h - size.height * 0.03) / size.height);
-      const xMin = r2(s.x / size.width + 0.05), xMax = r2((s.x + s.w) / size.width - 0.05);
+    const bounds = safeBounds(plan.ratio);
+    if (bounds) {
+      const { xMin, xMax, yMin, yMax } = bounds;
       const bad: string[] = [];
       const ks: number[] = [];
       const check = (params: Record<string, unknown> | undefined, what: string, k?: number) => {
@@ -338,24 +346,22 @@ export function validatePlan(input: ValidateInput): PlanViolation[] {
     }
   }
   // dark and still: the moments the plan names (planMoments.ts)
-  out.push(...momentViolations(input, times, beatSec, timed, beatsPerShot));
+  // a slow camera pan is movement, as the shot log says (stillShots.ts movingCurve)
+  const moving: ValidateInput = { ...input, clips: clips.map((c) => (c.features?.panCurve ? { ...c, features: { ...c.features, motionCurve: movingCurve(c.features.motionCurve, c.features.panCurve) } } : c)) };
+  const moments = () => momentViolations(moving, times, beatSec, timed, beatsPerShot);
+  let found = moments();
+  if (input.repaired && found.some((v) => v.rule === 'dark')) {
+    const mended = repairDark(plan, input, clock);
+    if (mended.length) { input.repaired.push(...mended); found = moments(); }
+  }
+  out.push(...found);
   // bar: with a song, the reel ends on a bar line so the music resolves
   if (timed && !plan.shotList && !plan.voiceover && times.length) {
     const beats = times[times.length - 1]!.endBeat;
     const bar = input.songGrid?.beatsPerBar ?? 4;
-    const whole = Math.abs(beats - Math.round(beats)) < 0.01;
-    if (whole && beats > 2 * bar && Math.round(beats) % bar !== 0) {
-      const fits = (b: number) => {
-        const sec = b * beatSec;
-        if (brief.seconds !== undefined && Math.abs(sec - brief.seconds) > Math.max(1, beatSec)) return false;
-        if (brief.maxSeconds !== undefined && sec > brief.maxSeconds + 0.05) return false;
-        if (brief.minSeconds !== undefined && sec < brief.minSeconds - 0.05) return false;
-        return true;
-      };
-      const options = [Math.floor(beats / bar) * bar, Math.ceil(beats / bar) * bar].filter(fits);
-      // a length the brief fixes that no whole bar meets wins over the bar line
-      if (options.length) out.push({ rule: 'bar', issue: `the reel is ${Math.round(beats)} beats and ends mid-bar: the music does not resolve`, fix: `make the sections add up to ${options.join(' or ')} beats` });
-    }
+    // a length the brief fixes that no whole bar meets wins over the bar line
+    const options = barOptions(beats, bar, beatSec, brief);
+    if (options.length) out.push({ rule: 'bar', issue: `the reel is ${Math.round(beats)} beats and ends mid-bar: the music does not resolve`, fix: `make the sections add up to ${options.join(' or ')} beats` });
   }
   // crop: a landscape shot of people filling a tall frame keeps about a third of its width
   {
@@ -374,7 +380,7 @@ export function validatePlan(input: ValidateInput): PlanViolation[] {
           if (!ks.includes(k)) ks.push(k);
         }
       });
-      if (bad.length) out.push({ rule: 'crop', sections: ks, issue: `landscape shots of people fill a tall frame: ${bad.slice(0, 5).join(', ')} would show about a third of the picture (heads and faces cut off)`, fix: 'cast a portrait clip there, or show the shot whole: `fit: "whole"` on the section (the picture over a blurred copy of itself) or a `split` with layout rows; when the sheet shows the person stays in the middle third, build again as is' });
+      if (bad.length) out.push({ rule: 'crop', sections: ks, issue: `landscape shots of people fill a tall frame: ${bad.slice(0, 5).join(', ')} would show about a third of the picture (heads and faces cut off)`, fix: ks[0] === 0 && ks.length === 1 ? 'open on a portrait clip, or on people doing something: the hook fills the frame, so fit "whole" is not for section 0' : 'cast a portrait clip there, or show the shot whole: `fit: "whole"` on the section (the picture over a blurred copy of itself) or a `split` with layout rows; when the sheet shows the person stays in the middle third, build again as is' });
     }
   }
   // copy: a line lifted from the brief is a list of what the footage holds, not a line (RS-1271: four of four lines)
@@ -421,7 +427,7 @@ export function validatePlan(input: ValidateInput): PlanViolation[] {
     }
   }
   // RS-1289: the hook's words scored again, and bait in any line (hookCheck.ts)
-  out.push(...planHookViolations(plan, times[0]?.sec ?? Infinity, input));
+  out.push(...planHookViolations(plan, times[0]?.sec ?? Infinity, { ...input, ...(typeof kicker === 'string' ? { kicker } : {}) }));
   // group, ends: the hook or the ending shows the people the reel is about (endsCheck.ts)
   out.push(...planEndsViolations(plan, input));
   // hook-posed, slop: not a posed photo first, not a poster's words or effects everywhere (posedHook.ts, slopCheck.ts)
@@ -451,6 +457,16 @@ export function parseBrief(raw: unknown): PlanBrief | undefined {
   if (r.useAll === true) brief.useAll = true;
   return Object.keys(brief).length ? brief : undefined;
 }
+
+/** Rules about one section's own shots and words: moving the sections before it changes nothing in them. */
+const OWN_RULES = new Set<PlanRule>(['still', 'dark', 'crop', 'copy', 'bait', 'safe-zone', 'short-shot', 'transition', 'hook-words', 'hook-fit', 'hook-posed', 'hook-behind']);
+/**
+ * A fix round's violations without the ones that lie wholly in sections it kept: those were settled when the reel was
+ * built, and naming them again sent the agent back to shots it had not touched ("built although it breaks: [still] ..."
+ * in 8 fix rounds of 28 runs).
+ */
+export const unsettled = (violations: readonly PlanViolation[], keep: ReelPlan['keep']) =>
+  violations.filter((v) => !(OWN_RULES.has(v.rule) && v.sections?.length && v.sections.every((k) => !!keep?.[k])));
 
 /** One line per violation, for a refusal or a report. */
 export const violationText = (v: PlanViolation) => `[${v.rule}] ${v.issue}: ${v.fix}`;

@@ -10,10 +10,15 @@
     { "name": "Earned", "idea": "Royal: the lie as a quiet setup, the rope climb as the test with a velocity slam on the drop, AMK rising from behind the peaks, a gold title over the view." }
   ],
   "chosen": 1, "tone": "royal",
+  "spine": {
+    "idea": "bro swore it was easy, and every shot proves him wrong until the summit",
+    "turn": { "part": 2, "what": "the easy hike becomes a rope climb" },
+    "payoff": { "part": 4, "what": "AMK under them: hard, and worth it" }
+  },
   "heroes": ["#2@6", "#8@3", "#4@10", "#3@1"],
   "parts": [
     { "role": "hook", "beats": 4, "move": "strips-reveal", "clips": ["#4@10", "#2", "#6", "#1"], "line": "bro said: easy hike", "purpose": "the setup: we were promised an easy hike" },
-    { "role": "build", "beats": 6, "move": "hold", "clips": ["#9@1.5"], "line": "it was not easy", "idea": "the arrow on bro", "purpose": "who lied: bro, marked" },
+    { "role": "build", "beats": 6, "move": "hold", "clips": ["#9@1.5"], "line": "it was not easy", "purpose": "who lied: bro, marked" },
     { "role": "drop", "beats": 8, "move": "velocity", "clips": ["#2@6"], "line": "MAHARASHTRA'S TOUGHEST", "purpose": "the turn: it is brutal" },
     { "role": "peak", "beats": 6, "move": "break-in", "clips": ["#5@12", "#7@3"], "purpose": "the scale of the climb" },
     { "role": "payoff", "beats": 4, "move": "hold", "clips": ["#3@1"], "line": "AMK", "purpose": "the payoff: we made it to AMK" },
@@ -46,5 +51,5 @@ The "Earned" treatment above on a 130 bpm song (dropAtBeat 10):
 }
 ```
 
-The lines are written, not copied from the story (its facts only: bro, AMK, 2 days). The reveal opens on movement with four words; the arrow names bro on a calm hold; the velocity slam lands on the drop (4 + 6 = beat 10) with a zoom-blur hit after a build; AMK rises from behind the peaks; the gold title closes over the grid. 40 beats, 18.5 s, three typefaces, two transitions, both at a change.
+The lines are written, not copied (facts only: bro, AMK, 2 days). The hook makes a promise, the drop breaks it (4 + 6 = beat 10), AMK answers it. 40 beats, 18.5 s, three typefaces, two transitions, both at a change.
 

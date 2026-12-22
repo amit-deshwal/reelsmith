@@ -94,7 +94,7 @@ export const TEXT_GRAPHIC_CODE = String.raw`const DirectorText = ({ item }) => {
   units.forEach((u) => { u.k = u.space ? Math.max(0, k - 1) : k++; });
   const count = Math.max(1, k);
   const stagger = P.stagger != null ? P.stagger : Math.min(0.08, (enter * 0.7) / count);
-  const startOf = (u) => (P.firstIn && (u.k === 0 || preset === 'highlight') ? -enter : P.beats && P.beats[u.k] != null ? P.beats[u.k] : u.k * stagger);
+  const startOf = (u) => (P.firstIn && (u.k === 0 || preset === 'highlight') ? -enter : P.firstIn && (preset === 'glitch' || preset === 'split') ? -enter : P.beats && P.beats[u.k] != null ? P.beats[u.k] : u.k * stagger);
 
   // a marker needs dark letters on a bright stroke (and no shadow): white on yellow can't be read
   const lum = (c) => { const m = /^#?([0-9a-f]{6})/i.exec(String(c || '')); if (!m) return 1; const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };

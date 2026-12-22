@@ -10,7 +10,8 @@ import { effectivePreset } from '../captions/renderStyles';
 import { captionOverlayVisible, captionTrackEntries, type TimelineItem, type TimelineState } from '../editor/types';
 import { hasOperationalTranscript, msToFrame, type TranscriptWord } from '../transcript/types';
 import { itemEditOpts, itemWindow, keptSegments, projectMediaWindowWords, projectRetimedWords } from '../transcript/edit';
-import { DEFAULT_SAFE_ZONE, safeAreaFor, textBox, type Rect, type SafeZone } from './safeZone';
+import { DEFAULT_SAFE_ZONE, safeAreaFor, type Rect, type SafeZone } from './safeZone';
+import { blocksOf, lineBox, type LineBox } from './director/lineBlocks';
 import { LONG_SHOT_SEC } from './director/stillShots';
 
 export type QaStatus = 'PASS' | 'WARN' | 'FAIL';
@@ -109,7 +110,11 @@ export function wordsCheck(probes: readonly DeletedProbe[], expected: readonly T
   return { id: 'words', status: low ? 'WARN' : 'PASS', detail: `${got} of ${a.length} kept words heard${probes.length ? `, none of the ${probes.length} deleted` : ''}${low ? ' (song over the voice, or the voice too quiet?)' : ''}` };
 }
 
-export interface TextBox { kind: 'caption' | 'title'; text: string; atSec: number; box: Rect }
+export interface TextBox {
+  kind: 'caption' | 'title' | 'graphic'; text: string; atSec: number; box: Rect;
+  /** a full-width line of the text engine: its block is made wider than the safe area, so only its height is judged */
+  wide?: boolean;
+}
 
 /** Caption page box in canvas px, from the template's size and the block layout (as containerStyle places it). */
 export function captionBox(captions: CaptionsData, text: string, canvas: Canvas): Rect {
@@ -135,7 +140,27 @@ export function captionBox(captions: CaptionsData, text: string, canvas: Canvas)
 /** Most frames looked at for faces in one report. */
 export const MAX_TEXT_SAMPLES = 14;
 
-/** The on-screen words to check: each caption page and each title, at its middle, spread evenly when there are many. */
+/**
+ * Every line and card on screen, with the boxes the build's own passes use (lineBlocks.ts), so this report and the build
+ * agree on what is on a face. A line of several items is one box; a word a beat is a box a word, each on its own shot.
+ * Left out: words behind the person or in the picture, markers and full-frame graphics (lineBlocks.ts says why each
+ * stays on people), and labels that follow something (their place is keyframed).
+ */
+function titleBoxes(state: QaState, canvas: Canvas): TextBox[] {
+  const shown = state.items.filter((it) => !state.tracks?.[it.track]?.hidden && !it.keyframes?.x?.length && !it.keyframes?.y?.length
+    && (it.kind === 'motion-graphic' || (it.kind === 'text' && String(it.props?.text ?? '').trim())));
+  const rect = (b: LineBox): Rect => ({ x: b.x0 * canvas.width, y: (b.centre - b.half) * canvas.height, w: (b.x1 - b.x0) * canvas.width, h: 2 * b.half * canvas.height });
+  const words = (s: unknown) => String(s ?? '').replace(/\s+/g, ' ').trim();
+  const mid = (from: number, to: number) => (from + to) / 2 / state.fps;
+  return blocksOf(shown.map((item) => ({ type: 'add', startFrame: item.startFrame, item })), canvas).flatMap((b): TextBox[] => {
+    if (b.card) return [{ kind: 'graphic', text: b.label || b.card, atSec: mid(b.from, b.to), box: rect(b) }];
+    const wide = b.adds[0]!.item.kind !== 'text' ? { wide: true } : {};
+    if (!b.parts) return [{ kind: 'title', text: b.label.trim(), atSec: mid(b.from, b.to), box: rect(b), ...wide }];
+    return b.adds.map((a, i) => ({ kind: 'title', text: words(a.item.props?.text), atSec: mid(b.parts![i]!.from, b.parts![i]!.to), box: rect(lineBox(a.item, canvas)!), ...wide }));
+  });
+}
+
+/** The on-screen words to check: each caption page, line and card, at its middle, spread evenly when there are many. */
 export function textBoxes(state: QaState): TextBox[] {
   if (!captionOverlayVisible(state as TimelineState)) return [];
   const canvas = { width: state.width, height: state.height };
@@ -147,10 +172,7 @@ export function textBoxes(state: QaState): TextBox[] {
       if (text) out.push({ kind: 'caption', text, atSec: (p.page.start + p.page.end) / 2000, box: captionBox(captions, text, canvas) });
     }
   }
-  for (const it of state.items) {
-    if (it.kind !== 'text' || !String(it.props?.text ?? '').trim() || state.tracks?.[it.track]?.hidden) continue;
-    out.push({ kind: 'title', text: String(it.props!.text).replace(/\s+/g, ' ').trim(), atSec: (it.startFrame + it.durationInFrames / 2) / state.fps, box: textBox(it, canvas) });
-  }
+  out.push(...titleBoxes(state, canvas));
   out.sort((a, b) => a.atSec - b.atSec);
   if (out.length <= MAX_TEXT_SAMPLES) return out;
   return Array.from({ length: MAX_TEXT_SAMPLES }, (_, k) => out[Math.floor((k * out.length) / MAX_TEXT_SAMPLES)]!);
@@ -178,8 +200,9 @@ export function safeCheck(boxes: readonly TextBox[], canvas: Canvas, zone: SafeZ
   const area = safeAreaFor(canvas, zone);
   if (area.kind === 'none' || !boxes.length) return { id: 'safe', status: 'PASS', detail: area.kind === 'none' ? 'no Instagram overlay for this shape' : 'no captions or titles' };
   const s = area.safe;
-  const out = boxes.flatMap((t) => {
-    const sides = [t.box.y < s.y - 1 && 'top', t.box.y + t.box.h > s.y + s.h + 1 && 'bottom', t.box.x < s.x - 1 && 'left', t.box.x + t.box.w > s.x + s.w + 1 && 'right'].filter(Boolean);
+  // a card's place and size are its design (its panel is wider than the safe area)
+  const out = boxes.filter((t) => t.kind !== 'graphic').flatMap((t) => {
+    const sides = [t.box.y < s.y - 1 && 'top', t.box.y + t.box.h > s.y + s.h + 1 && 'bottom', !t.wide && t.box.x < s.x - 1 && 'left', !t.wide && t.box.x + t.box.w > s.x + s.w + 1 && 'right'].filter(Boolean);
     return sides.length ? [`${quote(t)} (${sides.join(', ')})`] : [];
   });
   return out.length

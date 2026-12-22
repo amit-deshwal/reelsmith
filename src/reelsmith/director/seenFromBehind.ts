@@ -5,6 +5,8 @@
 import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
 import type { PlanViolation } from './validatePlan';
 import { planEndsViolations } from './endsCheck';
+import { otherOpeners, type HookClip } from './hookRepair';
+import { atOf } from './planMoments';
 
 // Chinese, like the shot tags' prompts (the model's text tower is Chinese-RoBERTa)
 export const BACK_PROMPTS = ['人的背影', '几个人背对镜头走路', '背着背包的人的背影'];
@@ -44,27 +46,42 @@ export function behindViolation(n: number, clips: ReadonlyArray<{ n: number; som
   return { rule: 'hook-behind', sections: [0], issue: `the first picture is people seen from behind (#${n})`, fix: `open on faces, or on people doing something (${others.join(', ')} show people), and let this shot come after it` };
 }
 
-type OpeningClip = { n: number; kind?: 'video' | 'image'; group?: boolean; view?: boolean; someone?: boolean; soft?: boolean };
+type OpeningClip = Omit<HookClip, 'seconds'> & { group?: boolean };
+/** A build waits for each look: the opener our own repair chose is changed at most this many times. */
+const OTHER_LOOKS = 3;
 
 /**
  * The frame the reel opens on, looked at once by the visual model (`look`: people from behind in it?). People's backs are
  * refused once (hook-behind). RS-1307: people in it means it is no empty view either: the shot tags missed the hiker on the
  * Ghoradeshwar trail (forest, no face), so 'ends' refused the same frame as "nobody in it" through four fix rounds while
  * hook-behind called it people from behind. The 'ends' rule is then judged with that clip as someone's.
+ * With `repaired` (the build) and an opener that is not the plan's own (`named`, before the repairs), the repair chose
+ * those backs: the next lit hook shot opens instead, and the plan is refused only when every one of them is backs too.
  */
 export async function lookAtOpening(
   violations: readonly PlanViolation[], plan: ReelPlan,
-  input: { story?: string; tone?: string; clipNumber: (ref: string) => number | undefined; clips: readonly OpeningClip[]; refused: readonly string[] },
+  input: { story?: string; tone?: string; clipNumber: (ref: string) => number | undefined; clips: readonly OpeningClip[]; refused: readonly string[]; fps?: number; named?: string; repaired?: string[] },
   look: (n: number, atSec: number) => Promise<boolean | undefined>,
 ): Promise<PlanViolation[]> {
   const opening = openingMoment(plan, input);
   if (!opening) return [...violations];
+  const clips = plan.sections[0]!.clips!, first = clips[0]!;
+  const ours = !!input.repaired && !plan.keep?.[0] && input.named !== undefined && input.named !== first;
   const endsHook = violations.some((v) => v.rule === 'ends' && v.sections?.includes(0)) && input.clips.find((c) => c.n === opening.n)?.view === true;
   const behind = input.refused.includes('hook-behind') ? undefined : behindViolation(opening.n, input.clips);
-  if (!endsHook && !behind) return [...violations];
+  if (!endsHook && !behind && !ours) return [...violations];
   if (!await look(opening.n, opening.atSec)) return [...violations];
+  let mended = false;
+  for (const ref of ours ? otherOpeners(plan, input).slice(0, OTHER_LOOKS) : []) {
+    if (await look(input.clipNumber(ref)!, atOf(ref)!)) continue;
+    clips.splice(clips.indexOf(ref), 1);
+    clips.unshift(ref);
+    input.repaired!.push(`[hook] ${first} shows people from behind, so the hook opens on ${ref}`);
+    mended = true;
+    break;
+  }
   const out = endsHook
     ? [...violations.filter((v) => v.rule !== 'ends'), ...planEndsViolations(plan, { ...input, clips: input.clips.map((c) => (c.n === opening.n ? { ...c, view: false, someone: true } : c)) }).filter((v) => v.rule === 'ends')]
     : [...violations];
-  return behind ? [...out, behind] : out;
+  return behind && !mended ? [...out, behind] : out;
 }

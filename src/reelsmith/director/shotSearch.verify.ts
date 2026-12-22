@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { MATCH_MAYBE, MATCH_SURE, lineFit, searchMoments, showsOf, type FrameVector } from './shotSearch';
+import { MATCH_MAYBE, isMomentary, MATCH_SURE, lineFit, searchMoments, showsOf, type FrameVector } from './shotSearch';
 
 // a toy 4-d space: axis 0 = water, 1 = people, 2 = food, 3 = night
 const v = (...x: number[]) => x;
@@ -50,4 +50,9 @@ assert.equal(showsOf(0.481), 'sure');
 assert.equal(showsOf(0.43), 'maybe');
 assert.equal(showsOf(0.392), 'weak');
 assert.ok(MATCH_MAYBE < MATCH_SURE);
+// actions a still cannot show, and the words that only look like one
+for (const q of ['friends jumping into the pool', 'a boy leaps off a rock', 'backflip on the beach', 'diving into the sea', 'someone falling in the water', 'he tripped over a bag', 'throwing a frisbee', 'kicking a ball', 'a man in mid-air', 'he dove into the lake', 'catching a ball'])
+  assert.ok(isMomentary(q), q);
+for (const q of ['road trips and beaches', 'a trip and a sunset', 'Dudhsagar Falls', 'a waterfall', 'fall colours in the forest', 'flip flops on the sand', 'flip-flops', 'scuba diving', 'a dive bar', 'kicking back by the pool', 'catching the sunset', 'friends in the pool', 'dancing in a club', 'falling asleep in the car', 'falling in love', 'a slip road', 'a white dove'])
+  assert.ok(!isMomentary(q), q);
 console.log('shotSearch.verify: ok');

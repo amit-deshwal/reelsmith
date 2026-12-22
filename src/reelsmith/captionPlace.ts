@@ -12,6 +12,7 @@ import type { AimShot } from './director/graphics';
 import { captionBox } from './qaReport';
 import { needsScrim, pictureStats, type FracRect, type Pixels } from './captionScrim';
 import { safeRect, type Rect } from './safeZone';
+import { scaleRange } from './titleClear';
 
 type Canvas = { width: number; height: number };
 
@@ -24,17 +25,28 @@ const MARGIN = 0.015;
 /** A box covering this share of a face or hand (or that much of a small box) sits on it. */
 const OVERLAP = 0.15;
 
-/** Where an item's picture is drawn on the canvas (contain-fit, then its scale and offset), in canvas px. */
-export function drawnRect(item: Pick<TimelineItem, 'width' | 'height' | 'transform'>, canvas: Canvas): Rect | null {
+/**
+ * Where an item's picture is drawn on the canvas (contain-fit, then its scale and offset), in canvas px. A shot that zooms
+ * has its scale in its keyframes, not its transform (a pushed-in 16:9 clip was taken for a strip across the middle of a
+ * 9:16 reel, its faces and pixels with it): it is measured at the middle of its zoom, or `at` its smallest or largest.
+ */
+export function drawnRect(item: Pick<TimelineItem, 'width' | 'height' | 'transform' | 'keyframes'>, canvas: Canvas, at: 'low' | 'mid' | 'high' = 'mid'): Rect | null {
   const { width: w, height: h } = item;
   if (!(w && h)) return null;
   const fit = Math.min(canvas.width / w, canvas.height / h);
   const t = item.transform;
-  const dw = fit * w * Math.abs(t?.scaleX ?? t?.scale ?? 1), dh = fit * h * Math.abs(t?.scaleY ?? t?.scale ?? 1);
+  const scale = (axis: 'x' | 'y') => { const [lo, hi] = scaleRange(item, axis); return at === 'low' ? lo : at === 'high' ? hi : (lo + hi) / 2; };
+  const dw = fit * w * scale('x'), dh = fit * h * scale('y');
   return { x: canvas.width / 2 + ((t?.x ?? 0) / 100) * canvas.width - dw / 2, y: canvas.height / 2 + ((t?.y ?? 0) / 100) * canvas.height - dh / 2, w: dw, h: dh };
 }
 
 const toCanvas = (d: Rect, r: FracRect): Rect => ({ x: d.x + r.x * d.w, y: d.y + r.y * d.h, w: r.w * d.w, h: r.h * d.h });
+/** The canvas rect that holds a picture rect at every scale of the shot's zoom. */
+function onCanvas(item: TimelineItem, canvas: Canvas, r: FracRect): Rect {
+  const a = toCanvas(drawnRect(item, canvas, 'low')!, r), b = toCanvas(drawnRect(item, canvas, 'high')!, r);
+  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+}
 const toPicture = (d: Rect, r: Rect): FracRect => ({ x: (r.x - d.x) / d.w, y: (r.y - d.y) / d.h, w: r.w / d.w, h: r.h / d.h });
 
 function covers(box: Rect, o: Rect): boolean {
@@ -139,7 +151,7 @@ export async function placeSmartCaptions(captions: CaptionsData, items: readonly
     const shot: AimShot = { src: item.src!, kind: item.kind === 'image' ? 'image' : 'video', width: item.width!, height: item.height!,
       sec: item.kind === 'image' ? 0 : ((item.srcInFrame ?? 0) + (frame - item.startFrame) * (item.playbackRate ?? 1)) / fps };
     const seen = await look(shot).catch(() => null);
-    const obstacles = seen ? [...seen.people.map((person) => toCanvas(drawn, headOf(person, shot))), ...seen.hands.map((hand) => toCanvas(drawn, hand))] : [];
+    const obstacles = seen ? [...seen.people.map((person) => onCanvas(item, canvas, headOf(person, shot))), ...seen.hands.map((hand) => onCanvas(item, canvas, hand))] : [];
     samples.push({ ...p, obstacles, drawn, pixels: seen?.pixels ?? null });
   }
   const bottom = clearBottom(samples, captions, canvas);

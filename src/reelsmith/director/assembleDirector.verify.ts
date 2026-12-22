@@ -448,4 +448,20 @@ assert.ok(volumes(music).every((v) => v === 0), 'under a song the clips are mute
   assert.equal(line('slam').replace(/\s+/g, ' '), 'CLUBBING. DANCING LIKE MAD.');
   assert.ok(!line('neon').includes('*'));
 }
+// 2026-12-22: a whip goes the way the camera goes, and the shot after it starts in its own sweep when one is near
+{
+  const pan = (dx: number[]) => ({ minShotFrames: 15, shotBoundariesFrame: [], windows: [], panCurve: { hz: 4, dx, dy: dx.map(() => 0) }, motionCurve: { hz: 4, values: dx.map(() => 0.1) } });
+  const moving = [clip('a', 4, { sourceAnalysis: pan(new Array(16).fill(0.05)) as never }), clip('b', 4, { sourceAnalysis: pan([...new Array(8).fill(0), ...new Array(8).fill(0.05)]) as never })];
+  const built = (more: Record<string, unknown>, transition = 'whip-blur') => {
+    const p = parsePlan({ ratio: '9:16', music: 'song', sections: [{ move: 'hold', beats: 2, clips: ['a@1'] }, { move: 'hold', beats: 2, clips: ['b@1.6'], transition }], ...more });
+    assert.ok(p.ok);
+    const made = (p as { plan: ReelPlan }).plan;
+    const all = assemble({ recipe: directorRecipe(made), clips: moving, music, texts: {}, params: {}, seed: 3, plan: made }).action!.actions as any[];
+    return { way: all.find((x) => x.type === 'setTransition')?.patch.direction, start: all.find((x) => x.type === 'add' && x.item.sourceAssetId === 'b').item.srcInFrame };
+  };
+  assert.equal(built({}).way, 'right');
+  assert.ok(built({}).start > 48, 'the start moved into the sweep');
+  assert.equal(built({}, 'swipe-up').way, 'up', 'a named direction stands');
+  assert.deepEqual(built({ shotList: true }), { way: undefined, start: 48 }, 'a shot list is built as written');
+}
 console.log('assembleDirector.verify: ok');

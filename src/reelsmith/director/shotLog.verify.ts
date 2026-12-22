@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { stretchOf, UNSEEN_EXPOSURE } from './pickAudit';
 import { bestMoments, motionAt, shotLogLines, type ShotLogClip } from './shotLog';
 import type { WindowFeatures } from '../assembler/scoring';
 
@@ -21,6 +22,15 @@ const bare: ShotLogClip = { n: 4, kind: 'video', seconds: 10, features: null };
 {
   const night: ShotLogClip = { n: 9, kind: 'video', seconds: 8, features: { assetId: 'n', dHash: '0', windows: [win(0, { exposure: 0.7, motion: 0.01 }), win(2, { exposure: 0.1, motion: 0.5, subject: 0.4 }), win(4, { exposure: 0.1, motion: 0.5, subject: 0.4 }), win(6, { exposure: 0.1, motion: 0.5 })] } };
   assert.deepEqual(bestMoments(night, 1, fps), [1], 'the lit moment, though the dark ones move more');
+}
+// "best @" names no moment the dark rule refuses: a lit window whose shot runs into black, and the fixed points
+{
+  const w = [0.05, 0.05, 0.9, 0.05, 0.05, 0.9, 0.9, 0.05].map((exposure, i) => win(i * 2, { exposure, motion: 0.3 }));
+  const c: ShotLogClip = { n: 9, kind: 'video', seconds: 16, features: { assetId: 'd', dHash: '0', windows: w } };
+  const best = bestMoments(c, 4, fps);
+  assert.ok(best.length >= 2 && best.every((t) => stretchOf(c.features!, t * fps, 15)!.exposure >= UNSEEN_EXPOSURE && stretchOf(c.features!, t * fps, 60)!.exposure >= UNSEEN_EXPOSURE), `${best}`);
+  // a club clip dark from end to end keeps its moments
+  assert.equal(bestMoments({ ...c, features: { ...c.features!, windows: w.map((x) => ({ ...x, exposure: 0.1 })) } }, 4, fps).length, 4);
 }
 const m = bestMoments(climb, 3, fps);
 assert.equal(m.length, 3);

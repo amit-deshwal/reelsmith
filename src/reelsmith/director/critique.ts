@@ -5,6 +5,7 @@
 // RS-1216: the critic names the three largest defects with their evidence and repairs only those sections
 // (reels_director_fix), round after round, until the frames show no defect; not "three upgrades and one full rebuild".
 import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
+import { payoffLost } from './ideaCheck';
 import { PLAIN_MOVES, TONE_KIT, toneClashes, type Treatment } from './treatment';
 
 export interface CritiqueFinding { section?: number; issue: string; fix: string }
@@ -15,12 +16,15 @@ const usedIds = (plan: ReelPlan) => [
   ...(plan.overlays ?? []).map((o) => o.style), ...(plan.graphics ?? []).map((g) => g.graphic), plan.look,
 ].filter((x): x is string => typeof x === 'string');
 
-export function critiquePlan(plan: ReelPlan, spans: readonly Span[], treatment?: Treatment): CritiqueFinding[] {
+export function critiquePlan(plan: ReelPlan, spans: readonly Span[], treatment?: Treatment, clipNumber?: (ref: string) => number | undefined): CritiqueFinding[] {
   // RS-1249: a shot list is judged against itself (criticBrief), not against our taste in moves and transitions
   if (plan.shotList || treatment?.shotList) return [];
   const out: CritiqueFinding[] = [];
   const n = plan.sections.length;
   if (treatment) {
+    // RS-1311: the plan carries the treatment's payoff through
+    const lost = clipNumber && payoffLost(treatment, plan, clipNumber);
+    if (lost) out.push(lost);
     const clashes = [...new Set(toneClashes(treatment.tone, usedIds(plan)))];
     if (clashes.length) out.push({ issue: `${clashes.join(', ')} fight the ${treatment.tone} tone you chose`, fix: `use ${TONE_KIT[treatment.tone].prefer.slice(0, 8).join(', ')} instead` });
   }
@@ -29,7 +33,7 @@ export function critiquePlan(plan: ReelPlan, spans: readonly Span[], treatment?:
   const twice = plan.sections.findIndex((s, k) => k > 0 && s.move === plan.sections[k - 1]!.move && s.move !== 'black');
   if (twice > 0) out.push({ section: twice, issue: `sections ${twice - 1} and ${twice} are both ${plan.sections[twice]!.move}`, fix: 'one move, then another: merge them, or change one (a 1-2 beat cut, zoom-punch, photo-3d)' });
   const moving = plan.sections.filter((s, k) => k > 0 && s.transition).length;
-  if (n >= 4 && moving === 0) out.push({ issue: 'every section comes in on a hard cut', fix: 'one transition family on the 2-3 changes that matter: into the drop, a new place, the ending' });
+  if (n >= 4 && moving === 0) out.push({ issue: 'every section comes in on a hard cut', fix: 'keep them hard where movement or the song carries the cut; one transition where the place or the day changes, late in the reel too' });
   if (n >= 5 && moving > Math.ceil(n * 0.7)) out.push({ issue: `${moving} of ${n - 1} section changes have a transition`, fix: 'keep plain beat cuts as the default; transitions only where something changes' });
   const timed = plan.sections.some((s) => (s.effects ?? []).some((e) => e.timing && e.timing !== 'steady'));
   if (!timed && n >= 4 && plan.music) out.push({ issue: 'no effect moves with the music', fix: 'time one effect to the drop (zoom-blur or light-rays, timing drop) and let the section before it build' });
@@ -108,11 +112,11 @@ export function criticBrief(treatment?: Treatment, taste: readonly string[] = []
     '2. Words: every letter inside the frame (no word cut off at an edge or wrapped badly), off faces, readable at phone size against the shot; does each style fit the tone' + (treatment ? ` (${treatment.tone})` : '') + '?',
     '3. Line and picture: does each line sit on a shot that shows what it says (the summit line on the summit, "bro" on bro, the climb on climbing)? A line over an unrelated shot reads as filler.',
     '4. Shots: any soft, dark, shaky or dull frame where a better moment exists in the shot log? the same shot twice in a row? a cut in the middle of an action (a jump cut before it lands, a turn half done)? on fast cuts, does the subject jump from one side of the frame to the other (see the eye-trace finding)?',
-    '5. The drop: does the move, the effect and the cut land together, or does the peak pass unnoticed?',
-    '6. Craft: does anything look like a free template (a stock caption box, a transition on every cut, an effect for its own sake) or childish next to the story?',
-    '7. Ending: look at all its frames (in, mid, the last frame): does it end on faces or the closing line, held clean to the last frame, or does the shot turn (strangers\' backs, a colour cast, a blur) before it ends? Does it end on a clear last beat, or just stop? If it loops: do the loop seam (the last frame) and the first frame read as one moment, so the replay feels like it keeps going?',
+    '5. The turn and the peak: can you say in one sentence what the reel is about and where it changes? Does the peak land (move, effect and cut together) and does anyone react to it?',
+    '6. Craft: does anything look like a free template (a stock caption, a transition on every cut, an effect for its own sake) or childish next to the story?',
+    '7. Ending: does it answer the hook? Over all its frames (in, mid, last), does it hold clean on faces or the closing line, or does the shot turn (strangers\' backs, a blur) or the moment pass before it ends? If it loops: do the last and the first frame read as one moment?',
     '8. Graphics: does each one point at the right person or thing, and stay readable?',
-    '9. Sound: the soundFindings are the reel with eyes closed (a sound on nothing, a drop on nothing, a line between beats, an ending mid-bar). Is there a moment the footage should be heard (a shout at the top, a splash, laughter, a line someone says) that is buried under the song? Give that section naturalSound.',
+    '9. Sound: the soundFindings are the reel with eyes closed (a sound on nothing, a drop on nothing, a line between beats, an ending mid-bar). Is a shout, laughter or a line someone says buried under the song? Give that section naturalSound.',
     ...(taste.length ? [tasteItem(10, taste)] : []),
     'Rank the defects as an editor would: emotion first (does it make you feel the story), then the story (is it clear), then rhythm (does it move with the song), then eye trace and framing.',
     'Then name the THREE LARGEST defects, worst first, each with its section, its time, the evidence (which image and what it shows, or which finding) and a local fix, and send them with the changed sections to reels_director_fix. If the frames show no defect, say so in one line and finish.',

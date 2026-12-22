@@ -65,7 +65,7 @@ export const HANDLE_TAG_CODE = graphicComponent('HandleTag', String.raw`
   const fs = S * (tall ? 0.03 : 0.024);
   // top-left, under Instagram's top bar on 9:16
   const x = W * (P.x != null && P.x >= 0 ? P.x : 0.05);
-  const y = H * (P.y != null && P.y >= 0 ? P.y : tall ? 0.1 : 0.06);
+  const y = H * (P.y != null && P.y >= 0 ? P.y : tall ? 0.135 : 0.06);
   const inQ = outCubic(t / 0.4);
   const dot = P.dot !== false;
   return h(AbsoluteFill, { style: { opacity: leave * smooth(t / 0.25) } },

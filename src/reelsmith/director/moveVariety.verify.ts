@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { freshMoves, moveCounts, ownMoves, repeatsLast, varietyFinding } from './moveVariety';
+import { freshMoves, moveCounts, ownMoves, reelIds, repeatsLast, varietyFinding, withReel } from './moveVariety';
 
 // the Goa skeleton of 2026-11-17 (both runs): zoom-punch hook, cut, hold, velocity, break-in, zoom-punch, hold
 const goa = ['zoom-punch', 'cut', 'hold', 'velocity', 'break-in', 'zoom-punch', 'hold'];
@@ -28,5 +28,15 @@ assert.equal(repeatsLast(['velocity', 'zoom-punch', 'cut', 'break-in'], [goa]), 
 assert.equal(repeatsLast(goa, [goa, ['split', 'pip']]), undefined);
 assert.equal(repeatsLast(goa, []), undefined);
 assert.equal(repeatsLast(['cut', 'velocity'], [['velocity', 'hold']]), undefined, 'one move is not a reel');
+
+// the history keeps a reel's transitions too, and they are not moves; one reel is counted once
+const reel = { sections: [{ move: 'zoom-punch' }, { move: 'cut', transition: 'whip-blur' }, { move: 'velocity', transition: 'whip-blur' }] } as never;
+assert.deepEqual(reelIds(reel), ['zoom-punch', 'cut', 'velocity', 'whip-blur']);
+assert.deepEqual(ownMoves(reelIds(reel)), ['velocity', 'zoom-punch']);
+assert.equal(repeatsLast(['velocity', 'zoom-punch'], withReel([], reel)), 'velocity, zoom-punch');
+assert.equal(withReel(withReel([goa], reel), reel).length, 2);
+// a move stage 1 measured a shot for comes first, with the shot; four at most
+const fit = [{ fits: 'a big movement', features: ['velocity', 'speed-ramp'], refs: ['#17@23'] }, { fits: 'GPS', features: ['split'], refs: ['see places'] }];
+assert.deepEqual(freshMoves([], { ...people, fit }), ['speed-ramp #17@23', 'freeze-intro', 'match-cut', 'rewind']);
 
 console.log('moveVariety.verify: ok');

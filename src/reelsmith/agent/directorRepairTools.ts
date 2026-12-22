@@ -10,7 +10,7 @@ import { critiqueFrames, critiquePlan, criticBrief, parseDefects } from '../dire
 import { NOT_BUILT, builtOnTimeline, directorSession, restoreDirectorSession, updateDirectorSession } from '../director/directorSession';
 import { checkAgainstReference } from '../director/reference';
 import type { Treatment } from '../director/treatment';
-import { runBuild } from './directorTools';
+import { directorVisuals, runBuild } from './directorTools';
 import { tasteForCritique } from './tasteTool';
 import { songReportLine } from '../exportMusic';
 import { projectId, type ReelsDeps } from './reelsTools';
@@ -62,11 +62,11 @@ export const framesFailed = (error: string | undefined, fallback: string) => (!e
     : `frames did not render: ${error.slice(0, 400)}. The reel cannot render or export like this: fix the section that uses that file (drop the effect or move, or cast another clip) with reels_director_fix; do not call view_timeline_frames.`);
 
 /** The checks that need no frames, on the last build: the plan against the treatment, the sound, the reference. */
-function buildChecks(session: NonNullable<ReturnType<typeof directorSession>>) {
+function buildChecks(session: NonNullable<ReturnType<typeof directorSession>>, ctx: AgentContext) {
   const built = session.lastBuild!;
   const ref = session.reference?.profile;
   return {
-    findings: critiquePlan(built.plan, built.spans, session.treatment),
+    findings: critiquePlan(built.plan, built.spans, session.treatment, (ref) => (directorVisuals(ctx).findIndex((a) => a.id === ref.split('@')[0]) + 1) || undefined),
     soundFindings: built.sound ?? [],
     ...(ref ? {
       referenceFindings: checkAgainstReference(ref, { shotSec: built.shotSec ?? [], ...(built.plan.look ? { look: built.plan.look } : {}), sectionLooks: built.plan.sections.flatMap((x) => (x.look ? [x.look] : [])) }),
@@ -124,7 +124,7 @@ export async function critiqueOfLastBuild(ctx: AgentContext): Promise<{ error: s
       frames: images.length && !frameError ? sheets : framesFailed(frameError, 'frames unavailable: judge from the plan and the checks'),
       ...(images.length && frameError ? { sheets } : {}),
       sections: built.spans.map((sp, k) => `s${k} ${built.plan.sections[k]!.move} ${sp.from.toFixed(1)}-${sp.to.toFixed(1)} s`),
-      ...buildChecks(session),
+      ...buildChecks(session, ctx),
       textWarnings: lint.issues.slice(0, 8).map((x) => x.message),
       ...(brief ? { treatment: brief } : {}),
       ...(taste.breaks.length ? { yourRulesBroken: taste.breaks } : {}),
@@ -233,7 +233,7 @@ export async function directorFix(args: Record<string, unknown>, ctx: AgentConte
     frames: images.length && !frameError ? sheets : framesFailed(frameError, 'frames unavailable'),
     ...(images.length && frameError ? { sheets } : {}),
     ...(defects?.ok ? { defects: defects.defects } : {}),
-    ...buildChecks(directorSession(id)!),
+    ...buildChecks(directorSession(id)!, ctx),
     review: out.findings, notes: out.notes,
     next: (last1
       ? 'That was the last fix round: finish, and say in one line what still looks off, if anything.'

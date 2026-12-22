@@ -1,5 +1,7 @@
 // RS-1243: Kino-style captions: capitals word by word, the starred word boxed, a small tag above.
 import assert from 'node:assert/strict';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { punchCaps, punchLines, punchSize, punchWords } from './punchCaps';
 import { prepareTemplate } from '../../template-host';
 import { PUNCH_CAPS_CODE } from './punchCaps';
@@ -33,4 +35,20 @@ assert.equal(item.props.text.replace(/\n/g, ' '), 'DO THIS INSTEAD.');
 assert.equal(item.props.starts.length, 3);
 assert.ok(item.props.starts.every((s: number, i: number, a: number[]) => s >= 0 && (i === 0 || s > a[i - 1]!)) && item.props.starts.at(-1) < 1.2, `${item.props.starts}`);
 await prepareTemplate(PUNCH_CAPS_CODE);
+
+// the line that starts the reel has its first word whole on frame 0 (what a scroller sees); the rest still pop, and a later line pops from its first
+{
+  const make = new Function('React', 'useCurrentFrame', 'useVideoConfig', 'AbsoluteFill', `${PUNCH_CAPS_CODE}\nreturn PunchCaps;`);
+  const shown = (start: number, frame: number) => {
+    const out: any[] = [];
+    punchCaps.build({ W: 1080, H: 1920, fps: 30, start, end: start + 60, beats: 4, beatFrame: (b: number) => start + Math.round(b * 15), seed: 1,
+      text: 'DO *THIS* INSTEAD.', params: {}, id: (...p) => p.join('-'), lane: () => 'T1', emit: (a) => out.push(a), warn: () => {} });
+    const C = make(React, () => frame, () => ({ fps: 30 }), (p: any) => React.createElement('div', p));
+    const html = renderToStaticMarkup(React.createElement(C, { item: out[0].item }));
+    return [...html.matchAll(/scale\(([\d.]+)\);opacity:([\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  };
+  assert.deepEqual(shown(0, 0), [[1, 1], [0, 0], [0, 0]]);
+  assert.equal(shown(30, 0)[0]![1], 0, 'a later line pops in');
+  assert.deepEqual(shown(0, 50), [[1, 1], [1, 1], [1, 1]]);
+}
 console.log('punchCaps.verify: ok');

@@ -63,7 +63,7 @@ export function footageFit(input: FitInput, fps: number): FitLine[] {
   const sec = (w: WindowFeatures) => w.startFrame / fps;
 
   // one person, big and steady: the person effects, in-picture text, freeze-intro
-  add('one person big in frame, steady', ['freeze-intro', 'subject-pop', 'behind-you', 'follow-tag', 'lens-blur', 'textBehind'],
+  add('one person big in frame, steady', ['freeze-intro', 'subject-pop', 'behind-you', 'follow-tag', 'textBehind'],
     pick(clips, fps, (c, w) => lit(w) && w.motion < 0.45 && (input.peopleByN ? !!alone(input.peopleByN.get(c.n), sec(w)) : (w.face ?? 0) >= 0.03),
       (c, w) => w.sharpness + (input.peopleByN ? alone(input.peopleByN.get(c.n), sec(w))!.size : (w.face ?? 0) * 4) - w.motion * 0.5));
   // an open view with nobody in front: titles in the picture, parallax
@@ -77,7 +77,7 @@ export function footageFit(input: FitInput, fps: number): FitLine[] {
   add('someone talking to the camera', ['talk-zoom', 'pop-words', 'naturalSound'],
     pick(videos, fps, (_c, w) => w.speech && lit(w) && (w.face ?? 0) >= 0.01 && (w.endFrame - w.startFrame) / fps >= 1.5, (_c, w) => (w.face ?? 0) * 10 + (w.level ?? -40) / 40));
   // the biggest movements: a jump, a run, a dive
-  add('a big movement', ['velocity', 'speed-ramp', 'rewind', 'echo-trails'],
+  add('a big movement', ['velocity', 'speed-ramp', 'rewind'],
     pick(videos, fps, (c, w) => lit(w) && w.motion >= 0.55 && (tag(c, 'action') + tag(c, 'dancing') + tag(c, 'falling') + tag(c, 'celebrating') + tag(c, 'workout')) >= 0.15, (_c, w) => w.motion + w.sharpness * 0.3));
   // night lights that read
   add('night lights', ['neon', 'edge-glow', 'glitch'],

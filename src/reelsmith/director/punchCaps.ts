@@ -28,9 +28,13 @@ const lineEm = (line: PunchWord[]) => line.reduce((s, x) => s + [...x.w].length 
 export function punchLines(text: string, maxEm: number): PunchWord[][] {
   const given = punchWords(text);
   if (text.includes('/')) return given;
+  return wrapPunch(given.flat(), maxEm);
+}
+
+/** Words into lines of at most `maxEm`. */
+export function wrapPunch(ws: PunchWord[], maxEm: number): PunchWord[][] {
   // the fewest lines that fit, then the break that reads best: after a sentence ends ("NO MARKUP. / NO PROFIT.", not
   // "NO MARKUP. NO / PROFIT."), with lines of similar width
-  const ws = given.flat();
   const n = ws.length;
   const best: Array<{ lines: number; cost: number; from: number } | undefined> = [{ lines: 0, cost: 0, from: -1 }];
   for (let j = 1; j <= n; j += 1) {
@@ -61,7 +65,8 @@ export const PUNCH_CAPS_CODE = graphicComponent('PunchCaps', String.raw`
   const rows = lines.map((line, li) => h('div', { key: li, style: { display: 'flex', justifyContent: 'center', flexWrap: 'nowrap', gap: (fs * 0.22).toFixed(1) + 'px', lineHeight: 1.04 } },
     line.map((word, wi) => {
       k += 1;
-      const since = t - (starts[k] ?? 0);
+      // the word on the reel's first frame is there whole: it is the picture a scroller sees, and the cover
+      const since = P.firstIn && k === 0 ? 1 : t - (starts[k] ?? 0);
       const q = clamp(since / 0.2, 0, 1);
       const scale = since < 0 ? 0 : 1 + 0.35 * (1 - backOut(q));
       const style = {
@@ -84,6 +89,26 @@ export function punchSize(lines: PunchWord[][], W: number, H: number, size: numb
   const want = Math.min(W, H) * 0.13 * size;
   const longest = Math.max(1, ...lines.map(lineEm));
   return Math.round(Math.max(36, Math.min(want, (W * 0.88) / longest)));
+}
+
+type PunchProps = { lines?: PunchWord[][]; fontSize?: number; kicker?: string; y?: number };
+
+/** The block as it is drawn (PUNCH_CAPS_CODE), in canvas fractions: rows of 1.04, the tag above, centred on y. */
+export function punchBox(props: PunchProps, W: number, H: number): { x0: number; x1: number; centre: number; half: number } {
+  const fs = props.fontSize || Math.min(W, H) * 0.12;
+  const lines = props.lines ?? [];
+  // the tag can be wider than a one-word line under it: Inter 800 at about 0.62 em a letter, 0.16 fs of padding a side
+  const kick = props.kicker ? [...props.kicker].length * Math.max(18, fs * 0.24) * 0.62 + fs * 0.32 : 0;
+  const w = Math.min(0.88, Math.max(Math.max(1, ...lines.map(lineEm)) * fs, kick) / W);
+  const h = (lines.length * fs * 1.04 + (props.kicker ? Math.max(18, fs * 0.24) * 1.2 + fs * 0.32 : 0)) / H;
+  return { x0: 0.5 - w / 2, x1: 0.5 + w / 2, centre: props.y != null && props.y >= 0 ? props.y : H > W * 1.2 ? 0.4 : 0.45, half: h / 2 };
+}
+
+/** The same words set for a narrower gap: smaller, on their own lines or wrapped again for that size (order and timing unchanged). */
+export function punchSmaller(props: PunchProps, k: number, W: number, rewrap = true): PunchProps & { text: string } {
+  const fs = Math.round((props.fontSize ?? 96) * k);
+  const lines = rewrap ? wrapPunch((props.lines ?? []).flat(), (W * 0.88) / fs) : props.lines ?? [];
+  return { ...props, lines, fontSize: fs, text: lines.map((l) => l.map((x) => x.w).join(' ')).join('\n') };
 }
 
 export const punchCaps: TextStyleDef = {
@@ -114,7 +139,8 @@ export const punchCaps: TextStyleDef = {
           text: lines.map((l) => l.map((x) => x.w).join(' ')).join('\n'), fontFamily: 'Anton',
           lines, starts: slamStarts(ctx, count, num(ctx.params.every, 0.5), 0.2), fontSize: punchSize(lines, ctx.W, ctx.H, size), total,
           kicker: str(ctx.params.kicker, '').trim().slice(0, 28), accent: str(ctx.params.accent, '#ffb020'), color: str(ctx.params.color, '#ffffff'),
-          ...(num(ctx.params.y, -1) >= 0 ? { y: num(ctx.params.y, -1) } : {}),
+          ...(ctx.start === 0 ? { firstIn: true } : {}),
+          ...(num(ctx.params.y, -1) >= 0 ? { y: num(ctx.params.y, -1), rsFixedPosition: true } : {}), // placed by the plan
         },
       } as never,
     } as AtomicAction);

@@ -13,9 +13,10 @@ import type { ClipShotTags } from '../shotTags';
 import { filmedLabels, shotLogLines, type ShotLogClip } from '../director/shotLog';
 import { clipPeopleText, peopleSummary, type PeopleOf } from '../director/people';
 import { placesNote } from '../director/places';
-import { footageFit, footageFitText } from '../director/footageFit';
+import { footageFit } from '../director/footageFit';
+import { fitAndJoins } from '../director/footageJoins';
 import type { PlacesSummary } from '../../../shared/reelsmith/geoMap';
-import { directorSession, updateDirectorSession } from '../director/directorSession';
+import { directorSession, reelHistory, updateDirectorSession } from '../director/directorSession';
 import { referenceLine, referenceProfile } from '../director/reference';
 import { songMap, songMapText } from '../director/songMap';
 import { songWindows, type SongWindowSong } from '../director/songWindow';
@@ -246,6 +247,10 @@ export function withGroupQuery(queries: readonly string[]): string[] {
   return [...queries, GROUP_QUERY];
 }
 
+/** The phrases as reels_find_shots reads them (its own limits), for having their vectors ready. */
+const MAX_QUERIES = 8;
+const MAX_QUERY_CHARS = 120;
+
 /** reels_find_shots (directorSearchTool), passed in by the dispatcher so the two modules do not import each other. */
 export type FindShots = (args: Record<string, unknown>, ctx: AgentContext, deps: ReelsDeps) => Promise<unknown>;
 
@@ -258,8 +263,9 @@ export async function directorOptions(args: Record<string, unknown>, ctx: AgentC
   const taste = loadTaste(ctx, deps);
   const hit = cachedOptions(id, key);
   if (hit) {
-    updateDirectorSession(id, { ...hit.session, treatment: undefined, lastBuild: undefined, gate: undefined });
-    return { ...hit.result, ...tasteForStage1(await taste), timelineIsEmpty: ctx.getState().items.length === 0, cached: 'Stage 1 of this media, kept from earlier: nothing changed since.' };
+    const history = reelHistory(directorSession(id), ctx.getState().items as never), fit = fitAndJoins(hit.session.fit ?? [], hit.session.clips ?? [], hit.session.fps ?? 30, history);
+    updateDirectorSession(id, { ...hit.session, treatment: undefined, lastBuild: undefined, gate: undefined, history });
+    return { ...hit.result, ...(fit.length ? { footageFit: fit } : {}), ...tasteForStage1(await taste), timelineIsEmpty: ctx.getState().items.length === 0, cached: 'Stage 1 of this media, kept from earlier: nothing changed since.' };
   }
   const result = await directorOptionsUncached(args, ctx, deps, timelineFps, search);
   if (cacheable(result)) rememberOptions(id, key, result, pickStage1(directorSession(id)));
@@ -291,6 +297,9 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   const watch = analyseClips(candidates, (a) => (measure ?? deps.api.clipFeatures)(a, fps), 'Watching the clips', ctx, STAGE1_BUDGET.watchMs, known);
   let tags = new Map<string, ClipShotTags>();
   const tagsWork = warmShotTags(candidates, ctx, deps).then((t) => { if (t instanceof Map) tags = t as Map<string, ClipShotTags>; });
+  const findQueries = withGroupQuery(Array.isArray(args.find) ? args.find.filter((q): q is string => typeof q === 'string' && !!q.trim()) : []);
+  // the phrases' vectors are read while the clips are watched (the model takes 2-8 s to load), so the search only compares
+  if (findQueries.length && search && deps.semantic) void tagsWork.then(() => deps.semantic!(id, [], findQueries.slice(0, MAX_QUERIES).map((q) => q.trim().slice(0, MAX_QUERY_CHARS)))).catch(() => undefined);
   // RS-1282: who is in each clip (faces grouped into people on the server), read while the clips are watched
   let people: PeopleOf | null = null;
   const peopleWork = deps.api.people ? deps.api.people(candidates).then((p) => { people = p; }).catch(() => undefined) : Promise.resolve();
@@ -357,11 +366,11 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
     ...(found ? { peopleByN: new Map(visual.map((a, i) => [i + 1, found.byClip[a.id] ?? []] as const)) } : {}),
     ...(placesNow?.withGps ? { withGps: placesNow.withGps, stops: placesNow.stops } : {}),
   }, fps);
+  const history = reelHistory(before, ctx.getState().items as never), fits = fitAndJoins(fit, logClips, fps, history);
   const k = sheetSamples(visual.filter((a) => a.kind !== 'image').length, visual.filter((a) => a.kind === 'image').length).length;
   const log = shotLogLines(logClips, fps, k);
   // RS-1258: the shots for the story's things come with stage 1 (reels_find_shots was a model turn of its own), found
   // while the sheets are drawn; the clips were read for the shot tags above, so this only embeds the phrases
-  const findQueries = withGroupQuery(Array.isArray(args.find) ? args.find.filter((q): q is string => typeof q === 'string' && !!q.trim()) : []);
   const [sheets, shotsFound] = await Promise.all([
     contactSheets(visual, log.moments, ctx, deps),
     findQueries.length && search ? within(search({ queries: findQueries, heardClips: logClips.map((c) => ({ n: c.n, features: c.features ?? null })) }, ctx, deps).catch(() => null), STAGE1_BUDGET.findMs).then((r) => r ?? { error: 'the visual model is still reading the clips: cast from the log and the sheets, or call reels_find_shots in a minute' }) : Promise.resolve(null),
@@ -373,7 +382,7 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   const brand = brandResult && !('error' in brandResult) ? brandResult : undefined;
   updateDirectorSession(projectId(ctx), {
     brand, timelineFps, people: found ?? undefined, fit,
-    fps, clips: logClips, treatment: undefined, lastBuild: undefined, askFirst: args.askFirst === true, gate: undefined, reference: reference ? { assetId: refAsset!.id, profile: reference.profile } : undefined,
+    fps, clips: logClips, treatment: undefined, lastBuild: undefined, history, askFirst: args.askFirst === true, gate: undefined, reference: reference ? { assetId: refAsset!.id, profile: reference.profile } : undefined,
     ...(firstSong ? { song: { assetId: firstSong.id, ...(sug?.bpm ? { bpm: sug.bpm } : {}), ...(sug?.suggest ? { musicStart: sug.suggest.musicStart, beatsFor18s: sug.suggest.beatsFor18s, ...(sug.suggest.dropAtBeat !== undefined ? { dropAtBeat: sug.suggest.dropAtBeat } : {}), ...(sug.suggest.payoffAtBeat !== undefined ? { payoffAtBeat: sug.suggest.payoffAtBeat, ...(sug.suggest.reelSections ? { reelSections: sug.suggest.reelSections } : {}) } : {}), ...(sug.suggest.phrases?.fourBar?.length ? { phraseBeats: sug.suggest.phrases.fourBar.map((p) => p.reelBeat) } : {}) } : {}) } } : {}),
   });
   const song = (a: MediaAsset) => ({ assetId: a.id, name: a.name, seconds: secs(a.durationInFrames, assetFps), ...(beats.get(a.id) ?? {}) });
@@ -403,14 +412,14 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
     } : {}),
     // RS-1284: GPS in the clips: map-intro, trip-route and trek-route can be planned
     ...(placesNote(places) ? { places: placesNote(places) } : {}),
-    ...(fit.length ? { footageFit: footageFitText(fit) } : {}),
+    ...(fits.length ? { footageFit: fits } : {}),
     songs: importedSongs.map(song),
     // 2026-12-08: with a song of the user's own, the stock tracks are named only (their beat grids took ~2.5k of a result at
     // the external agent's 16k cap); without one they carry the full suggest
     libraryMusic: importedSongs.length
-      ? libraryMusic(ctx).map((a) => { const g = beats.get(a.id) as { bpm?: number } | undefined; return { assetId: a.id, name: a.name, seconds: secs(a.durationInFrames, assetFps), ...(g?.bpm ? { bpm: g.bpm } : {}), note: 'pick it and its beat grid is read in the build' }; })
+      ? libraryMusic(ctx).map((a, i) => { const g = beats.get(a.id) as { bpm?: number } | undefined; return { assetId: a.id, name: a.name, seconds: secs(a.durationInFrames, assetFps), ...(g?.bpm ? { bpm: g.bpm } : {}), ...(i ? {} : { note: 'pick one and its beat grid is read in the build' }) }; })
       : libraryMusic(ctx).map(song),
-    songHint: 'Use each song\'s suggest: musicStart as given (it follows songFrom, snapped to a beat; without one it is the first of bestParts, the song\'s best part for this reel, scored on its chorus, a drop and how soon it peaks; take another of bestParts only when the story needs it, and set musicStart to it); sections adding up to beatsForReel when the user named a length (else about beatsFor18s), and the peak at dropAtBeat. Phrases give 4-bar and 8-bar boundaries from musicStart; for any other start, use songFourBarSec. energyByBeat is 1 quiet to 5 loud from musicStart. Place scene, title and drop changes on phrase boundaries where the story and song allow. sections names the song\'s parts (intro, verse, build, chorus, bridge, outro; "(drop)" where the song jumps in); reelSections gives the ones this reel plays in reel beats, and payoffAtBeat the beat its chorus or drop comes in: start the drop or payoff part there, and let the build run into it. vocalsAtBeat: beats where the singer starts a phrase; a line\'s section starting there (or a beat or two before: the line waits for the voice) lands its words with the singer.',
+    songHint: 'Use each song\'s suggest: musicStart as given (it follows songFrom, snapped to a beat; without one it is the first of bestParts, scored on its chorus, a drop and how soon it peaks; set another of bestParts only when the story needs it); sections adding up to beatsForReel when the user named a length (else about beatsFor18s), and the peak at dropAtBeat. Phrases give 4-bar and 8-bar boundaries from musicStart; for any other start, use songFourBarSec. energyByBeat: 1 quiet, 5 loud. Put scene, title and drop changes on phrase boundaries where the story allows. sections names the song\'s parts ("(drop)": the song jumps in); reelSections gives the ones this reel plays in reel beats, and payoffAtBeat the beat its chorus or drop comes in: start the drop or payoff part there, and let the build run into it. vocalsAtBeat: beats where the singer starts a phrase; a line\'s section starting there (or a beat or two before: the line waits for the voice) lands its words with the singer.',
     ...(custom.length ? { customShaders: custom } : {}),
     ...(reference ? { reference: { measured: reference.line, sheet: reference.image ? `the last image: the reference, one cell a shot (cells "r·seconds")` : 'no sheet of the reference (frames unavailable)', use: 'Study it for its pace, colour, type, composition and motion; write the treatment\'s styleGuide from it. Never copy its subjects, words or logos, and never cast it.' } } : {}),
     ...(brand ? { brand: brandKitText(brand) } : {}),

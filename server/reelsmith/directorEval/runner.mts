@@ -140,9 +140,11 @@ async function newReelProject(page: Page, c: EvalCase, rep: number): Promise<{ i
 
 /** Opens the project on the Director tab, fills the box and presses "Direct my reel". */
 async function direct(page: Page, projectId: string, c: EvalCase, videos: number): Promise<void> {
-  // a full load of the editor (a hash change right after the project is made left the box waiting)
+  // A full load of the editor, from a blank page. Going there from the home page is only a hash change: the page's project
+  // list was read before this project was made (page.eval writes past the app's own refresh), so the app sends the unknown
+  // id back to home, and a reload that lands after that reloads home (2026-12-22: "timed out waiting for the Director box").
+  await page.send('Page.navigate', { url: 'about:blank' });
   await page.send('Page.navigate', { url: `${url}/#/editor/${projectId}` });
-  await page.send('Page.reload', {});
   await sleep(3000);
   // the editor opens on My Media: press the Director tab until its box is there
   await page.waitFor(`const t = document.querySelector('textarea[aria-label="Your story"]'); const s = document.querySelector('section[aria-label="Direct my reel"]');

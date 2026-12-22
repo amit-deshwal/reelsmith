@@ -22,6 +22,7 @@ import {
 import { putUploadFile, r2Config } from './r2.ts';
 import { uploadDir } from './media-dir.ts';
 import { capImportSize } from './reelsmith/importSize.ts';
+import { keptConversion } from './reelsmith/keptConversion.ts';
 
 export interface NormalizeMediaFileResult {
   readonly path: string;
@@ -254,7 +255,10 @@ async function encodePlannedMedia(
   tempPath: string,
 ): Promise<void> {
   const streamPlan = resolveStreamPlan(plan.meta, plan.optimizeOutput, plan.convertToCfr);
-  const encode = () => encodeNormalized(
+  const { meta, targetW, targetH, targetBitrate, targetFps, convertToCfr } = plan;
+  // Reelsmith RS-1308: a clip converted before, for any project, is not converted again
+  const decides = { meta, targetW, targetH, targetBitrate, targetFps, convertToCfr, streamPlan };
+  const encode = async () => void await keptConversion(options.inputPath, tempPath, decides, () => encodeNormalized(
     options.inputPath,
     tempPath,
     plan.meta,
@@ -265,7 +269,7 @@ async function encodePlannedMedia(
     plan.convertToCfr,
     streamPlan,
     options.signal,
-  );
+  ), options.signal);
   if (options.encoderHook) {
     await options.encoderHook({ inputPath: options.inputPath, outputPath, tempPath }, encode);
   } else {

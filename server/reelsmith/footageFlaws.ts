@@ -3,12 +3,12 @@
 //    Vision's on-device text recogniser, built on first use like rs-sounds); the same frames, in grey, give the bars;
 //  - camera shake (clips not from an iPhone: an iPhone steadies its own video): 12 frames a second, 192 px wide, for
 //    the first SHAKE_SEC s, the camera path from frame to frame.
-// The readings (shared/reelsmith/footageFlaws.ts) are cached by path, size and change time in ~/.reelsmith/footage.
+// The readings (shared/reelsmith/footageFlaws.ts) are cached by content in ~/.reelsmith/footage.
 // OPENCHATCUT_TEXT names a ready-built helper, or `off` (then text is not read; bars and shake still are).
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -16,6 +16,7 @@ import { promisify } from 'node:util';
 import { ffmpegBin, ffprobeBin } from '../media-binaries.ts';
 import { HDR_TO_SDR_FILTERS, probeVideo } from '../media-normalization.ts';
 import { burnedText, contentRect, shakeOf, type FootageFlaws, type TextFrame, type TextLine } from '../../shared/reelsmith/footageFlaws.ts';
+import { contentKey } from './featureDiskCache.ts';
 import { TEXT_SWIFT } from './footageTextSwift.ts';
 import { buildSwiftHelper, reason } from './retimeHelper.ts';
 
@@ -148,9 +149,10 @@ let queue: Promise<unknown> = Promise.resolve();
 /** What is wrong with a clip's footage (text, bars, shake), or undefined when it cannot be read. Cached. */
 export function footageFlaws(file: string): Promise<FootageFlaws | undefined> {
   const work = async (): Promise<FootageFlaws | undefined> => {
-    const st = await stat(file).catch(() => null);
-    if (!st) return undefined;
-    const cache = join(flawsDir(), `${createHash('sha256').update(`${FLAWS_RULE}|${file}|${st.size}|${st.mtimeMs}`).digest('hex').slice(0, 24)}.json`);
+    // by content, so a change to another part of the clip analysis (a new version of the clip features) keeps these
+    const key = await contentKey(file).catch(() => null);
+    if (!key) return undefined;
+    const cache = join(flawsDir(), `${createHash('sha256').update(`${FLAWS_RULE}|${key}`).digest('hex').slice(0, 24)}.json`);
     const hit = await readFile(cache, 'utf8').then((s) => JSON.parse(s) as FootageFlaws).catch(() => null);
     if (hit) return hit;
     const p = await probe(file);

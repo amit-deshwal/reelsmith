@@ -5789,7 +5789,7 @@
     },
     {
       "name": "reels_director_treatment",
-      "description": "Director stage 2, before any plan: decide what the reel is. Give two different concepts and pick one, the tone, the hero shots, the arc on the song (parts with role, beats, move, clips and the line each carries), one signature moment and a small kit from the menu in the reels-director skill (text styles, transitions, effects, graphics, look). Returns findings (a slow hook, a plain arc, a style that fights the tone, a drop that lands on nothing, words the user did not write), the full catalogue entries with params for the kit, and how to write the plan. Changes nothing. With only `lookup` (ids), returns those catalogue entries.",
+      "description": "Director stage 2, before any plan: decide what the reel is. Give two different concepts and pick one, its spine, the tone, the hero shots, the arc on the song (parts with role, beats, move, clips and the line each carries), one signature moment and a small kit from the menu in the reels-director skill (text styles, transitions, effects, graphics, look). Returns findings, the full catalogue entries with params for the kit, and how to write the plan. Changes nothing. With only `lookup` (ids), returns those catalogue entries.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -5807,7 +5807,7 @@
                 },
                 "idea": {
                   "type": "string",
-                  "description": "One or two sentences: the angle, the feel, how it opens and lands."
+                  "description": "One sentence: the angle and the feel."
                 }
               },
               "required": [
@@ -5820,6 +5820,50 @@
           "chosen": {
             "type": "number",
             "description": "Index of the concept you direct."
+          },
+          "spine": {
+            "type": "object",
+            "description": "The one idea; parts count from 0.",
+            "properties": {
+              "idea": {
+                "type": "string",
+                "description": "One sentence true only of this footage: not the places in order."
+              },
+              "turn": {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "type": "number"
+                  },
+                  "what": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "part",
+                  "what"
+                ]
+              },
+              "payoff": {
+                "type": "object",
+                "description": "What answers the hook, in the last two parts.",
+                "properties": {
+                  "part": {
+                    "type": "number"
+                  },
+                  "what": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "part",
+                  "what"
+                ]
+              }
+            },
+            "required": [
+              "idea"
+            ]
           },
           "tone": {
             "type": "string",
@@ -5877,12 +5921,9 @@
                   "type": "string",
                   "description": "The words on screen in this part, if any."
                 },
-                "idea": {
-                  "type": "string"
-                },
                 "purpose": {
                   "type": "string",
-                  "description": "Why the part exists: what the viewer knows or feels after it that they did not before."
+                  "description": "What the viewer knows or feels after it that they did not before, under ten words."
                 }
               },
               "required": [
@@ -5930,7 +5971,7 @@
           },
           "quoteUser": {
             "type": "boolean",
-            "description": "True only when the user asked for their own words as the lines (\"use my words\", a caption they wrote). Otherwise you write the lines; quoted phrases in the brief may be used as written."
+            "description": "True only when the user asked for their own words as the lines (\"use my words\", a caption they wrote)."
           },
           "shotList": {
             "type": "boolean",
@@ -7753,7 +7794,7 @@
     },
     {
       "name": "reels_director_treatment",
-      "description": "Director stage 2, before any plan: decide what the reel is. Give two different concepts and pick one, the tone, the hero shots, the arc on the song (parts with role, beats, move, clips and the line each carries), one signature moment and a small kit from the menu in the reels-director skill (text styles, transitions, effects, graphics, look). Returns findings (a slow hook, a plain arc, a style that fights the tone, a drop that lands on nothing, words the user did not write), the full catalogue entries with params for the kit, and how to write the plan. Changes nothing. With only `lookup` (ids), returns those catalogue entries.",
+      "description": "Director stage 2, before any plan: decide what the reel is. Give two different concepts and pick one, its spine, the tone, the hero shots, the arc on the song (parts with role, beats, move, clips and the line each carries), one signature moment and a small kit from the menu in the reels-director skill (text styles, transitions, effects, graphics, look). Returns findings, the full catalogue entries with params for the kit, and how to write the plan. Changes nothing. With only `lookup` (ids), returns those catalogue entries.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -7771,7 +7812,7 @@
                 },
                 "idea": {
                   "type": "string",
-                  "description": "One or two sentences: the angle, the feel, how it opens and lands."
+                  "description": "One sentence: the angle and the feel."
                 }
               },
               "required": [
@@ -7784,6 +7825,50 @@
           "chosen": {
             "type": "number",
             "description": "Index of the concept you direct."
+          },
+          "spine": {
+            "type": "object",
+            "description": "The one idea; parts count from 0.",
+            "properties": {
+              "idea": {
+                "type": "string",
+                "description": "One sentence true only of this footage: not the places in order."
+              },
+              "turn": {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "type": "number"
+                  },
+                  "what": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "part",
+                  "what"
+                ]
+              },
+              "payoff": {
+                "type": "object",
+                "description": "What answers the hook, in the last two parts.",
+                "properties": {
+                  "part": {
+                    "type": "number"
+                  },
+                  "what": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "part",
+                  "what"
+                ]
+              }
+            },
+            "required": [
+              "idea"
+            ]
           },
           "tone": {
             "type": "string",
@@ -7841,12 +7926,9 @@
                   "type": "string",
                   "description": "The words on screen in this part, if any."
                 },
-                "idea": {
-                  "type": "string"
-                },
                 "purpose": {
                   "type": "string",
-                  "description": "Why the part exists: what the viewer knows or feels after it that they did not before."
+                  "description": "What the viewer knows or feels after it that they did not before, under ten words."
                 }
               },
               "required": [
@@ -7894,7 +7976,7 @@
           },
           "quoteUser": {
             "type": "boolean",
-            "description": "True only when the user asked for their own words as the lines (\"use my words\", a caption they wrote). Otherwise you write the lines; quoted phrases in the brief may be used as written."
+            "description": "True only when the user asked for their own words as the lines (\"use my words\", a caption they wrote)."
           },
           "shotList": {
             "type": "boolean",

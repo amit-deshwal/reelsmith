@@ -3,6 +3,10 @@
 // cut 7, zoom-punch 4, hold 4, break-in 3, velocity 3, nothing else). The project now remembers the moves of its earlier
 // reels; the treatment hears which moves those were and which fitting ones are unused, and a plan whose own moves are
 // the last reel's again is refused once.
+import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
+import { RECIPE_TRANSITIONS } from '../assembler/transitions';
+import type { FitLine } from './footageFit';
+
 /** validatePlan's plain moves (not imported: validatePlan imports this module). */
 const PLAIN_MOVES = new Set(['cut', 'hold', 'black']);
 
@@ -15,8 +19,18 @@ const FRESH_FOR_PHOTOS = ['photo-3d', 'photo-parallax', 'photo-stack'];
 /** Earlier reels the project keeps the moves of. */
 export const HISTORY_MAX = 6;
 
-/** The moves that make a reel's look: everything but cut, hold and black. */
-export const ownMoves = (moves: readonly string[]) => [...new Set(moves.filter((m) => !PLAIN_MOVES.has(m)))].sort();
+/** What the project remembers of a reel: its sections' moves in order, then its transitions (their ids never collide). */
+export const reelIds = (plan: Pick<ReelPlan, 'sections'>): string[] => [...plan.sections.map((s) => s.move), ...new Set(plan.sections.flatMap((s) => (s.transition ? [s.transition] : [])))];
+
+/** The history with one more reel; the same reel read twice (from the session and from the timeline) counts once. */
+export function withReel(history: ReadonlyArray<readonly string[]>, plan: Pick<ReelPlan, 'sections'>): string[][] {
+  const ids = reelIds(plan);
+  const last = history.at(-1);
+  return [...history.map((h) => [...h]), ...(last && last.join() === ids.join() ? [] : [ids])].slice(-HISTORY_MAX);
+}
+
+/** The moves that make a reel's look: everything but cut, hold and black (and not its transitions). */
+export const ownMoves = (moves: readonly string[]) => [...new Set(moves.filter((m) => !PLAIN_MOVES.has(m) && !(m in RECIPE_TRANSITIONS) && !m.startsWith('custom:')))].sort();
 
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -27,11 +41,18 @@ export function moveCounts(history: ReadonlyArray<readonly string[]>): Array<[st
   return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
-/** Moves that suit the footage and no earlier reel used, in the order worth trying. */
-export function freshMoves(history: ReadonlyArray<readonly string[]>, footage: { people: boolean; photos: boolean }, now: readonly string[] = []): string[] {
+export interface Footage { people: boolean; photos: boolean; /** stage 1's footageFit: the moves with a shot measured for them */ fit?: readonly FitLine[] }
+
+/**
+ * Moves that suit the footage and no earlier reel used, in the order worth trying: first the ones stage 1 found a shot
+ * for, with it ("speed-ramp #17@23"). Four at most: the same six ids whatever the footage were a menu, not a choice.
+ */
+export function freshMoves(history: ReadonlyArray<readonly string[]>, footage: Footage, now: readonly string[] = []): string[] {
   const used = new Set([...history.flatMap((r) => r), ...now]);
-  const pool = [...(footage.people ? FRESH_FOR_PEOPLE : []), ...(footage.photos ? FRESH_FOR_PHOTOS : []), ...FRESH_FOR_ANY];
-  return pool.filter((m) => !used.has(m)).slice(0, 6);
+  const pool = [...(footage.people ? FRESH_FOR_PEOPLE : []), ...(footage.photos ? FRESH_FOR_PHOTOS : []), ...FRESH_FOR_ANY].filter((m) => !used.has(m));
+  const shot = (m: string) => footage.fit?.find((l) => l.features.includes(m) && l.refs[0]?.startsWith('#'))?.refs[0];
+  const backed = pool.filter((m) => shot(m));
+  return [...backed.map((m) => `${m} ${shot(m)}`), ...pool.filter((m) => !shot(m))].slice(0, 4);
 }
 
 export interface VarietyFinding { issue: string; fix: string }
@@ -40,7 +61,7 @@ export interface VarietyFinding { issue: string; fix: string }
  * The treatment's moves against the project's earlier reels and the stock arc. `moves` are the parts' moves in order;
  * `history` the earlier reels' moves, the last reel last.
  */
-export function varietyFinding(moves: readonly string[], history: ReadonlyArray<readonly string[]>, footage: { people: boolean; photos: boolean }): VarietyFinding | undefined {
+export function varietyFinding(moves: readonly string[], history: ReadonlyArray<readonly string[]>, footage: Footage): VarietyFinding | undefined {
   const own = ownMoves(moves);
   if (!own.length) return undefined;
   const last = history.length ? ownMoves(history[history.length - 1]!) : undefined;

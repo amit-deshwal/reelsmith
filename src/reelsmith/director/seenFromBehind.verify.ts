@@ -46,4 +46,26 @@ assert.match(behindViolation(14, [{ n: 13, someone: true, soft: true }, { n: 2, 
   const same = await lookAtOpening([ends], p, { ...input, clips, refused: [] }, async () => false);
   assert.deepEqual(same, [ends]);
 }
+
+// an opener our own repair chose: the next lit hook shot, a face in it first, instead of a refusal
+{
+  const shot = (n: number, luma: number, face = 0): any => ({ n, kind: 'video', someone: true, features: { assetId: `a${n}`, windows: [0, 1, 2, 3].map((s) => ({ startFrame: s * 30, endFrame: (s + 1) * 30, sharpness: 1, exposure: 0.8, motion: 0.4, subject: 0.2, speech: false, face, color: { luma } })) } });
+  const clips = [shot(1, 0.5), shot(2, 0.5), shot(3, 0.5, 0.1), shot(4, 0.05)];
+  const run = async (backs: number[], o: object = {}, extra: object = {}) => {
+    const p: any = { sections: [{ move: 'cut', clips: ['#1@0', '#4@0', '#2@1', '#3@1'] }, { move: 'hold', clips: ['#2'] }], ...extra };
+    const repaired: string[] = [], looked: number[] = [];
+    const out = await lookAtOpening([], p, { ...input, clips, fps: 30, refused: [], named: '#4@0', repaired, ...o }, async (n) => { looked.push(n); return backs.includes(n); });
+    return { hook: p.sections[0].clips, rules: out.map((x) => x.rule), repaired, looked };
+  };
+  const mended = await run([1]);
+  assert.deepEqual([mended.hook, mended.rules, mended.looked], [['#3@1', '#1@0', '#4@0', '#2@1'], [], [1, 3]]);
+  assert.match(mended.repaired[0]!, /#1@0 shows people from behind, so the hook opens on #3@1/);
+  assert.equal((await run([1, 3])).hook[0], '#2@1', 'looked at again');
+  const none = await run([1, 2, 3]);
+  assert.deepEqual([none.hook[0], none.rules, none.repaired], ['#1@0', ['hook-behind'], []], 'the dark #4 is not offered');
+  // the plan's own opener, or a check that repairs nothing, is refused as before
+  assert.deepEqual((await run([1], { named: '#1@0' })).rules, ['hook-behind']);
+  assert.deepEqual((await run([1], { repaired: undefined })).rules, ['hook-behind']);
+  assert.deepEqual((await run([], {})).hook[0], '#1@0');
+}
 console.log('seenFromBehind: ok');

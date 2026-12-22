@@ -58,9 +58,16 @@ const HOW: Record<HookTest, string> = {
   tension: 'one tension word (hardest, never, almost, lied) or a specific number they gave',
 };
 
-/** The treatment finding for a hook under 4 of 5, or undefined. */
-export function hookFinding(line: string | undefined, context: string): { issue: string; fix: string } | undefined {
-  const s = line ? scoreHook(line, context) : undefined;
+/**
+ * The treatment finding for a hook under 4 of 5, or undefined. The kicker is read with the line: "4:24 am" over "WE NEVER
+ * SLEPT." is the filmed time this check asks for, and two of the three runs of 2026-12-22 were refused for not having one
+ * (the treatment's line held it; the plan moved it to the kicker). Whether it reads in a glance is the line's own.
+ */
+export function hookFinding(line: string | undefined, context: string, kicker?: string): { issue: string; fix: string } | undefined {
+  const own = line ? scoreHook(line, context) : undefined;
+  const both = own && kicker?.trim() ? scoreHook(`${kicker} ${line}`, context) : undefined;
+  const passed = both ? HOOK_TESTS.filter((k) => own!.passed.includes(k) || (k !== 'glance' && k !== 'texted' && both.passed.includes(k))) : own?.passed ?? [];
+  const s = own && { score: passed.length, missed: HOOK_TESTS.filter((k) => !passed.includes(k)) };
   if (!s || s.score >= 4) return undefined;
   return {
     issue: `the hook "${line!.trim()}" scores ${s.score}/5 (misses: ${s.missed.join(', ')})`,
@@ -93,11 +100,11 @@ export function hookWords(plan: ReelPlan, firstSectionSec: number): string {
  * The plan rules 'hook-words' (the hook scored again: the real Goa run's treatment hook "GOA. THE BOYS. NO PLAN." passed
  * and the plan shortened it to "GOA WITH THE BOYS", 3 of 5, after a words-per-second finding) and 'bait'.
  */
-export function planHookViolations(plan: ReelPlan, firstSectionSec: number, input: { hookContext?: string; quoteUser?: boolean }): PlanViolation[] {
+export function planHookViolations(plan: ReelPlan, firstSectionSec: number, input: { hookContext?: string; quoteUser?: boolean; /** section 0's small line as the agent wrote it */ kicker?: string }): PlanViolation[] {
   const out: PlanViolation[] = [];
   if (!plan.shotList && !input.quoteUser && input.hookContext !== undefined && plan.sections.length) {
     const words = hookWords(plan, firstSectionSec);
-    const f = words ? hookFinding(words, input.hookContext) : undefined;
+    const f = words ? hookFinding(words, input.hookContext, input.kicker) : undefined;
     if (f) out.push({ rule: 'hook-words', sections: [0], issue: f.issue, fix: `${f.fix}. Out of time for more words: give section 0 more beats, or drop a second line at 0.8-1.3 s (a 2-beat section 0 with line 1, line 2 on section 1)` });
   }
   // the hook shown whole opens on a small picture between blurred bands: in the Ghoradeshwar run of 2026-12-09 a

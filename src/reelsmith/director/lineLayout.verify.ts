@@ -52,6 +52,21 @@ const safe = { top: 250 / 1920, bottom: 1 - 360 / 1920 };
   assert.ok(item?.props.shadow);
 }
 
+// a colour somebody chose stays: the red title gets a light outline where it is lost, nothing where it reads
+{
+  const red = { kind: 'text', props: { color: '#ff0000', fontSize: 200 } } as never;
+  const lost = readableProps(red, { luma: 0.4, bright: 0, texture: 0.02 });
+  assert.equal(lost?.change, 'light-outline');
+  assert.equal(lost?.props.color, '#ff0000');
+  assert.equal(lost?.props.strokeWidth, 10);
+  assert.equal(readableProps(red, { luma: 0.1, bright: 0, texture: 0.02 }), null, 'red on near black reads');
+  assert.equal(readableProps({ kind: 'text', props: lost!.props } as never, { luma: 0.4, bright: 0, texture: 0.02 }), null, 'once is enough');
+  const green = readableProps({ kind: 'motion-graphic', props: { color: '#006400', fontSize: 100 } } as never, { luma: 0.2, bright: 0, texture: 0.02 });
+  assert.equal(green?.change, 'light-outline');
+  assert.ok(green?.props.stroke);
+  assert.equal(readableProps({ kind: 'motion-graphic', props: { color: '#222831', fontSize: 100 } } as never, { luma: 0.2, bright: 0, texture: 0.02 })?.change, 'white', 'a blueish near-black is black');
+}
+
 // the pass: a group photo across the middle, a hook line on their chests, a date line on it, chapter bars at the top
 {
   const group: FoundPerson[] = [0.1, 0.4, 0.7].map((x) => ({ x, y: 0.42, w: 0.2, h: 0.45, score: 0.9, face: { x: x + 0.05, y: 0.43, w: 0.1, h: 0.06 } }));
@@ -75,7 +90,7 @@ const safe = { top: 250 / 1920, bottom: 1 - 360 / 1920 };
   assert.ok(y(place) - half >= ch.y[1] || y(place) + half <= ch.y[0], `the placed line leaves the chapter label (${y(place).toFixed(3)})`);
   assert.deepEqual((hook as unknown as { item: { props: { stroke: unknown } } }).item.props.stroke, { width: 5, color: '#000000cc' }, 'white on bright sand gets an outline');
   assert.equal(looked, 1, 'one look for the one picture');
-  assert.ok(notes.some((n) => /moved off people's bodies/.test(n)) && notes.some((n) => /moved off another line or the chapter bars/.test(n)) && notes.some((n) => /^outline and shadow/.test(n)), notes.join(' | '));
+  assert.ok(notes.some((n) => /moved off people's bodies/.test(n)) && notes.some((n) => /moved off another line, a graphic or the chapter bars/.test(n)) && notes.some((n) => /^outline and shadow/.test(n)), notes.join(' | '));
   // nothing looked at (no document, a failing detector): lines still leave each other, nothing else changes
   const a = engine('a', 'one', 0.5), b = engine('b', 'two', 0.5);
   await layoutLines([shot, a, b], assets, canvas, 30, async () => null);

@@ -17,6 +17,7 @@ import { basename, dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { ffmpegBin, ffprobeBin } from '../media-binaries.ts';
+import { runModel, withModelLock } from './modelRun.ts';
 import { songModelDirs, songModelInstalled } from './songStructure.ts';
 
 const run = promisify(execFile);
@@ -73,10 +74,10 @@ export function splitVoice(file: string, outDir: string, sourceName: string): Pr
       const wav = join(work, 'in.wav');
       await run(ffmpegBin(), ['-v', 'error', '-y', '-t', String(MAX_SPLIT_SEC), '-i', file, '-map', '0:a:0', '-vn', '-ar', '44100', '-ac', '2', wav], { timeout: 5 * 60_000 });
       const d = songModelDirs();
-      const { stdout } = await run(d.python, ['-I', SCRIPT, wav, join(work, 'voice.wav'), join(work, 'rest.wav')], {
-        timeout: 20 * 60_000, maxBuffer: 8 << 20,
+      const stdout = await withModelLock('split', (fd) => runModel(d.python, ['-I', SCRIPT, wav, join(work, 'voice.wav'), join(work, 'rest.wav')], {
+        timeoutMs: 20 * 60_000, fd,
         env: { ...process.env, HF_HOME: d.hf, TORCH_HOME: join(d.root, 'torch'), PYTHONNOUSERSITE: '1' },
-      }).catch((e: { stderr?: string; message?: string }) => { throw new Error(`the voice split failed: ${(e.stderr || e.message || '').trim().split('\n').slice(-2).join(' ')}`); });
+      })).catch((e: Error) => { throw new Error(`the voice split failed: ${e.message}`); });
       const line = stdout.trim().split('\n').pop() ?? '{}';
       const stats = JSON.parse(line) as VoiceSplitStats;
       // the part's sound starts where the clip's sound did, against the picture (phone clips: both at 0)

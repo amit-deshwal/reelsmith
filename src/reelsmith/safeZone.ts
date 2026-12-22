@@ -58,8 +58,8 @@ interface LintItem {
 }
 export interface SafeZoneIssue { itemId: string; startFrame: number; message: string }
 
-/** Average glyph width in em for faces whose real width is well under the 0.55 default (the director styles fit text with the same numbers). */
-const FACE_EM: Record<string, number> = { 'Bebas Neue': 0.42, Anton: 0.5 };
+/** Average glyph width in em for faces whose real width is far from the 0.55 default (the director styles fit text with the same numbers). */
+const FACE_EM: Record<string, number> = { 'Bebas Neue': 0.42, Anton: 0.5, 'Libre Baskerville': 0.84 };
 
 /** Estimated text box: single or multi line, centred on the canvas then offset by transform x/y (percent of canvas). */
 type TextLike = Pick<LintItem, 'props' | 'transform'>;

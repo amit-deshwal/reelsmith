@@ -7,8 +7,9 @@ import { fetchModelPackCatalog } from '../../shared/model-packs/client';
 import { SemanticClient } from '../media/semantic-search/semanticClient';
 import { indexSemanticAssets } from '../media/semantic-search/semanticOperations';
 import { isSemanticMedia } from '../media/semantic-search/mediaFrames';
-import { readSemanticVectors } from '../media/semantic-search/vectorStore';
-import { embedTagPrompts, tagClips, type ClipShotTags, type TagPrompts } from './shotTags';
+import { readSemanticVectors, replaceAssetVectors } from '../media/semantic-search/vectorStore';
+import { keepClipVectors, keptClipVectors, phraseVectors } from './clipVectorCache';
+import { embedTagPrompts, SHOT_TAG_INFO, SHOT_TAGS, tagClips, type ClipShotTags, type TagPrompts } from './shotTags';
 import { pageWork } from './pageWork';
 import { BACK_PROMPTS, FRONT_PROMPTS, fromBehind } from './director/seenFromBehind';
 import type { FramePixels } from '../media/semantic-search/types';
@@ -24,6 +25,19 @@ const STALL_MS = 120_000;
 const PACK_ID = 'visual-semantics-lite';
 
 let promptCache: TagPrompts | null = null;
+const TAG_PHRASES = SHOT_TAGS.flatMap((tag) => SHOT_TAG_INFO[tag].prompts);
+
+/** The tag phrases' vectors, through the kept ones; `embed` is asked only for phrases never read in this browser. */
+async function tagPrompts(embed: (texts: string[]) => Promise<number[][]>): Promise<TagPrompts> {
+  const vectors = await phraseVectors(TAG_PHRASES, embed);
+  const byText = new Map(TAG_PHRASES.map((text, i) => [text, vectors[i]!]));
+  return embedTagPrompts(async (text) => byText.get(text)!);
+}
+const embedEach = (client: SemanticClient) => async (texts: string[]) => {
+  const out: number[][] = [];
+  for (const t of texts) out.push(await client.embedText(t));
+  return out;
+};
 
 async function packInstalled(): Promise<boolean> {
   try { return (await fetchModelPackCatalog()).find((p) => p.id === PACK_ID)?.status === 'installed'; } catch { return false; }
@@ -67,7 +81,7 @@ function startReading(scopeId: string, missing: MediaAsset[], report?: (text: st
       reading.report?.('Loading the visual model');
       await load();
       // the tag phrases first: clips read before a caller stops waiting can then be tagged
-      if (!promptCache) promptCache = await embedTagPrompts((t) => held.client!.embedText(t));
+      if (!promptCache) promptCache = await tagPrompts(embedEach(held.client!));
       let done = 0;
       for (const asset of missing) {
         const controller = new AbortController();
@@ -78,7 +92,7 @@ function startReading(scopeId: string, missing: MediaAsset[], report?: (text: st
           controller.abort();
           unreadable.set(unreadableKey(asset), Date.now());
           await load();
-        }
+        } else if (read) await keepReading(scopeId, asset);
         reading.report?.(`Reading what the shots show ${++done}/${missing.length}`);
       }
     } catch (error) {
@@ -93,11 +107,31 @@ function startReading(scopeId: string, missing: MediaAsset[], report?: (text: st
   return reading;
 }
 
+/** Keeps a clip's fresh vectors by its content, for the next project of the same clip. */
+async function keepReading(scopeId: string, asset: MediaAsset): Promise<void> {
+  const revision = sourceRevisionOf(asset);
+  await readSemanticVectors(scopeId).then((all) => keepClipVectors(asset, all.filter((r) => r.assetId === asset.id && r.sourceRevision === revision))).catch(() => undefined);
+}
+
+/** Files under this project the vectors other projects already have of the same clips; how many clips it found. */
+async function adoptKept(scopeId: string, missing: readonly MediaAsset[]): Promise<number> {
+  const found = await Promise.all(missing.map(async (asset) => {
+    const records = await keptClipVectors(scopeId, asset, sourceRevisionOf(asset)).catch(() => null);
+    if (!records) return 0;
+    return replaceAssetVectors(scopeId, asset.id, records).then(() => 1, () => 0);
+  }));
+  return found.reduce<number>((a, b) => a + b, 0);
+}
+
 export async function loadShotTags(scopeId: string, assets: MediaAsset[], onProgress?: (text: string) => void): Promise<Map<string, ClipShotTags>> {
   const revisions = new Map(assets.map((a) => [a.id, sourceRevisionOf(a)]));
   const current = async () => (await readSemanticVectors(scopeId)).filter((r) => revisions.has(r.assetId) && r.sourceRevision === revisions.get(r.assetId));
   let records = await current();
   const deadline = Date.now() + SHOT_TAG_LIMIT_MS;
+  const unread = assets.filter(isSemanticMedia).filter((a) => !records.some((r) => r.assetId === a.id));
+  if (unread.length && await adoptKept(scopeId, unread)) records = await current();
+  // the tag phrases kept from an earlier page: with the vectors kept too, the model is not loaded at all
+  if (records.length && !promptCache) promptCache = await tagPrompts(() => Promise.reject(new Error('not read yet'))).catch(() => null);
   // a reading in progress may be of other clips: after it, what is still missing gets its own
   for (let round = 0; round < 3; round += 1) {
     let reading = readings.get(scopeId);
@@ -130,20 +164,31 @@ export async function loadShotTags(scopeId: string, assets: MediaAsset[], onProg
  */
 export async function loadSemanticFrames(scopeId: string, assets: MediaAsset[], texts: string[]): Promise<{ frames: Array<{ assetId: string; sampleTime: number; vector: ArrayLike<number> }>; queries: number[][] } | null> {
   if (!await packInstalled()) return null;
+  // no clips: only the phrases are wanted (stage 1 has them ready before it searches)
+  if (!assets.length) { await queryVectors(texts).catch(() => undefined); return null; }
   await loadShotTags(scopeId, assets).catch(() => undefined);
   const revisions = new Map(assets.map((a) => [a.id, sourceRevisionOf(a)]));
   const frames = (await readSemanticVectors(scopeId)).filter((r) => revisions.has(r.assetId) && r.sourceRevision === revisions.get(r.assetId));
   if (!frames.length) return null;
-  const client = new SemanticClient();
   try {
-    const queries = await pageWork('vectors', async () => {
-      await client.load(device());
-      const out: number[][] = [];
-      for (const text of texts) out.push(await client.embedText(text));
-      return out;
-    });
+    const queries = await queryVectors(texts);
     return { frames: frames.map((r) => ({ assetId: r.assetId, sampleTime: r.sampleTime, vector: r.vector })), queries };
-  } catch { return null; } finally { client.dispose(); }
+  } catch { return null; }
+}
+
+let querying: Promise<unknown> = Promise.resolve();
+/** The phrases' vectors, one caller at a time: a search for phrases being read waits for them instead of loading the model again. */
+function queryVectors(texts: string[]): Promise<number[][]> {
+  const work = () => phraseVectors(texts, (missing) => pageWork('vectors', async () => {
+    const client = new SemanticClient();
+    try {
+      await client.load(device());
+      return await embedEach(client)(missing);
+    } finally { client.dispose(); }
+  }));
+  const next = querying.then(work, work);
+  querying = next.catch(() => undefined);
+  return next;
 }
 
 /** The check is a nicety: a slow model must not hold up a build. */
@@ -190,8 +235,8 @@ export async function seenFromBehind(asset: MediaAsset, atSec: number): Promise<
   try {
     const answer = await timeLimit(pageWork('vectors', async () => {
       await client.load(device());
-      const embed = async (list: string[]) => { const out: number[][] = []; for (const t of list) out.push(await client.embedText(t)); return out; };
-      facingPrompts ??= { back: await embed(BACK_PROMPTS), front: await embed(FRONT_PROMPTS) };
+      const embed = embedEach(client);
+      facingPrompts ??= { back: await phraseVectors(BACK_PROMPTS, embed), front: await phraseVectors(FRONT_PROMPTS, embed) };
       return fromBehind(await client.embedImage(await frameAt(asset, atSec)), facingPrompts.back, facingPrompts.front);
     }), BEHIND_LIMIT_MS);
     if (answer === 'late') return undefined;

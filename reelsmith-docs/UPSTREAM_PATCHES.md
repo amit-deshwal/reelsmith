@@ -704,3 +704,21 @@ Everything is gated on the new `CaptionsData.rsSmart` (set by the Reels caption 
 ## Runs survive sleep (2026-12-10)
 
 - `server/plugins/project-store-agent-runtime.ts`: a run's expired lease renews with its own token (a claim by anyone else replaces the token). Upstream refused it, so a Mac that slept over 2 minutes mid-run ended the run with "Agent run ownership lost". Check in `server/external-agent/agent-runtime-persistence.verify.ts`.
+
+## Quiet media reads (2026-12-22)
+
+- `server/plugins/upload-routes.ts`: `handleMediaRead` no longer logs a request the browser dropped (`clientLeft`: a seek or a closed `<video>`). One director run wrote about 200 "Premature close" lines; a failed file read is still logged.
+
+## Previews that do not block a save (2026-12-22)
+
+- `src/media/clipPreview.ts`: the timeline's thumbnail strips and waveforms are fetched through `src/reelsmith/previewFetch.ts`, two at a time (what the server makes at once). A built reel asked for about 60 together and the save that ends `review_edit_session` waited 18 s for a free connection.
+- `src/app/AppViews.tsx`: `EditorRoute` reads the project list once more before it sends an unknown id home (a project made since the page loaded, in another window or by an agent, was not in it).
+
+## Clips keep their framing inside a transition (2026-12-22)
+
+- `src/gl/GlTransition.tsx`: both clips, and the outgoing clip's saved matte, are drawn with the clip's own transform, crop, zoom and keyframes (`placeLikeClip`, ours, `src/reelsmith/transitionPlacement.ts`). Upstream drew them fitted and centred only: on the director's contain-fit canvas a 3:4 clip dropped to black bars during every shader transition and jumped back after it.
+
+## Conversions kept between projects (RS-1308, 2026-12-22)
+
+- `server/media-normalization-runner.ts`: `encodePlannedMedia` runs the encode through our `server/reelsmith/keptConversion.ts`, which first looks for a kept conversion of the same original (by content, plan, code and ffmpeg) and gives the project its own clone of it. The probe, plan, publishing and result are upstream's.
+- `remotion/performance.mjs`: `resolveSourceAwareConcurrency` also caps at 4 workers from 3.5 MP (1440x2560, what the import makes of iPhone 4K); it used the automatic 8, which exported 15-23% slower on three saved reels.

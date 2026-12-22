@@ -9,8 +9,8 @@ import type { MoveParam, TextContext, TextStyleDef } from './moves';
 const num = (v: PlanValue | undefined, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const str = (v: PlanValue | undefined, d: string) => (typeof v === 'string' ? v : d);
 
-/** Average glyph width in em per typeface, for shrink-to-fit. */
-const EM: Record<string, number> = {
+/** Average glyph width in em per typeface, for shrink-to-fit and for a line's box (lineBlocks.ts). */
+export const EM: Record<string, number> = {
   Anton: 0.46, 'Bebas Neue': 0.42, Montserrat: 0.66, 'Inter Tight': 0.58, Inter: 0.6, 'Space Mono': 0.6, 'Playfair Display': 0.62,
   'Cormorant Garamond': 0.55, Fredoka: 0.6, 'Archivo Black': 0.74, Poppins: 0.64, Caveat: 0.42,
 };

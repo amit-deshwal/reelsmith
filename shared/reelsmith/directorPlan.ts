@@ -49,6 +49,8 @@ export interface PlanSection {
    * 'flow' lets the build reorder the plan's own clips on slower cuts too.
    */
   order?: 'flow' | 'as-listed';
+  /** RS-1310: beats of each shot of a cut section, written by the build (cutPace.ts) so a fix keeps an unchanged section's rhythm */
+  pace?: number[];
 }
 
 export const NATURAL_SOUNDS = ['under', 'solo'] as const;
@@ -287,6 +289,7 @@ export function parsePlan(raw: unknown): { ok: true; plan: ReelPlan } | { ok: fa
       ...(natural ? { naturalSound: natural } : {}), ...(speed !== undefined && speed !== 1 ? { speed } : {}),
       ...(s.fit === 'whole' ? { fit: 'whole' as const } : {}),
       ...(s.order === 'flow' || s.order === 'as-listed' ? { order: s.order } : {}),
+      ...(Array.isArray(s.pace) && s.pace.length > 1 && s.pace.length <= 32 && s.pace.every((b) => typeof b === 'number' && b >= 0.5 && b <= 8) ? { pace: s.pace as number[] } : {}),
     });
   });
   const overlays: PlanOverlay[] = [];

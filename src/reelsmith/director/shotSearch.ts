@@ -31,6 +31,24 @@ export const MATCH_MAYBE = 0.42;
 export type Shows = 'sure' | 'maybe' | 'weak';
 export const showsOf = (match: number): Shows => (match >= MATCH_SURE ? 'sure' : match >= MATCH_MAYBE ? 'maybe' : 'weak');
 
+/**
+ * Actions over in a moment. The model reads one still at a time, and a still of people standing in a pool matches
+ * "jumping into the pool" (0.483) as well as "swimming in the pool" (0.477) or "a person in mid-air above a swimming
+ * pool" (0.465): in three Goa runs of 2026-12-22 the signature was a pool jump no clip shows.
+ */
+const MOMENTARY = new RegExp([
+  String.raw`\b(?:jump(?:s|ed|ing)?|lea(?:p|ps|ped|pt|ping)|somersault(?:s|ed|ing)?|cannonball(?:s|ing)?|slip(?:s|ped|ping)|toss(?:es|ed|ing)?|threw|throw(?:s|n|ing)|mid-?\s?air)\b`,
+  // not scuba diving (it goes on), a dive bar, flip-flops, kicking back, or catching the sunset
+  String.raw`(?<!\b(?:scuba|sky|deep[- ]sea)[- ])\bdiv(?:e|es|ed|ing)\b(?! (?:bar|shop|boat|site))|\bdove (?:in|into|off)\b`,
+  String.raw`\b(?:back|front)?-?flip(?:s|ped|ping)?\b(?![- ]?flops?)`,
+  String.raw`\bkick(?:s|ed|ing)?\b(?! (?:back|off))`,
+  String.raw`\b(?:catch(?:es|ing)?|caught)\b(?! (?:up|(?:the|a|some) (?:sun|sunset|sunrise|light|view|vibes?|train|bus|flight|breeze|waves?)))`,
+  // not a waterfall ("Dudhsagar Falls"), autumn, or a road trip
+  String.raw`\b(?:fall|falls|falling|fell) (?:over|off|down|into|in|from|on|out)\b(?! love)|\b(?:someone|person|man|woman|boy|girl|friend|he|she) (?:is )?falling\b(?! asleep)`,
+  String.raw`\btrip(?:ped|ping) (?:over|on|and)\b|\btrips over\b`,
+].join('|'), 'i');
+export const isMomentary = (query: string) => MOMENTARY.test(query);
+
 export interface SearchOptions {
   limit: number;
   /** at most this many hits from one clip (default 1: the point is to find different shots) */

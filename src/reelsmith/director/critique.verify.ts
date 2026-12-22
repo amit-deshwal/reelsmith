@@ -27,7 +27,10 @@ const build = (p: ReelPlan) => {
   return out;
 };
 const parse = (r: unknown) => { const x = parsePlan(r); assert.ok(x.ok, x.ok ? '' : x.errors.join('; ')); return (x as { plan: ReelPlan }).plan; };
-const first = build(parse(raw));
+const firstPlan = parse(raw);
+const first = build(firstPlan);
+// the fix starts from the plan as built (it carries each cut section's rhythm, RS-1310)
+const builtSections = firstPlan.sections as unknown as typeof raw.sections;
 assert.equal(first.report.sectionClips?.length, 4, 'every section reports its cast');
 assert.ok(first.report.sectionMoments!.every((m, k) => m.length >= first.report.sectionClips![k]!.length), 'a moment for every shot');
 // shots of a section: source, source in, start, length
@@ -35,7 +38,7 @@ const shots = (actions: unknown[], k: number) => (actions as any[]).filter((a) =
   .map((a) => `${a.item.sourceAssetId}@${a.item.srcInFrame}+${a.startFrame}/${a.item.durationInFrames}`).sort();
 
 // fix section 1 (flash-cuts → zoom-punch), keep the rest: the kept sections come back shot for shot
-const fixed = parse({ ...raw, sections: raw.sections.map((s, k) => (k === 1 ? { move: 'zoom-punch', beats: 4, transition: 'zoom-through' } : s)) });
+const fixed = parse({ ...raw, sections: builtSections.map((s, k) => (k === 1 ? { move: 'zoom-punch', beats: 4, transition: 'zoom-through' } : s)) });
 fixed.keep = fixed.sections.map((_, k) => (k === 1 ? null : { clips: first.report.sectionClips![k]!, moments: first.report.sectionMoments![k]! }));
 const second = build(fixed);
 for (const k of [0, 2, 3]) assert.deepEqual(shots(second.action!.actions, k), shots(first.action!.actions, k), `section ${k} is unchanged`);
@@ -44,7 +47,7 @@ assert.notDeepEqual(shots(second.action!.actions, 1), shots(first.action!.action
 const loose = build(parse({ ...raw, sections: raw.sections.map((s, k) => (k === 1 ? { move: 'zoom-punch', beats: 4, transition: 'zoom-through' } : s)) }));
 assert.ok(loose.action);
 // a fix that lengthens a section moves the ones after it but keeps their shots
-const longer = parse({ ...raw, sections: raw.sections.map((s, k) => (k === 1 ? { ...s, beats: 8 } : s)) });
+const longer = parse({ ...raw, sections: builtSections.map((s, k) => (k === 1 ? { ...s, beats: 8 } : s)) });
 longer.keep = longer.sections.map((_, k) => (k === 1 ? null : { clips: first.report.sectionClips![k]!, moments: first.report.sectionMoments![k]! }));
 const third = build(longer);
 const srcOf = (actions: unknown[], k: number) => shots(actions, k).map((x) => x.split('+')[0]);

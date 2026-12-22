@@ -6,6 +6,7 @@
 // WHOLE_CLIP_SEC is steadied whole, once, whatever span is asked (a longer one on whole seconds), so every rebuild finds
 // the copy; the shake before and after is kept beside it; up to STEADY_JOBS run side by side (vidstabdetect uses one
 // core); the clip analysis starts a shaky clip's copy in the background (presteadyClip), so a build usually finds it made.
+// RS-1308: a finished copy is also kept by the clip's content, so another project of the same clip gets it at once.
 // (vidstabdetect's lighter accuracy/stepsize settings write a path this ffmpeg cannot read back: not used.)
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -15,7 +16,9 @@ import { basename, dirname, extname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { ffmpegBin } from '../media-binaries.ts';
 import { HDR_TO_SDR_FILTERS, probeVideo } from '../media-normalization.ts';
+import { contentKey } from './featureDiskCache.ts';
 import { measureShake } from './footageFlaws.ts';
+import { binaryVersion, codeVersion, keep, keptKey, keptMediaDir, takeKept } from './keptMedia.ts';
 
 const run = promisify(execFile);
 
@@ -59,6 +62,15 @@ async function slot<T>(work: () => Promise<T>): Promise<T> {
   running += 1;
   try { return await work(); } finally { running -= 1; waiting.shift()?.(); }
 }
+/** The key of a steadied stretch, kept between projects; null when nothing is kept or the clip cannot be read. */
+async function steadyKey(file: string, startSec: number, frames: number, fps: number): Promise<string | null> {
+  if (!keptMediaDir()) return null;
+  try {
+    return keptKey('steady', [await contentKey(file), startSec, frames, fps, codeVersion(['stabilize.ts', 'footageFlaws.ts', '../media-normalization.ts']), await binaryVersion(ffmpegBin())]);
+  } catch { return null; }
+}
+const shakePath = (out: string) => `${out}.shake.json`;
+
 /** Copies being made, by output path: a second ask for the same copy waits for the first. */
 const making = new Map<string, Promise<Steadied | null>>();
 
@@ -85,6 +97,12 @@ export async function stabilizeSpan(file: string, startSec: number, seconds: num
   if (pending) return pending.then((r) => (r ? { ...r, cached: true } : r));
   const work = slot(async (): Promise<Steadied | null> => {
     if (await fresh()) return { ...result, cached: true };
+    const key = await steadyKey(file, range.startSec, frames, fps);
+    const kept = key ? await takeKept(key, out) : null;
+    if (kept) {
+      if (kept.note) await writeFile(shakePath(out), JSON.stringify(kept.note)).catch(() => {});
+      return { ...result, cached: true };
+    }
     const tmp = await mkdtemp(join(tmpdir(), 'rs-steady-'));
     try {
       const trf = join(tmp, 'path.trf');
@@ -120,7 +138,7 @@ export async function steadyWithShake(file: string, startSec: number, seconds: n
   const r = await stabilizeSpan(file, startSec, seconds, outputDir, sourceName);
   if (!r) return null;
   const out = join(outputDir, r.name);
-  const side = `${out}.shake.json`;
+  const side = shakePath(out);
   const kept = await readFile(side, 'utf8').then((s) => JSON.parse(s) as { before?: number; after?: number }).catch(() => null);
   if (kept && r.cached) return { ...r, ...kept };
   const [before, after] = await Promise.all([
@@ -129,6 +147,8 @@ export async function steadyWithShake(file: string, startSec: number, seconds: n
   ]);
   const shake = { ...(before !== undefined ? { before } : {}), ...(after !== undefined ? { after } : {}) };
   await writeFile(side, JSON.stringify(shake)).catch(() => {});
+  const key = r.cached ? null : await steadyKey(file, r.startSec, r.frames, r.fps);
+  if (key) await keep(key, out, { note: before !== undefined && after !== undefined ? shake : undefined });
   return { ...r, ...shake };
 }
 

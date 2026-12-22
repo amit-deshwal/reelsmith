@@ -165,7 +165,9 @@ const shaped = clips.map((c, i) => ({ ...c, shape: i < 2 ? 'landscape' as const 
 const cropPlan = (section: any, ratio = '9:16'): any => ({ version: 1, ratio, music: 'song', sections: [section, { move: 'zoom-punch', beats: 4, clips: ['#4', '#5'] }] });
 const crop = validatePlan({ ...base, clips: shaped, plan: cropPlan({ move: 'hold', beats: 4, clips: ['#1@2'] }) });
 assert.deepEqual(crop.map((x) => x.rule), ['crop']);
-assert.match(crop[0]!.fix, /fit: "whole"/);
+// (section 0 is told to change the clip: the hook-fit rule refuses fit "whole" there)
+assert.match(crop[0]!.fix, /open on a portrait clip/);
+assert.match(validatePlan({ ...base, clips: shaped, plan: { ...cropPlan({ move: "velocity", beats: 4, clips: ["#4@2"] }), sections: [{ move: "zoom-punch", beats: 4, clips: ["#4", "#5"] }, { move: "hold", beats: 4, clips: ["#1@2"] }] } as any })[0]!.fix, /fit: "whole"/);
 assert.deepEqual(rulesOf(cropPlan({ move: 'hold', beats: 4, clips: ['#2@2'] }), { clips: shaped }), [], 'landscape scenery');
 assert.deepEqual(rulesOf(cropPlan({ move: 'hold', beats: 4, clips: ['#3@2'] }), { clips: shaped }), [], 'portrait people');
 assert.deepEqual(rulesOf(cropPlan({ move: 'hold', beats: 4, clips: ['#1@2'], fit: 'whole' }), { clips: shaped }), ['hook-fit'], 'whole answers the crop rule; in section 0 the hook must fill the frame');

@@ -12,6 +12,7 @@ import type { ShotLogClip } from './shotLog';
 import type { PeopleOf } from './people';
 import type { SoundFinding } from './soundCheck';
 import type { Treatment } from './treatment';
+import { withReel } from './moveVariety';
 import type { BrandKit } from '../../../shared/reelsmith/brandKit';
 
 export interface DirectorBuildRecord {
@@ -64,7 +65,7 @@ export interface DirectorSession {
   refusedRules?: string[];
   /** RS-1270: with more than 60 clips imported, the assetIds of the numbered list stage 1 chose, in its order */
   pool?: string[];
-  /** RS-1271 (1): the moves of the project's earlier reels (each a plan's section moves), the last reel last */
+  /** RS-1271 (1): the project's earlier reels, the last one last: each its moves and transitions (moveVariety.ts reelIds) */
   history?: string[][];
   /** RS-1275: the user's taste rules (the profile's, read at stage 1; never saved with the reel) */
   taste?: TasteRule[];
@@ -144,4 +145,15 @@ export function restoreDirectorSession(projectId: string, items: ReadonlyArray<{
     ...(saved.reference ? { reference: saved.reference } : {}), ...(saved.build ? { lastBuild: saved.build } : {}), ...(saved.pool?.length ? { pool: saved.pool } : {}),
     ...(saved.history?.length ? { history: saved.history } : {}),
   });
+}
+
+/**
+ * The project's reels so far, the one in the session or on the timeline included. Stage 1 clears the session's build, so
+ * without the reel on the timeline (cleared for the next one) its moves were forgotten and offered again.
+ */
+export function reelHistory(session: DirectorSession | undefined, items: ReadonlyArray<{ props?: Record<string, unknown> }>): string[][] {
+  const saved = findSavedDirector(items);
+  const history = session?.history ?? saved?.history ?? [];
+  const build = session?.lastBuild ?? saved?.build;
+  return build ? withReel(history, build.plan) : history;
 }

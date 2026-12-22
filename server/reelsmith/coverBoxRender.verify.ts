@@ -68,6 +68,28 @@ try {
   // the middle row with a 4:3 group: every stripe, the whole group
   const mid = await still('wide.png', 400, 300, coverBox({ x: 0, y: 1 / 3, w: 1, h: 1 / 3 }, { width: 400, height: 300 }, { width: W, height: H }, { x: 0, y: 0.2, w: 1, h: 0.6 }));
   assert.deepEqual([0.03, 0.97].map((x) => colourAt(mid, x, 0.5)), ['red', 'white'], 'from the first stripe to the last');
+
+  // 2026-12-22: a shader transition keeps each shot's own framing. It drew them fitted only, so two 3:4 shots that fill
+  // the frame had black bars above and below for its whole length.
+  {
+    const asset = { id: 'a', name: 'tall.png', kind: 'image' as const, src: '/media/uploads/tall.png', durationInFrames: 60, width: 300, height: 400 };
+    const fill = fillTransformForFocus(300, 400, W, H, { x: 0.4, y: 0.4, w: 0.2, h: 0.2 })!;
+    const shot = (id: string) => ({ id, track: 'V1', kind: 'image', name: id, src: asset.src, sourceAssetId: 'a', durationInFrames: 30, width: 300, height: 400, transform: { scale: fill.scale, scaleX: fill.scale, scaleY: fill.scale, x: fill.x, y: fill.y } });
+    let h: History = { past: [], present: emptyProjectDoc(), future: [] };
+    h = historyReduce(h, { type: 'addAsset', asset } as never);
+    h = historyReduce(h, { type: 'batch', label: 'setup', actions: [{ type: 'setCanvas', width: W, height: H, fit: 'contain' }, { type: 'add', startFrame: 0, item: shot('i1') }, { type: 'add', startFrame: 30, item: shot('i2') }, { type: 'addTransition', transType: 'luma-blend', outgoingItemId: 'i1', incomingItemId: 'i2', durationInFrames: 12 }] } as never);
+    const tl = activeTimeline(h.present);
+    assert.equal(tl.transitions?.length, 1, 'the transition is on the timeline');
+    const sub = await acceptExportSubmission({ state: { ...tl, assets: h.present.assets }, project: h.present, timelineId: tl.id, format: 'video', codec: 'h264' } as never);
+    try {
+      for (const s of await renderTimelineStills({ state: sub.plan.state, project: sub.plan.project, timelineId: sub.plan.timelineId, frames: [10, 32, 36] }) as Array<{ base64: string }>) {
+        const img = execFileSync(ffmpegBin(), ['-v', 'error', '-i', 'pipe:0', '-vf', `scale=${W}:${H},format=rgb24`, '-f', 'rawvideo', '-'], { input: Buffer.from(s.base64, 'base64') });
+        assert.deepEqual([0.03, 0.5, 0.97].map((y) => colourAt(img, 0.5, y)), ['red', 'green', 'blue'], 'full frame before, in and after the transition');
+      }
+    } finally {
+      await sub.cleanup();
+    }
+  }
   console.log('coverBoxRender.verify: ok');
 } finally {
   rmSync(work, { recursive: true, force: true });

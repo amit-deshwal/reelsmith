@@ -48,6 +48,8 @@ export const SLOW_VERIFIES = [
   'server/reelsmith/skyTrackRender.verify.ts',
   'server/reelsmith/depthMap.verify.ts',
   'server/reelsmith/appleDecode.verify.ts',
+  // loads the voice cloning model (10-12 GB): three overlapping `npm test` runs filled a 24 GB Mac (2026-12-22)
+  'server/reelsmith/voiceModel.verify.ts',
 ];
 export const isSlowSegment = (segment) => SLOW_VERIFIES.some((slow) => segment === slow || segment.endsWith(` ${slow}`));
 

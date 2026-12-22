@@ -1,3 +1,4 @@
+import { normalizeSha256Hash } from '../../shared/content-hash';
 import { sourceRevisionOf } from '../editor/mediaSourceRevision';
 import type { MediaAsset } from '../editor/types';
 import type { VisualGeometryAsset } from '../geometry/visual-geometry';
@@ -44,13 +45,22 @@ export const SUBJECT_TIMEOUT_MS = 25_000;
 /** How long a failed reading of one asset stands before it is tried again. */
 const SUBJECT_RETRY_MS = 10 * 60_000;
 
+/** The id a clip's faces and people are kept under: the file's content hash, or the asset's own id when that is not known. */
+export function geometryId(asset: Pick<MediaAsset, 'id' | 'sourceContentHash'>): string {
+  const content = normalizeSha256Hash(asset.sourceContentHash);
+  return content ? `content-${content}` : asset.id;
+}
+
 async function computeSubjects(asset: MediaAsset): Promise<VisualGeometryAsset | null> {
   if (typeof document === 'undefined' || !asset.src.startsWith('/media/uploads/')) return null;
   const signal = AbortSignal.timeout(SUBJECT_TIMEOUT_MS);
   try {
     if (asset.kind === 'video') {
       const { analyzeAssetGeometry } = await import('../geometry/visual-geometry');
-      return (await analyzeAssetGeometry(asset, signal, { maxSamples: 12 })).geometry;
+      // its reading is kept by asset id and content; with the id taken from the content too, a new project of the same clip
+      // finds it (the 25 Goa clips took 75 s of stage 1 again in each new project)
+      const geometry = (await analyzeAssetGeometry({ ...asset, id: geometryId(asset) }, signal, { maxSamples: 12 })).geometry;
+      return geometry && { ...geometry, assetId: asset.id };
     }
     if (asset.kind !== 'image') return null;
     const { getMediaPipeRuntime, inferFrameFromPixels, INFERENCE_EDGE } = await import('../geometry/mediapipe');

@@ -21,6 +21,8 @@ assert.equal(posedHook(9, clips), undefined);
 assert.equal(posedHook(6, clips), undefined, 'a view is the ends rule');
 assert.equal(posedHook(1, clips, { tone: 'calm' }), undefined);
 assert.equal(posedHook(1, clips, { story: 'our trek. Start with the group photo' }), undefined);
+assert.ok(posedHook(1, clips, { story: 'our first trek, photos and clips with the gang' }), 'the word first alone is no wish');
+assert.equal(posedHook(1, clips, { story: 'first the group photo, then the climb' }), undefined);
 assert.equal(posedHook(1, clips.filter((c) => !c.doing)), undefined, 'nothing better to open on');
 
 const plan = (first: string, o: object = {}): any => ({ sections: [{ move: 'photo-3d', clips: [first] }, { move: 'hold', clips: ['#9'] }], ...o });

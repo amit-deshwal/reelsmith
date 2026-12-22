@@ -107,10 +107,15 @@ interface EditorRouteProps {
 export function EditorRoute({ route, projects, refresh }: EditorRouteProps) {
   const t = useT();
   const meta = projects.find((project) => project.id === route.id);
-  if (!meta) {
-    navigateTo('#/');
-    return <AppSplash text={t('工程不存在，返回…')} />;
-  }
+  // Reelsmith: the list is read when the page loads; a project made since (another window, an agent's link opened in this
+  // tab) is not in it, so read it again before sending the user home
+  const [lookedFor, setLookedFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (meta) return;
+    if (lookedFor === route.id) navigateTo('#/');
+    else void refresh().finally(() => setLookedFor(route.id));
+  }, [meta, lookedFor, route.id, refresh]);
+  if (!meta) return <AppSplash text={lookedFor === route.id ? t('工程不存在，返回…') : t('加载工程…')} />;
   // Decide before the editor chunk is requested: outside a secure context it cannot run.
   const access = editorAccess(window.isSecureContext, window.location.origin);
   if (access.kind === 'insecure-context') {

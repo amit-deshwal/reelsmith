@@ -5,7 +5,6 @@
 // feat the user wanted to feel royal). This checks the treatment against the footage, the song and the tone, and
 // returns the full catalogue entries for the kit it chose.
 import type { FitLine } from './footageFit';
-import { REEL_LOOKS } from '../looks';
 import { catalogKind } from './catalogText';
 import { motionAt, type ShotLogClip } from './shotLog';
 import { PERSON } from './review';
@@ -25,9 +24,12 @@ export { PLAIN_MOVES };
 import { TONES, type Tone } from '../../../shared/reelsmith/directorPlan';
 import { tasteBreaks, type TasteRule } from '../../../shared/reelsmith/taste';
 import { payoffOffSong } from './payoffCheck';
+import { kitFindings } from './kitFindings';
+import { parseSpine, spineFinding, type Spine } from './ideaCheck';
+import { opensOnSound, reactionFinding } from './reactionCheck';
 import { TONE_KIT, toneClashes } from './toneKit';
 
-export { payoffOffSong };
+export { kitFindings, payoffOffSong };
 
 export { TONES, type Tone };
 
@@ -50,6 +52,8 @@ export interface Treatment {
   heroes: string[];
   parts: TreatmentPart[];
   signature: string;
+  /** RS-1311: the reel's one idea, the part where it turns and the part that answers the hook */
+  spine?: Spine;
   textStyles: string[];
   transitions: string[];
   effects: string[];
@@ -113,7 +117,7 @@ export function parseTreatment(raw: unknown): { ok: true; treatment: Treatment }
   return {
     ok: true,
     treatment: {
-      story: str(r.story), concepts, chosen, tone, heroes: strs(r.heroes), parts, signature: str(r.signature),
+      story: str(r.story), concepts, chosen, tone, heroes: strs(r.heroes), parts, signature: str(r.signature), ...(parseSpine(r.spine) ? { spine: parseSpine(r.spine)! } : {}),
       textStyles: strs(r.textStyles), transitions: strs(r.transitions), effects: strs(r.effects), graphics: strs(r.graphics),
       ...(str(r.look) ? { look: str(r.look) } : {}), ...(r.quoteUser === true ? { quoteUser: true } : {}), ...(styleGuide ? { styleGuide } : {}),
       ...(shotList ? { shotList: true } : {}), ...(parseBrief(r.brief) ? { brief: parseBrief(r.brief)! } : {}),
@@ -140,6 +144,7 @@ export function treatmentCard(t: Treatment, bpm?: number): string {
   return [
     `**${concept?.name ?? 'Concept'}** (${t.tone}, about ${at.toFixed(0)} s): ${concept?.idea ?? ''}`,
     ...parts,
+    ...(t.spine?.turn ? [`Turn: ${t.spine.turn.what}`] : []), ...(t.spine?.payoff ? [`Payoff: ${t.spine.payoff.what}`] : []),
     `Signature: ${t.signature}`,
     ...(t.heroes.length ? [`Hero shots: ${t.heroes.join(', ')}`] : []),
     ...(t.brief?.mustUse?.length ? [`Must use: ${t.brief.mustUse.join(', ')}`] : []),
@@ -232,6 +237,9 @@ export function checkTreatment(t: Treatment, ctx: TreatmentContext): TreatmentFi
 function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFinding[] {
   const out: TreatmentFinding[] = [];
   const beatSec = ctx.song?.bpm ? 60 / ctx.song.bpm : 0.5;
+  // RS-1311: the idea first: the other findings are craft on top of it (a promo has its own shape, references/promo.md)
+  const spine = ctx.brand ? undefined : spineFinding(t, ctx.clips);
+  if (spine) out.push(spine);
   const unknown = treatmentIds(t).filter((id) => !catalogKind(id));
   if (unknown.length) out.push({ issue: `not in the catalogue: ${unknown.join(', ')}`, fix: 'use ids from the menu in the skill (or a custom id you made with reels_custom_shader / reels_custom_graphic)' });
   const kinds = (k: string) => treatmentIds(t).filter((id) => catalogKind(id) === k);
@@ -273,7 +281,7 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
   }
   const twice = t.parts.findIndex((p, i) => i > 0 && p.move === t.parts[i - 1]!.move);
   if (twice > 0) out.push({ issue: `parts ${twice - 1} and ${twice} are both ${t.parts[twice]!.move}`, fix: 'never the same move twice in a row: merge them into one, or give one its own move (zoom-punch, photo-3d, break-in, a cut of 1-2 beats)' });
-  if (!t.transitions.length && t.parts.length >= 4) out.push({ issue: 'no transitions in the kit', fix: `choose one family of 1-3 that suits ${t.tone} (they mark the hook, the drop and the change of place, not every cut)` });
+  if (!t.transitions.length && t.parts.length >= 4) out.push({ issue: 'no transitions in the kit', fix: `choose one family of 1-3 that suits ${t.tone} (for a change of place or where footageFit names a cut; the drop can stay a hard cut)` });
   if (!t.parts.some((p) => SIGNATURE_MOVES.has(p.move)) && !t.effects.length) out.push({ issue: `no signature move or effect in the arc ("${t.signature}" is not built from anything)`, fix: 'make the signature a move (velocity, photo-3d, freeze-intro, strips-reveal, match-cut) or one effect timed to the drop' });
   // the hook: the first second decides if people stay
   const hook = t.parts[0]!;
@@ -286,9 +294,9 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
   const LIVELY = new Set(['hype', 'epic', 'playful', 'funny']);
   const BURST = new Set(['flash-cuts', 'zoom-punch', 'strips-reveal', 'velocity', 'speed-ramp', 'rewind', 'match-cut', 'freeze-intro']);
   const slowOpen = /\bslow(ly)?\b|build-?up|cinematic/i.test(t.story);
-  if ((ctx.brand || LIVELY.has(t.tone)) && !slowOpen && !BURST.has(hook.move) && (hook.clips?.length ?? 0) < 3) {
+  if ((ctx.brand || LIVELY.has(t.tone)) && !slowOpen && !BURST.has(hook.move) && (hook.clips?.length ?? 0) < 3 && !opensOnSound(hook.clips?.[0], ctx.clips)) {
     const shotsN = Math.max(1, hook.clips?.length ?? 1);
-    out.push({ issue: `the hook is ${shotsN} shot${shotsN === 1 ? '' : 's'} of ${hook.move} for ${hookSec.toFixed(1)} s in a ${ctx.brand ? 'promo' : t.tone} reel`, fix: 'open on a burst: flash-cuts or zoom-punch through 4-5 of the best moving shots (every 0.5-1 beat) under the hook line for about 2 s, then let the build breathe' });
+    out.push({ issue: `the hook is ${shotsN} shot${shotsN === 1 ? '' : 's'} of ${hook.move} for ${hookSec.toFixed(1)} s in a ${ctx.brand ? 'promo' : t.tone} reel`, fix: 'open on a burst (flash-cuts, zoom-punch or quick cuts, 4-5 moving shots in about 2 s) or on one shot that opens on a shout, a laugh or a word, heard; then let the build breathe' });
   }
   // RS-1271 (4): a hook of several shots teases the whole trip. Four app runs of the Goa brief opened on the road trip and
   // the beach and never showed the pool or the club; the plan's `hook` rule only holds the plan to what this promises.
@@ -317,7 +325,7 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
   // card (four zoom-punch parts, flash-cuts and flash transitions): the drop at the top hit no harder than the climb.
   const PUNCH = new Set(['flash-cuts', 'zoom-punch', 'velocity', 'speed-ramp']);
   const flashes = t.parts.filter((p) => p.move === 'flash-cuts').length;
-  if (flashes > 1) out.push({ issue: `${flashes} parts are flash-cuts`, fix: 'flash-cuts once, on the drop (2-4 beats); a hook burst uses zoom-punch' });
+  if (flashes > 1) out.push({ issue: `${flashes} parts are flash-cuts`, fix: 'flash-cuts once, on the drop (2-4 beats); a hook burst can be quick cuts, zoom-punch or one shot that opens on a sound' });
   const punches = t.parts.filter((p) => PUNCH.has(p.move)).length;
   // RS-1270: the limit is the number the fix names (3 of 6 was refused under "two or three at most"), and the fix names
   // the picture moves too: "the rest on cuts and holds" sent the plan into the build's plain rule (at most half)
@@ -364,6 +372,9 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
     const n = p.line ? words(p.line).length : 0;
     if (n && n / (p.beats * beatSec) > 3) out.push({ issue: `part ${i}: "${p.line}" is ${n} words in ${(p.beats * beatSec).toFixed(1)} s`, fix: i === 0 ? 'give the hook more beats, or drop a second line at 0.8-1.3 s (a 2-beat first section with line 1, line 2 on the next); keep what makes it a hook (a question it leaves, someone it speaks to, a tension word or number): the plan is scored again' : 'fewer words or more beats (about 3 words a second at most)' });
   });
+  // RS-1312: the big moment lands on someone's face
+  const reaction = t.tone === 'calm' ? undefined : reactionFinding(t.parts, ctx.clips, (beats) => beats * beatSec);
+  if (reaction) out.push(reaction);
   // the user's words
   // RS-1243: a promo reel is copywriting: lines of the director's own, but every number and claim from the page or the user
   if (ctx.brand) {
@@ -398,7 +409,7 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
   // RS-1271 (1): the last reel's moves again, or the stock arc every brief got
   {
     const people = ctx.clips.some((c) => (c.features?.windows ?? []).some((w) => (w.face ?? 0) > 0.01) || ['people', 'portrait', 'posing', 'laughing', 'celebrating'].some((tag) => ((c.tags?.scores as Record<string, number> | undefined)?.[tag] ?? 0) >= 0.18));
-    const v = varietyFinding(t.parts.map((p) => p.move), ctx.history ?? [], { people, photos: ctx.clips.some((c) => c.kind === 'image') });
+    const v = varietyFinding(t.parts.map((p) => p.move), ctx.history ?? [], { people, photos: ctx.clips.some((c) => c.kind === 'image'), ...(ctx.fit ? { fit: ctx.fit } : {}) });
     if (v) out.push(v);
   }
   // RS-1275: the kit uses something a rule of the user's says no to
@@ -440,54 +451,15 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
   return out;
 }
 
-const LOUD_TONES: ReadonlySet<string> = new Set(['hype']);
-const PLACES_STORY = /\b(trip|road ?trip|drive|drove|route|journey|travel(?:led|ed)?|visited|went to|places|stops?|from \w+ to \w+)\b/i;
-const MAPS = ['map-intro', 'trip-route', 'trek-route', 'route-map', 'boarding-pass'];
-
-/**
- * 2026-12-08: the kit, against the footage and itself. The review of 43 runs found the same kit on almost every reel
- * (punch-caps 66% of lines, zoom-blur 61% of effects, no graphic in 39 of 43, a map never unasked although stage 1 said
- * the GPS fit in 31), and a look stacked on its own effects (halation on the cinematic-travel look washed the sea out).
- */
-export function kitFindings(t: Treatment, ctx: Pick<TreatmentContext, 'fit' | 'brand'>): TreatmentFinding[] {
-  const out: TreatmentFinding[] = [];
-  const offer = (lines: readonly FitLine[]) => lines.slice(0, 3).map((l) => `${l.features.slice(0, 3).join('/')} (${l.fits}: ${l.refs.slice(0, 2).join(' ')})`).join('; ');
-  // punch-caps outside a hype or promo reel
-  if (t.textStyles.includes('punch-caps') && !LOUD_TONES.has(t.tone) && !ctx.brand && !t.shotList) {
-    const own = TONE_KIT[t.tone].prefer.filter((id) => catalogKind(id) === 'style').slice(0, 4);
-    out.push({ issue: `punch-caps in a ${t.tone} reel: it is the hype and promo voice, and nearly every reel has had it`, fix: `speak in the ${t.tone} reel's own styles: ${own.join(', ')}` });
-  }
-  // nothing in the kit uses what this footage is good for
-  const fit = (ctx.fit ?? []).filter((l) => !/^GPS/.test(l.fits));
-  if (fit.length) {
-    const kit = new Set(treatmentIds(t).concat(t.parts.map((p) => p.move)));
-    const used = fit.filter((l) => l.features.some((f) => kit.has(f.split(' ')[0]!)));
-    if (!used.length) out.push({ issue: 'the kit uses none of what this footage is good for (stage 1\'s footageFit)', fix: `make one of them the signature or the ending: ${offer(fit)}` });
-  }
-  // a trip across places with GPS, and no map
-  const gps = (ctx.fit ?? []).find((l) => /^GPS/.test(l.fits));
-  if (gps && PLACES_STORY.test(t.story) && !t.graphics.some((g) => MAPS.includes(g))) {
-    out.push({ issue: 'a trip across places, the clips carry GPS, and the reel never shows where', fix: `a map from the clips' GPS: ${gps.features.join(', ')}, 5-8 beats after the hook or as the opener, with the user's place names` });
-  }
-  // a look already carries these effects: the same effect twice washes the picture out
-  const look = t.look ? REEL_LOOKS.find((l) => l.id === t.look) : undefined;
-  if (look) {
-    const inLook = new Set(look.steps.map((x) => x.assetId.replace(/^builtin:fx-/, '')));
-    const twice = t.effects.filter((e) => inLook.has(e));
-    if (twice.length) out.push({ issue: `${twice.join(', ')} ${twice.length > 1 ? 'are' : 'is'} already in the ${look.id} look: stacked twice it washes the picture out`, fix: `drop ${twice.join(', ')} from the effects (the look has ${twice.length > 1 ? 'them' : 'it'}), or drop the look` });
-  }
-  return out;
-}
-
 /** What the agent needs to turn a treatment into a plan: the catalogue slice and how to cast and write. */
 export const PLAN_BRIEF = [
-  'Stage 3: the plan. Turn each part into one or two sections ({ move, beats, clips, text, textStyle, params, transition, effects }); keep the beats of the arc.',
+  'Stage 3: the plan. Turn each part into one or two sections ({ move, beats, clips, text, textStyle, params, transition, effects }); keep the beats of the arc, and the spine: the turn can be seen, the payoff answers the hook near the end.',
   'A plan is refused once when it breaks a rule: most sections plain cuts or holds, a moment the log marks dark, a reel that ends mid-bar, a landscape shot of people filling a tall frame (give that section fit "whole", or a split in rows), a hold or long cut on a moment where nothing moves (it looks frozen), a line copied from the brief.',
-  'Casting: name clips by number in the order the move uses them; start each at its best moment from the shot log ("#5@12"); the hook and the drop get the moving, sharp moments, the ending the people together, or the most beautiful shot when the reel is about a place (never open on a view with nobody in it); never the same moment in neighbouring sections; leave a shot\'s length after its start.',
-  'Words: write the lines yourself (a hook that makes people stay, a joke, a claim or a kicker, in the voice of the tone); never copy three words of the brief in a row (the build refuses it once) unless the user asked for their own words (quoteUser) or quoted them; names, places and numbers only as they gave them; one line per section at most, 3 words a second at most; keep to the kit styles (a place, a number or a punchline may take its own); style params go in the section\'s params.',
-  'The drop gets everything at once: the peak move, a drop-timed effect and its hit; the section before it may build. Transitions from your kit only where something changes (the hook, the drop, a new place, the ending).',
+  'Casting: name clips by number in the order the move uses them; start each at its best moment from the shot log ("#5@12"); the hook and the drop get the moving, sharp moments, the ending the people together, or the best view when the reel is about a place; neighbouring shots relate and change size; leave a shot\'s length after its start.',
+  'Words: your own lines in the voice of the tone; never three words of the brief in a row unless quoteUser or quoted; names, places and numbers only as they gave them; one line per section at most, 3 words a second at most; keep to the kit styles (a place, a number or a punchline may take its own); style params go in the section\'s params.',
+  'The drop gets everything at once: the peak move, a drop-timed effect and its hit; the section before it may build. Transitions only at a change of place or where footageFit names a cut; the drop can stay a hard cut.',
   'Effects move with the song: timing beat/drop/build/fade at strength 0.5-0.8, region background to keep a person natural.',
   'Graphics from the treatment on calm shots: annotate on a hold or slow cut where the person is clear (who: front/back/left/right/middle as seen on the sheet).',
-  'Pace with the song\'s energy line: longer shots on quiet bars, faster as it builds, the fastest on loud bars; part changes on a bar line. One moment heard over the song (naturalSound under or solo) when the log has a shout, a splash or a line said; loop true when the last shot can hand back to the first.',
+  'Pace with the song\'s energy line: longer shots on quiet bars, faster as it builds, the fastest on loud bars; part changes on a bar line. One moment heard over the song (naturalSound under or solo) when the log has a shout, a laugh or a line said; loop true when the last shot can hand back to the first.',
   'Then call reels_director_build with the plan.',
 ].join('\n');

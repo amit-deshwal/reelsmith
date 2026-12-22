@@ -7,7 +7,8 @@ import { directorRecipe } from '../director/assembleDirector';
 import { runRecipe } from '../runRecipe';
 import { defaultValues } from '../setupForm';
 import { bindTracks } from '../trackBinding';
-import { parseRestyleArgs, planRestyle } from './restyleTextTool';
+import { blocksOf } from '../director/lineBlocks';
+import { layRestyled, parseRestyleArgs, planRestyle } from './restyleTextTool';
 
 // a director reel without a song (0.5 s beats): a captioned hold, a cut with words on the beat, a landscape title
 const assets = ['a', 'b', 'c'].map((id) => ({ id, name: `${id}.mov`, kind: 'video' as const, src: `/media/uploads/${id}.mov`, durationInFrames: 600, width: 1080, height: 1920 }));
@@ -82,4 +83,32 @@ assert.equal(lineItems('cinematic-title').length >= 1, true);
 const missing = restyle({ text: 'summit', style: 'slam' });
 assert.ok('error' in missing && /lines: /.test(missing.error) && /priorities: sorted/.test(missing.error));
 assert.ok('error' in parseRestyleArgs({ text: 'x', style: 'comic-sans' }));
+// the restyled line is laid out like a built one: off the face under it and off the other lines; nothing else moves
+{
+  const state = reel();
+  const plan = restyle({ text: 'priorities', style: 'punch-caps', newText: 'priorities *sorted*' }) as Exclude<ReturnType<typeof restyle>, { error: string }>;
+  assert.ok(!('error' in plan), JSON.stringify(plan));
+  const mine = () => blocksOf(plan.actions, state)[0]!;
+  const was = mine();
+  const face = { x: 0.4, y: was.centre - 0.03, w: 0.2, h: 0.06 };
+  const before = JSON.stringify(state.items);
+  const looked: number[] = [];
+  const notes = await layRestyled(state, assets, plan, async (shot) => { looked.push(shot.sec); return { people: [{ ...face, h: 0.4, score: 0.9, face }], hands: [], pixels: null }; });
+  assert.ok(Array.isArray(notes) && looked.length > 0);
+  const now = mine();
+  assert.ok(now.centre + now.half <= face.y - 0.02 + 1e-6 || now.centre - now.half >= face.y + face.h + 0.02 - 1e-6, `off the face (${now.centre.toFixed(2)})`);
+  assert.equal(JSON.stringify(state.items), before, 'the timeline is not touched');
+  assert.ok(!plan.actions.some((a) => a.type === 'add' && a.item.kind === 'video'), 'only the line is added');
+
+  // another line in its place, no one in the picture: the restyled one makes way
+  const again = restyle({ text: 'priorities', style: 'slam' }) as typeof plan;
+  const mineAt = blocksOf(again.actions, state)[0]!;
+  const old = { ...state.items.find((i) => i.kind === 'text')!, id: 'date', props: { text: 'Goa, 2026', fontSize: 80 }, startFrame: again.from, durationInFrames: again.to - again.from, transform: { x: 0, y: (mineAt.centre - 0.5) * 100 } } as TimelineItem;
+  const out = await layRestyled({ ...state, items: [...state.items, old] }, assets, again, async () => ({ people: [], hands: [], pixels: null }));
+  assert.match(out.join('; '), /1 line moved off another line/);
+  assert.notEqual(blocksOf(again.actions, state)[0]!.centre, mineAt.centre);
+  assert.equal(old.transform!.y, (mineAt.centre - 0.5) * 100);
+  // the finder failing does not lose the restyle
+  assert.deepEqual(await layRestyled(state, assets, restyle({ text: 'priorities', style: 'slam' }) as typeof plan, async () => { throw new Error('no detector'); }), []);
+}
 console.log('restyleTextTool: ok');

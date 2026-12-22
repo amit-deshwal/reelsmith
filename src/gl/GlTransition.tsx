@@ -19,6 +19,7 @@ import { fullFrameMask } from './personMask';
 import { trackMaskFrame, usePersonMattes } from './personMatteTrack';
 import { sourceFrameAt } from '../editor/sourceLimit';
 import { portalUniforms } from '../reelsmith/portalSubject';
+import { placeLikeClip } from '../reelsmith/transitionPlacement';
 import { offthreadTrimBefore, offthreadVideoTransparent, useRuntimeVideoDecoder, type ServerVideoDecoder } from '../editor/serverVideoDecoder';
 
 // One GLSL transition window straddling the cut from R to R+L. A muted,
@@ -86,11 +87,13 @@ function drawMediaFrame(
   item: TimelineItem,
   backgroundFill: boolean,
   opacity: number,
+  clipFrame: number,
 ): void {
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   ctx.save();
   ctx.globalAlpha = opacity;
   if (!backgroundFill) {
+    placeLikeClip(ctx, item, clipFrame);
     drawPlaced(ctx, el, fit);
     ctx.restore();
     return;
@@ -103,6 +106,7 @@ function drawMediaFrame(
   ctx.restore();
   ctx.save();
   ctx.filter = `brightness(${filters?.brightness ?? 1}) contrast(${filters?.contrast ?? 1}) saturate(${filters?.saturate ?? 1}) blur(${filters?.blur ?? 0}px)`;
+  placeLikeClip(ctx, item, clipFrame);
   drawPlaced(ctx, el, 'contain');
   ctx.restore();
   ctx.restore();
@@ -294,6 +298,7 @@ export function GlTransition({ type, direction, L, windowStart, outgoing, incomi
           outgoing,
           outgoingBackgroundFill,
           outgoingOpacity,
+          absoluteFrame - outgoing.startFrame,
         );
         drawMediaFrame(
           incomingContext,
@@ -302,12 +307,16 @@ export function GlTransition({ type, direction, L, windowStart, outgoing, incomi
           incoming,
           incomingBackgroundFill,
           incomingOpacity,
+          absoluteFrame - incoming.startFrame,
         );
         const savedFrame = wantsMask && matteTrack
           ? trackMaskFrame(matteTrack, outgoingSourceSec, width, height, (c, atlas, rect) => {
             // placed as drawPlaced places the picture (centred, the clip's fit)
             const scale = fit === 'cover' ? Math.max(c.canvas.width / rect.w, c.canvas.height / rect.h) : Math.min(c.canvas.width / rect.w, c.canvas.height / rect.h);
+            c.save();
+            placeLikeClip(c, outgoing, absoluteFrame - outgoing.startFrame);
             c.drawImage(atlas, rect.x, rect.y, rect.w, rect.h, (c.canvas.width - rect.w * scale) / 2, (c.canvas.height - rect.h * scale) / 2, rect.w * scale, rect.h * scale);
+            c.restore();
           })
           : null;
         const maskFrame = wantsMask ? (savedFrame && savedFrame !== 'loading' ? savedFrame : maskProvider ? maskProvider.frameFor(staging.out) : null) : undefined;

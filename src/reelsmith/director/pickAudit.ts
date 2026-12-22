@@ -39,13 +39,78 @@ export function stretchOf(features: ClipFeatures, inFrame: number, frames: numbe
   return covered ? { sharpness: sharpness / covered, exposure: exposure / covered, motion: motion / covered } : null;
 }
 
-/** The best stretch of a clip that is `frames` long and sharp and well exposed, by start frame; null when none beats `than`. */
-export function betterStretch(features: ClipFeatures, frames: number, than: number): { inFrame: number; quality: number } | null {
+/** A window whose mean picture is this dark is not "lit", whatever its exposure score: strobes swing it from frame to
+ *  frame (the Goa club's #16@33.8, luma 0.09, was named as the lit moment to use). */
+const BLACK_LUMA = 0.12;
+
+/** Nothing to see in this window. */
+const darkWindow = (w: WindowFeatures) => w.exposure < UNSEEN_EXPOSURE || (!!w.color && w.color.luma < BLACK_LUMA);
+
+/** How much of a shot has nothing to see (0..1), by the windows it overlaps. */
+export function darkShare(features: Pick<ClipFeatures, 'windows'>, from: number, frames: number): number {
+  let covered = 0, dark = 0;
+  for (const w of features.windows) {
+    const overlap = Math.min(from + frames, w.endFrame) - Math.max(from, w.startFrame);
+    if (overlap > 0) { covered += overlap; if (darkWindow(w)) dark += overlap; }
+  }
+  return covered ? dark / covered : 0;
+}
+
+/**
+ * The shot the reel ends on goes black: over 40% of it, or half of its last 0.75 s, which is what the viewer is left with.
+ * Its average hides that (run 4 closed on #17@18.9, "lit", and its last frame was nearly black). Against the frames of
+ * every 3.84 s stretch of the 26 Goa clips this finds 176 of 199 such stretches, and is wrong only on night clips.
+ */
+export function endsDark(features: Pick<ClipFeatures, 'windows'>, from: number, frames: number, fps: number): boolean {
+  const tail = Math.min(frames, Math.round(0.75 * fps));
+  return darkShare(features, from, frames) >= 0.4 || darkShare(features, from + frames - tail, tail) >= 0.5;
+}
+
+/** The light swings around this moment (a club strobe): bright and dim windows within a second or so of it. */
+export function strobes(features: Pick<ClipFeatures, 'windows'>, from: number, fps: number): boolean {
+  const near = features.windows.filter((w) => w.endFrame > from - fps && w.startFrame < from + 1.5 * fps);
+  const lumas = near.flatMap((w) => (w.color ? [w.color.luma] : []));
+  if (!lumas.length) return false;
+  const low = Math.min(...lumas);
+  return Math.max(...lumas) - low > 0.1 && (low < 0.25 || near.some(darkWindow));
+}
+
+/** For a small move of a shot's start (action fitting): a start that would turn a lit shot nearly black is refused.
+ *  Reads the clip as the build has it (its windows' exposure); windows without one are not judged. */
+export function staysLit(clip: { windows: ReadonlyArray<{ startFrame: number; endFrame: number; exposure?: number }> } | undefined, from: number, frames: number): (start: number) => boolean {
+  const lit = (s: number) => {
+    let covered = 0, sum = 0;
+    for (const w of clip?.windows ?? []) {
+      const overlap = Math.min(s + frames, w.endFrame) - Math.max(s, w.startFrame);
+      if (overlap > 0 && w.exposure !== undefined) { covered += overlap; sum += w.exposure * overlap; }
+    }
+    return !covered || sum / covered >= UNSEEN_EXPOSURE;
+  };
+  return lit(from) ? lit : () => true;
+}
+
+/**
+ * The best stretch of a clip that is `frames` long and sharp and well exposed, by start frame; null when none beats `than`.
+ * The whole stretch is judged, not the window it was found in: a club strobe is lit for a quarter of a second, and
+ * #16@33.8 was named as lit for a half-second shot that began in the black before it (it then opened the first build of
+ * run 1, "a murky, nearly black selfie"). `ok` may refuse a start.
+ */
+export function betterStretch(features: ClipFeatures, frames: number, than: number, ok: (inFrame: number) => boolean = () => true): { inFrame: number; quality: number } | null {
+  const end = Math.max(0, ...features.windows.map((w) => w.endFrame));
   let best: { inFrame: number; quality: number } | null = null;
   for (const w of features.windows) {
-    if (w.endFrame - w.startFrame < Math.min(frames, 12) || w.text) continue;
-    const q = quality(w);
-    if (q >= than + BETTER_BY && (!best || q > best.quality)) best = { inFrame: Math.max(0, Math.min(w.startFrame, w.endFrame - frames)), quality: q };
+    for (const start of new Set([w.startFrame, Math.max(0, w.endFrame - frames)])) {
+      const len = Math.min(frames, end);
+      if (start + len > end) continue;
+      const over = features.windows.filter((x) => x.endFrame > start && x.startFrame < start + len);
+      // no burned-in text in it, and not black where it cuts in
+      if (over.some((x) => x.text || (x.startFrame <= start && darkWindow(x))) || !ok(start)) continue;
+      if (quality(stretchOf(features, start, len)!) < than + BETTER_BY) continue;
+      // the best is the one with the most to see: a black part shows nothing, however sharp the analysis reads its noise
+      const share = (x: WindowFeatures) => Math.min(start + len, x.endFrame) - Math.max(start, x.startFrame);
+      const q = over.reduce((n, x) => n + (darkWindow(x) ? 0 : quality(x) * share(x)), 0) / over.reduce((n, x) => n + share(x), 0);
+      if (q >= than && (!best || q > best.quality)) best = { inFrame: start, quality: q };
+    }
   }
   return best;
 }
@@ -94,10 +159,8 @@ export function auditPicks(r: PickAuditInput): PickFinding[] {
 export function strongLeftOut(
   features: ReadonlyMap<string, ClipFeatures>, usedIds: ReadonlySet<string>, usedShots: readonly UsedShot[], fps: number,
 ): Array<{ assetId: string; score: number; atSec: number }> {
-  const best = (f: ClipFeatures) => f.windows.filter((w) => !w.text).reduce<{ score: number; start: number } | null>((b, w) => {
-    const score = quality(w);
-    return !b || score > b.score ? { score, start: w.startFrame } : b;
-  }, null);
+  // over a second, so one flash of a strobe does not make a black clip the best lit (Goa #15 scored 0.97, 85% black)
+  const best = (f: ClipFeatures) => { const b = betterStretch(f, Math.round(fps), 0); return b && { score: b.quality, start: b.inFrame }; };
   // how good the reel's own shots are: the median of its used stretches
   const usedScores = usedShots.flatMap((s) => {
     const f = features.get(s.assetId);

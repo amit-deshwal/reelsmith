@@ -2,7 +2,7 @@
 // Each line of the story (or each part of the treatment) becomes a vector; the nearest frames of the numbered clips come
 // back as ready-to-use "#n@seconds" references. Read-only: it changes nothing on the timeline.
 import type { AgentContext } from '../../agent/context';
-import { searchMoments, showsOf, type FrameVector } from '../director/shotSearch';
+import { isMomentary, searchMoments, showsOf, type FrameVector } from '../director/shotSearch';
 import { anySoundQuery, heardShots, type HeardClip } from '../director/heardSearch';
 import { directorSession } from '../director/directorSession';
 import { directorVisuals } from './directorTools';
@@ -22,8 +22,12 @@ export async function findShots(args: Record<string, unknown>, ctx: AgentContext
   // stage 1 itself passes the clips it has just read, as `heardClips`)
   const heardClips = Array.isArray(args.heardClips) ? args.heardClips as HeardClip[] : sessionHeardClips(ctx, visual.map((a) => a.id));
   const byEar = (query: string) => { const heard = heardShots(query, heardClips, limit); return heard.length ? { heard } : {}; };
+  // an action over in a moment: a still shows the place, and a splash is a swim as often as a jump (the Goa pool clip #18
+  // has five splashes and no jump)
+  const unconfirmed = (query: string, seen: boolean, heard: boolean) => (isMomentary(query) && (seen || heard)
+    ? { unseen: `the ${seen ? 'place matches' : 'sound matches'}, the action is not confirmed (${seen ? 'stills only' : 'by ear only'}${seen && heard ? '; the sound does not prove it either' : ''}): unless a sheet cell shows it happening, do not build the signature or a line on it` } : {});
   const earOnly = (why: string) => (anySoundQuery(queries) && queries.some((q) => heardShots(q, heardClips, 1).length)
-    ? { results: queries.map((query) => ({ query, shots: [], ...byEar(query) })), note: `${why} Only what is heard is answered: "heard" refs start just before the sound.` }
+    ? { results: queries.map((query) => { const ear = byEar(query); return { query, shots: [], ...ear, ...unconfirmed(query, false, !!ear.heard) }; }), note: `${why} Only what is heard is answered: "heard" refs start just before the sound.` }
     : { error: `${why} Pick from the shot log and the contact sheets.` });
   if (!deps.semantic) return earOnly('The visual model is not available here.');
   const found = await deps.semantic(projectId(ctx), visual, queries.map((q) => q.slice(0, MAX_QUERY_CHARS))).catch(() => null);
@@ -44,7 +48,8 @@ export async function findShots(args: Record<string, unknown>, ctx: AgentContext
       const ear = byEar(query);
       return {
         query,
-        shots: hits.map((h) => ({ ref: `#${number.get(h.assetId)}@${h.atSec}`, shows: showsOf(h.match), match: h.match })),
+        shots: hits.map((h) => { const shows = showsOf(h.match); return { ref: `#${number.get(h.assetId)}@${h.atSec}`, shows: shows === 'sure' && isMomentary(query) ? 'maybe' : shows, match: h.match }; }),
+        ...unconfirmed(query, !!hits.length && showsOf(hits[0]!.match) !== 'weak', !!ear.heard),
         ...ear,
         ...(hits.length && showsOf(hits[0]!.match) === 'weak' && !ear.heard
           ? partial

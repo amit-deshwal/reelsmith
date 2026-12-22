@@ -63,6 +63,9 @@ async function serveR2Media(
   }
 }
 
+/** The browser closed the connection (a seek, a closed <video>); a failed file read has its own code (ENOENT, EIO). */
+const clientLeft = (error: unknown): boolean => ['ERR_STREAM_PREMATURE_CLOSE', 'ERR_STREAM_UNABLE_TO_PIPE'].includes(String((error as NodeJS.ErrnoException | null)?.code));
+
 function handleMediaRead(
   req: IncomingMessage,
   res: ServerResponse,
@@ -81,6 +84,7 @@ function handleMediaRead(
   if (!local) { void serveR2Media(name, req, res, logger, dependencies); return; }
   res.setHeader(MEDIA_AUTHORITY_HEADER, 'server');
   void serveDiskFile(req, res, local).catch((error: unknown) => {
+    if (clientLeft(error)) return; // Reelsmith: a player seeking or closing drops its request; the file read stops with it
     logger.error(`[media-dir] ${name}: ${error instanceof Error ? error.message : String(error)}`);
     if (!res.headersSent) sendError(res, 500, 'media read failed');
     else res.end();

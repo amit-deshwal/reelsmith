@@ -63,7 +63,8 @@ export const NOTIFICATION_CODE = graphicComponent('PhoneNotification', String.ra
   const bh = fs * 4.2;
   const gap = fs * 0.5;
   const x = W * 0.5 - bw / 2;
-  const y0 = H * (tall ? 0.125 : 0.05);
+  // P.y: set after the build when the banners' own place is on someone's face (clearOfPeople.ts)
+  const y0 = H * (P.y != null && P.y >= 0 ? P.y : tall ? 0.125 : 0.05);
   const at = (i) => (i === 0 ? 0.1 : beatAt(i * every));
   const arrived = notes.map((_, i) => t - at(i));
   const list = notes.map((n, i) => {

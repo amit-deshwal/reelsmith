@@ -12,6 +12,7 @@ import { BOARDING_PASS_CODE, CAMCORDER_CODE, CHAPTER_BAR_CODE, HUD_STATS_CODE, L
 import { ANNOTATE_CODE, CHAT_BUBBLES_CODE, CONFETTI_CODE, COUNTDOWN_CODE, NOTIFICATION_CODE, STICKER_CODE, TYPE_STACK_CODE } from './graphicsSocial';
 import { CTA_ASKS, CTA_CARD_CODE, HANDLE_TAG_CODE } from './graphicsPromo';
 import { MAP_INTRO_CODE, TREK_ROUTE_CODE, TRIP_ROUTE_CODE } from './graphicsMap';
+import { chapterBand } from './lineBlocks';
 
 /** What a graphic knows when its sounds are placed: its words, params, length and beat clock (seconds from its start). */
 export interface GraphicTiming { items: string[]; params: Record<string, PlanValue>; total: number; beatSec: (b: number) => number; /** RS-1284: a map graphic's server-built props */ geo?: Record<string, unknown> }
@@ -284,6 +285,8 @@ export function buildGraphics(list: readonly PlanGraphic[], b: GraphicsBuild): v
     };
     // -1 is "its own place": leave it to the graphic
     for (const key of ['x', 'y']) if (n(params[key], 0) < 0) delete props[key];
+    // the chapter bars have the top strip: the tag goes under them
+    if (def.id === 'handle-tag' && props.y === undefined && placed.some((o) => o.g.graphic === 'chapter-bar' && o.start < end && o.end > start)) props.y = Math.round((chapterBand({ width: b.W, height: b.H }).y[1] + 0.012) * 1000) / 1000;
     if (def.id === 'type-stack') props.background = params.solid === true ? params.background : 'none';
     if (def.focus) {
       const f = b.focusAt(g.from, start + Math.round(b.fps * 0.3));

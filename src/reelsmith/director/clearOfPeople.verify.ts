@@ -29,7 +29,7 @@ assert.ok(c + half <= 0.55 - 0.02 + 1e-9, `clear above the selfie-taker's face a
 assert.ok(c - half >= 250 / 1920, 'inside the safe area');
 assert.equal(yOf(kept), -30, 'a line already clear of everyone stays');
 assert.equal(yOf(behind), 16, 'a line behind the person is laid across them on purpose');
-assert.deepEqual(calls, [2], 'one look per shot: the middle of the line, 1 s into the source plus 30 frames in');
+assert.deepEqual(calls, [1.5, 2.5], 'a look a second, spread over the line: 0.5 and 1.5 s into the shot, which starts 1 s into the source');
 
 // a head off to the side of a short line is not under it
 const short = line('t5', 'hi', 16);
@@ -60,7 +60,7 @@ assert.equal(pY(pinnedClear), 0.2, 'a placed line clear of everyone stays where 
 assert.equal(pY(other), 0.66, 'another motion graphic is not a line');
 
 // a line over a run of cuts sits on several shots: the heads of each are cleared, not only the longest shot's
-const second = { type: 'add', startFrame: 40, item: { id: 'v2', track: 'V1', kind: 'video', name: 'top', src: '/t', sourceAssetId: 'top', srcInFrame: 0, durationInFrames: 20, width: 1080, height: 1920 } } as unknown as AtomicAction;
+const second = { type: 'add', startFrame: 40, item: { id: 'v2', track: 'V1', kind: 'video', name: 'top', src: '/media/uploads/top.mov', sourceAssetId: 'top', srcInFrame: 0, durationInFrames: 20, width: 1080, height: 1920 } } as unknown as AtomicAction;
 const firstShot = { ...clip, item: { ...(clip as { item: object }).item, durationInFrames: 40 } } as unknown as AtomicAction;
 const both = [...assets, { id: 'top', src: '/media/uploads/top.mov', kind: 'video', width: 1080, height: 1920 }];
 const tall: FoundPerson = { x: 0.3, y: 0.1, w: 0.4, h: 0.8, score: 0.9, face: { x: 0.4, y: 0.14, w: 0.2, h: 0.12 } };
@@ -87,6 +87,36 @@ assert.match(jam.stuck[0]!, /"bro said it's a simple trek" at 0\.0 s covers a he
   assert.equal(r.moved, 1);
   assert.notEqual(yOf(hook), 16);
 }
+// 2026-12-22: punch captions draw themselves and were never moved: "BOYS NEVER SLEPT?" crossed the driver's eyes
+import { punchCaps, punchBox } from './punchCaps';
+const punch = (text: string, frames = 60) => { const out: AtomicAction[] = []; punchCaps.build({ W: 1080, H: 1920, fps: 30, start: 0, end: frames, beats: 4, beatFrame: (b: number) => b * 15, seed: 1, text, params: { kicker: '4:24 am' }, id: (...p: Array<string | number>) => p.join('-'), lane: () => 'T1', emit: (a: AtomicAction) => out.push(a), warn: () => {} } as never); return out[0]!; };
+const driver: FoundPerson = { x: 0.3, y: 0.3, w: 0.5, h: 0.7, score: 0.9, face: { x: 0.4, y: 0.36, w: 0.25, h: 0.14 } };
+const boxOf = (a: AtomicAction) => punchBox((a as { item: { props: object } }).item.props, 1080, 1920);
+const loud = punch('BOYS NEVER *SLEPT*?');
+assert.ok(boxOf(loud).centre + boxOf(loud).half > 0.36, 'its own place is on the face');
+assert.equal((await clearCaptionsOfPeople([clip, loud], assets, canvas, 30, async () => [driver])).moved, 1);
+const lb = boxOf(loud);
+assert.ok(lb.centre + lb.half <= 0.36 - 0.02 + 1e-9 || lb.centre - lb.half >= 0.5 + 0.02 - 1e-9, `clear of the driver's face (${(lb.centre - lb.half).toFixed(2)}-${(lb.centre + lb.half).toFixed(2)})`);
+assert.ok(lb.centre - lb.half >= 250 / 1920 - 1e-9, 'inside the safe area');
+const lp = (loud as unknown as { item: { props: { lines: Array<Array<{ w: string }>>; starts: number[]; text: string } } }).item.props;
+assert.deepEqual(lp.lines.flat().map((w) => w.w), ['BOYS', 'NEVER', 'SLEPT?'], 'every word kept, in order');
+assert.equal(lp.starts.length, 3);
+assert.equal(lp.text, lp.lines.map((l) => l.map((w) => w.w).join(' ')).join('\n'));
+
+// people who walk under a held line are seen: nobody at the middle of the shot, a face there at the end
+const held = punch('SAME TIME NEXT YEAR.', 90);
+const walksIn = async (shot: { sec: number }) => (shot.sec > 3 ? [driver] : []);
+assert.equal((await clearCaptionsOfPeople([clip, held], assets, canvas, 30, walksIn)).moved, 1);
+
+// no height is clear for the whole shot (a face low, then one high for a moment): the line goes where it covers least, and
+// the agent is told only when it still sits on someone
+const low: FoundPerson = { x: 0.2, y: 0.3, w: 0.6, h: 0.5, score: 0.9, face: { x: 0.2, y: 0.3, w: 0.6, h: 0.45 } };
+const high: FoundPerson = { x: 0.2, y: 0.1, w: 0.6, h: 0.2, score: 0.9, face: { x: 0.2, y: 0.08, w: 0.6, h: 0.1 } };
+const between = punch('SAME BOYS. SAME TIME NEXT YEAR.', 90);
+const least = await clearCaptionsOfPeople([clip, between], assets, canvas, 30, async (shot) => (shot.sec < 1.6 ? [low, high] : [low]));
+assert.equal(least.moved, 1);
+assert.deepEqual(least.stuck, []);
+assert.ok(boxOf(between).centre + boxOf(between).half < 0.36, `above the face that stays (${boxOf(between).centre.toFixed(2)})`);
 console.log('clearOfPeople.verify: ok');
 
 // Ghoradeshwar cave photo (2026-12-09): two rows of faces, the man in front's face ends at 0.648. With a 2% margin the
@@ -130,7 +160,7 @@ console.log('clearOfPeople.verify: ok');
 }
 // a photo stack: six photos dropped in under one line, the last held shortest; its head is looked at too
 {
-  const stack = [0, 1, 2, 3, 4, 5].map((k) => ({ type: 'add', startFrame: k * 10, item: { id: `ps${k}`, track: 'V1', kind: 'image', name: 'p', src: '/p', sourceAssetId: `p${k}`, durationInFrames: 120 - k * 10, width: 1080, height: 1920 } }) as unknown as AtomicAction);
+  const stack = [0, 1, 2, 3, 4, 5].map((k) => ({ type: 'add', startFrame: k * 10, item: { id: `ps${k}`, track: 'V1', kind: 'image', name: 'p', src: `/media/uploads/p${k}.jpg`, sourceAssetId: `p${k}`, durationInFrames: 120 - k * 10, width: 1080, height: 1920 } }) as unknown as AtomicAction);
   const photos = [0, 1, 2, 3, 4, 5].map((k) => ({ id: `p${k}`, src: `/media/uploads/p${k}.jpg`, kind: 'image', width: 1080, height: 1920 }));
   const top = line('stack', 'same time next Sunday?', -20);
   const r = await clearCaptionsOfPeople([...stack, top], photos, canvas, 30, async (shot: { src: string }) => (shot.src.includes('p5') ? [{ x: 0.3, y: 0.25, w: 0.4, h: 0.6, score: 0.9, face: { x: 0.42, y: 0.27, w: 0.16, h: 0.06 } }] : []));

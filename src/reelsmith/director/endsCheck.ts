@@ -6,6 +6,7 @@
 import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
 import type { PlanViolation } from './validatePlan';
 import type { ShotLogClip } from './shotLog';
+import { DOING, doingScore } from './posedHook';
 
 /** RS-1271 (5): a story that names a group of people ("the boys", "my gang", "with friends"). */
 export const NAMES_A_GROUP = /\b(boys|guys|gang|squad|crew|friends|girls|bros|homies|buddies|family|team|cousins)\b/i;
@@ -27,15 +28,21 @@ export interface EndsInput {
   /** clip numbers of the first part, in order, and of the last */
   hook: readonly number[];
   ending: readonly number[];
-  clips: ReadonlyArray<{ n: number; kind?: 'video' | 'image'; view?: boolean; someone?: boolean; soft?: boolean }>;
+  clips: ReadonlyArray<{ n: number; kind?: 'video' | 'image'; view?: boolean; someone?: boolean; soft?: boolean; doing?: number }>;
   story?: string;
   tone?: string;
 }
 
 const VIEW_WORD = '(?:sunrise|sunset|views?|sky|scenery|landscape|sea|beach|ocean|lake|valley|mountains?|waterfall|clouds|nature)';
+/** What starts or ends in "the trek starts at the beach": the day, not the reel. */
+const NOT_THE_DAY = String.raw`(?<!\b(?:trip|trek|hike|climb|walk|ride|road|trail|day|night|journey|holiday|vacation|drive|morning|evening|party|weekend|we|it all)\s)`;
+const PART_OF_REEL = '(?:shot|frame|clip|picture|scene|thing)';
+/** Asked of the reel, with a view named soon after (hookRepair.ts and posedHook.ts read their openings the same way): the
+ *  bare words turned the rule off for "our first trip to the beach", "the last day at the lake" and "close to the sea". */
+const asks = (verbs: string, order: string, nouns: string) => new RegExp(String.raw`(?:${NOT_THE_DAY}\b(?:${verbs})\s+(?:(?:it|this|the (?:reel|video|edit|cut))\s+)?(?:on|with|in|from|at the)\b|\b${order}(?=,? (?:(?:the|a|an|our|my) |${PART_OF_REEL}\b))|\b(?:${nouns})(?: ${PART_OF_REEL})?\s*(?::|=|(?:is|should be|must be|shows?|on|of|with)\b))[^.!?\n]{0,40}\b${VIEW_WORD}\b`, 'i');
 /** "open on the sunrise", "end with the view": the user's own call. */
-const ASKS_OPEN = new RegExp(`\\b(?:open|opens|opening|start|starts|starting|begin|begins|first|hook)\\b[^.!?\\n]{0,40}\\b${VIEW_WORD}\\b`, 'i');
-const ASKS_END = new RegExp(`\\b(?:end|ends|ending|finish|finishes|close|closes|closing|last)\\b[^.!?\\n]{0,40}\\b${VIEW_WORD}\\b`, 'i');
+const ASKS_OPEN = asks('open|opens|opening|start|starts|starting|begin|begins|beginning', 'first', 'hook|opening|opener');
+const ASKS_END = asks('end|ends|ending|finish|finishes|finishing|close|closes|closing', '(?<!\\bat )last', 'ending|closer|finale');
 
 /** Fewer clips of people than this and the footage is about the place. */
 const ENOUGH_PEOPLE = 2;
@@ -53,18 +60,21 @@ export function emptyEnds(r: EndsInput): { ends: Array<'hook' | 'ending'>; issue
   const open = view(r.hook[0]) && !ASKS_OPEN.test(story);
   const close = r.ending.length > 0 && r.ending.every(view) && !ASKS_END.test(story);
   if (!open && !close) return undefined;
+  // the hook-posed rule refuses a photo of people first when a clip shows them doing something: naming the photos here
+  // sent two runs of 2026-12-16 from this refusal straight into that one
+  const moving = r.clips.some((c) => (c.doing ?? 0) >= DOING) ? people.filter((n) => by.get(n)?.kind !== 'image') : [];
   const name = (ns: readonly number[]) => [...new Set(ns)].slice(0, 6).map((n) => `#${n}`).join(', ');
   return {
     ends: [...(open ? ['hook' as const] : []), ...(close ? ['ending' as const] : [])],
     issue: [open ? `the first picture is a view with nobody in it (#${r.hook[0]})` : '', close ? `the reel ends on views with nobody in them (${name(r.ending)})` : ''].filter(Boolean).join(', and '),
     fix: [
-      open ? `open on people doing something or reacting (${name(people)} show people) and let the view come after it` : '',
+      open ? `open on people doing something or reacting (${name(moving.length ? moving : people)} show people) and let the view come after it` : '',
       close ? `end on the people together (${name(people)}); the view can lead into it` : '',
     ].filter(Boolean).join('; '),
   };
 }
 
-type PlanEndsInput = { story?: string; tone?: string; clipNumber: (ref: string) => number | undefined; clips: ReadonlyArray<{ n: number; kind?: 'video' | 'image'; group?: boolean; view?: boolean; someone?: boolean; soft?: boolean }> };
+type PlanEndsInput = { story?: string; tone?: string; clipNumber: (ref: string) => number | undefined; clips: ReadonlyArray<{ n: number; kind?: 'video' | 'image'; group?: boolean; view?: boolean; someone?: boolean; soft?: boolean; doing?: number }> };
 
 /** The plan rules 'group' and 'ends' (one of them: a group shot at an end answers both). */
 export function planEndsViolations(plan: ReelPlan, input: PlanEndsInput): PlanViolation[] {
@@ -93,6 +103,6 @@ export function treatmentEnds(t: { story: string; tone: string; parts: readonly 
       return { issue: `the story names "${NAMES_A_GROUP.exec(t.story)![1]}" and neither the hook nor the ending shows them together`, fix: `put a group shot in the hook or the ending (${groups.slice(0, 6).map((n) => `#${n}`).join(', ')} show a group); a squad intro (freeze-intro, one per person) or ending on their faces makes it theirs` };
     }
   }
-  const e = emptyEnds({ hook, ending, story: t.story, tone: t.tone, clips: clips.map((c) => ({ n: c.n, kind: c.kind, view: isEmptyView(c), someone: showsSomeone(c) })) });
+  const e = emptyEnds({ hook, ending, story: t.story, tone: t.tone, clips: clips.map((c) => ({ n: c.n, kind: c.kind, view: isEmptyView(c), someone: showsSomeone(c), doing: doingScore(c) })) });
   return e && { issue: e.issue, fix: e.fix };
 }

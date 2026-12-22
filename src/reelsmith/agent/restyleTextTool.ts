@@ -8,6 +8,11 @@ import { resolveParams, tagLine } from '../director/assembleDirector';
 import { textStyleById, TEXT_STYLES } from '../director/moves';
 import { isClipTextStyle } from '../director/textStyles';
 import type { TextContext } from '../director/basicTextStyles';
+import type { ShotLooker } from '../captionPlace';
+import { clearCaptionsOfPeople } from '../director/clearOfPeople';
+import { layoutLines } from '../director/lineLayout';
+import { rememberLooks } from '../director/lookMemo';
+import type { Add, ShotAsset } from '../director/underLine';
 import { findMusicItem, readBeatGrid, timelineBeatFrames } from '../beatSnap';
 
 export interface RestyleArgs { text?: string; itemIds?: string[]; style: string; newText?: string; params?: Record<string, PlanValue> }
@@ -119,4 +124,25 @@ export function planRestyle(state: TimelineState, a: RestyleArgs, newId: () => s
   }
   if (behind && isClipTextStyle(style)) warnings.push('the line was behind the person; an in-picture style ignores that');
   return { actions, text, from, to, removed: line.items.filter(isLineItem).length, warnings };
+}
+
+/** Each picture is looked at once a session (the people detectors load on the first look). */
+const lookOnce = rememberLooks<Awaited<ReturnType<ShotLooker>>>(async (shot) => (await import('../peopleFinder')).lookAtShot(shot), (seen) => seen?.people, 48);
+
+/**
+ * The restyled line laid out as the build lays out its lines: off faces, off the other lines and graphics on screen with
+ * it, readable over its picture. Only this line moves. Changes plan.actions in place; returns notes for the agent. An
+ * in-picture style adds no items and is left alone, and so is a line behind the person.
+ */
+export async function layRestyled(state: TimelineState, assets: readonly ShotAsset[], plan: RestylePlan, look: ShotLooker = lookOnce): Promise<string[]> {
+  const mine = plan.actions.filter((a): a is Add => a.type === 'add');
+  if (!mine.length) return [];
+  const gone = new Set(plan.actions.flatMap((a) => (a.type === 'remove' ? [a.id] : [])));
+  const others = state.items.filter((i) => !gone.has(i.id) && !state.tracks?.[i.track]?.hidden).map((item) => ({ type: 'add', startFrame: item.startFrame, item }) as unknown as Add);
+  const canvas = { width: state.width, height: state.height };
+  const people = async (shot: Parameters<ShotLooker>[0]) => (await look(shot))?.people ?? [];
+  // the face pass moves every line it is given: it gets this one and the pictures
+  const pictures = others.filter((a) => a.item.kind === 'video' || a.item.kind === 'image' || (a.item.kind === 'motion-graphic' && Array.isArray(a.item.props?.windows)));
+  const clear = await clearCaptionsOfPeople([...pictures, ...mine], assets, canvas, state.fps, people);
+  return [...clear.stuck, ...clear.notes, ...await layoutLines([...others, ...mine], assets, canvas, state.fps, look, new Set(mine))];
 }

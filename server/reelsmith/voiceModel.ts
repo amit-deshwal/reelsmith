@@ -11,6 +11,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ffmpegBin } from '../media-binaries.ts';
+import { runModel, withModelLock } from './modelRun.ts';
 import { findUv } from './songStructure.ts';
 import { DEFAULT_STYLE, lineLang, scriptWordTimes, spokenText, toMs, VOICES, voiceOf, type VoiceModelStatus } from '../../shared/reelsmith/voiceScript.ts';
 
@@ -33,13 +34,12 @@ export function voiceModelInstalled(d = voiceModelDirs()): boolean {
 
 const env = (d: VoiceModelDirs) => ({ ...process.env, PYTHONNOUSERSITE: '1', HF_HOME: d.hf, RS_WHISPER_DIR: d.whisper, TOKENIZERS_PARALLELISM: 'false', PYTORCH_ENABLE_MPS_FALLBACK: '1' });
 
-function run(cmd: string, args: string[], opts: { env?: NodeJS.ProcessEnv; input?: string; timeoutMs?: number } = {}): Promise<string> {
+function run(cmd: string, args: string[], opts: { env?: NodeJS.ProcessEnv; timeoutMs?: number } = {}): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = execFile(cmd, args, { env: opts.env ?? process.env, timeout: opts.timeoutMs ?? 30 * 60_000, maxBuffer: 32 << 20 }, (error, stdout, stderr) => {
+    execFile(cmd, args, { env: opts.env ?? process.env, timeout: opts.timeoutMs ?? 30 * 60_000, maxBuffer: 32 << 20 }, (error, stdout, stderr) => {
       if (error) reject(new Error(`${basename(cmd)} failed: ${(stderr || error.message).trim().split('\n').filter((l) => !/warn/i.test(l)).slice(-3).join(' ')}`));
       else resolve(stdout);
     });
-    if (opts.input !== undefined) child.stdin?.end(opts.input);
   });
 }
 
@@ -81,7 +81,7 @@ export function installVoiceModel(d = voiceModelDirs()): Promise<void> {
     state.note = 'downloading the voices';
     for (const v of VOICES) await fetchSample(v, d);
     state.note = 'downloading the voice model (about 5 GB)';
-    await run(d.python, ['-I', SCRIPT], { env: env(d), input: JSON.stringify({ op: 'prepare' }), timeoutMs: 90 * 60_000 });
+    await runModel(d.python, ['-I', SCRIPT], { env: env(d), input: JSON.stringify({ op: 'prepare' }), timeoutMs: 90 * 60_000 });
     writeFileSync(join(d.root, 'installed.json'), JSON.stringify({ packages: VOICE_PACKAGES, model: MODEL, at: new Date().toISOString() }));
   })().catch((e: unknown) => { state.error = e instanceof Error ? e.message : String(e); throw e; })
     .finally(() => { state.installing = undefined; state.note = undefined; });
@@ -111,7 +111,7 @@ export function voiceoverName(lines: readonly SpeakLine[], style: string, gap: n
 }
 
 /** Speak the script into `outDir` (AAC in .m4a) with its line and word times; made once per script, voices and style. */
-export async function speakVoiceover(lines: readonly SpeakLine[], opts: { style?: string; gap: number; outDir: string }, d = voiceModelDirs()): Promise<SpokenVoiceover> {
+export async function speakVoiceover(lines: readonly SpeakLine[], opts: { style?: string; gap: number; outDir: string; signal?: AbortSignal }, d = voiceModelDirs()): Promise<SpokenVoiceover> {
   if (!voiceModelInstalled(d)) throw new Error('the voice model is not installed (Director box → Add a voiceover installs it)');
   const bad = lines.find((l) => !voiceOf(l.voice));
   if (bad) throw new Error(`unknown voice ${bad.voice}`);
@@ -138,7 +138,8 @@ export async function speakVoiceover(lines: readonly SpeakLine[], opts: { style?
         return { text, lang, style, sample: join(d.voices, `${l.voice}.wav`), cache: join(d.lines, sha({ text, voice: l.voice, style, MODEL })) };
       }),
     };
-    const stdout = await run(d.python, ['-I', SCRIPT], { env: env(d), input: JSON.stringify(req), timeoutMs: 15 * 60_000 });
+    // one model at a time on the machine; it ends when the caller gives up
+    const stdout = await withModelLock('big', (fd) => runModel(d.python, ['-I', SCRIPT], { env: env(d), input: JSON.stringify(req), timeoutMs: 15 * 60_000, fd, signal: opts.signal }), opts.signal);
     const r = JSON.parse(stdout.trim().split('\n').pop() ?? '{}') as TtsResult;
     if (!Array.isArray(r.lines) || r.lines.length !== lines.length) throw new Error('the voice model returned no lines');
     // encoded straight into the output folder (a rename across volumes would fail), then renamed into place

@@ -32,6 +32,9 @@ export function soundCheck(input: SoundCheckInput): SoundFinding[] {
     ...adds.filter((a) => a.item.kind === 'motion-graphic' || a.item.kind === 'text').map((a) => a.startFrame ?? 0),
     ...adds.filter((a) => typeof props(a).rsAccent === 'string').map((a) => a.startFrame ?? 0),
   ]);
+  // a graphic's own sounds (a sticker pops in, a bar completes) play on its movement, inside its time on screen. A sound the
+  // plan placed by hand is always a 'hit' (assembleDirector), so one that plays on nothing is still found
+  const graphics = adds.filter((a) => typeof props(a).rsGraphic === 'string').map((a) => [a.startFrame ?? 0, (a.startFrame ?? 0) + a.item.durationInFrames] as const);
   const near = (set: ReadonlySet<number> | readonly number[], f: number, d: number) => [...set].some((x) => Math.abs(x - f) <= d);
   // sound effects on nothing
   for (const a of adds) {
@@ -40,6 +43,8 @@ export function soundCheck(input: SoundCheckInput): SoundFinding[] {
     if (p.rsAt <= 0 || p.rsAt >= input.totalFrames) continue;
     // RS-1299: these play on a movement inside a shot, on purpose
     if (p.rsSfx === 'action' || p.rsSfx === 'thud') continue;
+    const at = p.rsAt;
+    if (p.rsSfx !== 'hit' && graphics.some(([from, to]) => at >= from && at < to)) continue;
     if (!near(visual, p.rsAt, MISS)) out.push({ at: sec(p.rsAt), issue: `the ${p.rsSfx} sound at ${sec(p.rsAt)} s plays on no cut, line or graphic`, fix: 'move the section sound to the beat its cut lands on, or drop it' });
   }
   // the drop: a cut or a hit must land on it

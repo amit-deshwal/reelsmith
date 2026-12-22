@@ -12,6 +12,9 @@ import { throwIfNormalizationAborted } from '../media-normalization-admission.ts
 
 const CANDIDATES = ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg'];
 let cached: Promise<string | null> | null = null;
+let fallbacks = 0;
+/** How many conversions failed on the media engine and went to the CPU path. */
+export const vtFallbacks = (): number => fallbacks;
 
 function filtersOf(ffmpeg: string): Promise<string> {
   return new Promise((resolve) => {
@@ -150,6 +153,7 @@ export async function encodeOnVideoToolbox(r: VtEncodeRequest): Promise<boolean>
     return true;
   } catch (error) {
     throwIfNormalizationAborted(r.signal);
+    fallbacks += 1;
     console.warn(`[normalize-media] VideoToolbox path failed (${error instanceof Error ? error.message.slice(0, 200) : String(error)}); using the CPU path`);
     await unlink(r.outputPath).catch(() => {});
     return false;

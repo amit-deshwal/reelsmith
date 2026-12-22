@@ -1,7 +1,8 @@
 // RS-1282: the faces in a clip, and the people across clips. ffmpeg decodes a frame about every second (upright, SDR,
 // long edge 1280), the rs-faces helper finds the faces and their five points with Apple Vision, each face is aligned to
 // a 112x112 crop and ArcFace (a local ONNX model, ~137 MB, downloaded once to ~/.reelsmith/faces) turns it into a
-// print. A clip's faces are cached by its path, size and change time; grouping them into people is shared math
+// print. A clip's faces are cached by its content, so a new project of the same clips does not read them again (they
+// were kept by path, and every import has a new one: 2026-12-22); grouping them into people is shared math
 // (shared/reelsmith/facePeople.ts). Names the user gives are kept in <profile>/people.json with each person's print, so
 // the same friends are named in the next project too.
 import { spawn } from 'node:child_process';
@@ -14,6 +15,7 @@ import { createInterface } from 'node:readline';
 import { ffmpegBin } from '../media-binaries.ts';
 import { HDR_TO_SDR_FILTERS, probeVideo } from '../media-normalization.ts';
 import { alignedCrop, CROP, findPeople, MIN_FACE, normalize, type ClipFaces, type FaceSeen, type PeopleResult } from '../../shared/reelsmith/facePeople.ts';
+import { contentKey } from './featureDiskCache.ts';
 import { facesHelper } from './facePeopleHelper.ts';
 import { loadSharp } from './depthMap.ts';
 import { frameJpeg } from './stillFrame.ts';
@@ -132,8 +134,7 @@ function readFrames(bin: string, file: string, hdr: boolean, step: number, count
 }
 
 const cacheFile = async (file: string) => {
-  const st = await stat(file);
-  const key = createHash('sha256').update(`${FACE_RULE}|${file}|${st.size}|${st.mtimeMs}`).digest('hex').slice(0, 24);
+  const key = createHash('sha256').update(`${FACE_RULE}|${await contentKey(file)}`).digest('hex').slice(0, 24);
   return join(facesDir(), 'clips', `${key}.json`);
 };
 

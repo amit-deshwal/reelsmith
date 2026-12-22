@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { coveredBands, fitTextInSafeWidth, lintSafeZone, safeAreaFor, safeRect } from './safeZone';
+import { coveredBands, fitTextInSafeWidth, lintSafeZone, safeAreaFor, safeRect, textBox } from './safeZone';
 
 const canvas = { width: 1080, height: 1920 };
 const r = safeRect(canvas);
@@ -50,5 +50,8 @@ assert.ok(Number(long.props.fontSize) < 80);
 const fine = t('ok', 'Hello', 0);
 assert.equal(fitTextInSafeWidth(fine, canvas), fine, 'a line already inside is untouched');
 assert.equal(fitTextInSafeWidth(wide, { width: 1920, height: 1080 }), wide, 'no zones in landscape');
+
+// Baskerville capitals run wide
+assert.ok(textBox(t('b', 'SUNDAY', 0, { fontFamily: 'Libre Baskerville', fontSize: 132 }), canvas).w > 640);
 
 console.log('safeZone.verify: ok');

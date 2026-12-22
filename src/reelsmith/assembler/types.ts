@@ -44,7 +44,7 @@ export interface AssemblyClip {
   /** Scored source windows and hard cuts, retained for duration-aware placement. */
   sourceAnalysis?: {
     minShotFrames: number;
-    windows: Array<{ startFrame: number; endFrame: number; score: number; focusRect?: FocusRect; speech?: boolean; level?: number; text?: boolean; color?: ShotColor }>;
+    windows: Array<{ startFrame: number; endFrame: number; score: number; focusRect?: FocusRect; exposure?: number; speech?: boolean; level?: number; text?: boolean; color?: ShotColor }>;
     shotBoundariesFrame: number[];
     /** M12: the clip's motion at each sample, so a shot holds a whole action */
     motionCurve?: { hz: number; values: number[] };

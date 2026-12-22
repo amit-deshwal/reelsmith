@@ -63,18 +63,26 @@ export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
   {
     name: 'reels_director_treatment',
     description: [
-      'Director stage 2, before any plan: decide what the reel is. Give two different concepts and pick one, the tone, the hero shots, the arc',
+      'Director stage 2, before any plan: decide what the reel is. Give two different concepts and pick one, its spine, the tone, the hero shots, the arc',
       'on the song (parts with role, beats, move, clips and the line each carries), one signature moment and a small kit from the menu in the',
-      'reels-director skill (text styles, transitions, effects, graphics, look). Returns findings (a slow hook, a plain arc, a style that fights',
-      'the tone, a drop that lands on nothing, words the user did not write), the full catalogue entries with params for the kit, and how to',
+      'reels-director skill (text styles, transitions, effects, graphics, look). Returns findings, the full catalogue entries with params for the kit, and how to',
       'write the plan. Changes nothing. With only `lookup` (ids), returns those catalogue entries.',
     ].join(' '),
     input_schema: {
       type: 'object',
       properties: {
         story: { type: 'string', description: "The user's story, in their words." },
-        concepts: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, idea: { type: 'string', description: 'One or two sentences: the angle, the feel, how it opens and lands.' } }, required: ['name', 'idea'] }, description: 'At least two genuinely different concepts.' },
+        concepts: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, idea: { type: 'string', description: 'One sentence: the angle and the feel.' } }, required: ['name', 'idea'] }, description: 'At least two genuinely different concepts.' },
         chosen: { type: 'number', description: 'Index of the concept you direct.' },
+        spine: {
+          type: 'object', description: 'The one idea; parts count from 0.',
+          properties: {
+            idea: { type: 'string', description: 'One sentence true only of this footage: not the places in order.' },
+            turn: { type: 'object', properties: { part: { type: 'number' }, what: { type: 'string' } }, required: ['part', 'what'] },
+            payoff: { type: 'object', description: 'What answers the hook, in the last two parts.', properties: { part: { type: 'number' }, what: { type: 'string' } }, required: ['part', 'what'] },
+          },
+          required: ['idea'],
+        },
         tone: { type: 'string', enum: ['epic', 'royal', 'hype', 'playful', 'funny', 'emotional', 'calm', 'nostalgic', 'romantic', 'moody'] },
         heroes: { type: 'array', items: { type: 'string' }, description: 'The 3-6 best shots from the shot log and sheets ("#5@12").' },
         parts: {
@@ -84,8 +92,8 @@ export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
             type: 'object',
             properties: {
               role: { type: 'string', enum: ['hook', 'build', 'journey', 'drop', 'peak', 'payoff', 'ending'] }, beats: { type: 'number' }, move: { type: 'string' },
-              clips: { type: 'array', items: { type: 'string' } }, line: { type: 'string', description: 'The words on screen in this part, if any.' }, idea: { type: 'string' },
-              purpose: { type: 'string', description: 'Why the part exists: what the viewer knows or feels after it that they did not before.' },
+              clips: { type: 'array', items: { type: 'string' } }, line: { type: 'string', description: 'The words on screen in this part, if any.' },
+              purpose: { type: 'string', description: 'What the viewer knows or feels after it that they did not before, under ten words.' },
             },
             required: ['role', 'beats', 'move'],
           },
@@ -96,7 +104,7 @@ export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
         effects: { type: 'array', items: { type: 'string' }, description: 'Effect ids you mean to use (few).' },
         graphics: { type: 'array', items: { type: 'string' }, description: 'Graphic ids for what the story names.' },
         look: { type: 'string', description: 'A look id, or leave it out for the footage as shot.' },
-        quoteUser: { type: 'boolean', description: 'True only when the user asked for their own words as the lines ("use my words", a caption they wrote). Otherwise you write the lines; quoted phrases in the brief may be used as written.' },
+        quoteUser: { type: 'boolean', description: 'True only when the user asked for their own words as the lines ("use my words", a caption they wrote).' },
         shotList: { type: 'boolean', description: 'True when the user gave a shot list (timed shots with their own lines): it is built as written (references/shotlist.md). Detected from the story when it has three or more timed shots.' },
         styleGuide: {
           type: 'object', description: 'Required with a reference reel: what you learned from it, in concrete words.',

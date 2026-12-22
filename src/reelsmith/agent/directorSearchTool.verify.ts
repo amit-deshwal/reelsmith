@@ -59,4 +59,25 @@ assert.match((await call({ queries: ['x'] }, { api: {} as never }) as { error: s
 assert.match((await call({ queries: ['x'] }, { api: {} as never, semantic: async () => null }) as { error: string }).error, /not installed/);
 const empty = { getDoc: () => ({ assets: [asset('song', 'audio')] }), getProjectId: () => 'p-empty', getState: () => ({ fps: 30, items: [] }) } as unknown as AgentContext;
 assert.match((await execReelsTool('reels_find_shots', { queries: ['x'] }, empty, deps) as { error: string }).error, /No clips/);
+// 2026-12-22: a still cannot tell a jump from people standing in the pool, so an action is never "sure"
+{
+  vectorOf['jumping into the lake'] = [1, 0, 0];
+  const act = await call({ queries: ['jumping into the lake', 'a calm lake'] });
+  assert.equal(act.results[0].shots[0].shows, 'maybe');
+  assert.match(act.results[0].unseen, /action is not confirmed/);
+  assert.equal(act.results[1].shots[0].shows, 'sure');
+  assert.equal(act.results[1].unseen, undefined);
+}
+// a splash heard is a swim as often as a jump: it does not lift the warning, nor stand in for it when the stills say no
+{
+  const heardClips = [{ n: 1, features: { sounds: [{ tag: 'splash', from: 4, to: 5, peak: 0.8 }] } }];
+  vectorOf['jumping into a volcano'] = [0.3, 0.3, 0.3, 1];
+  const r = await call({ queries: ['jumping into the lake', 'jumping into a volcano'], heardClips });
+  assert.equal(r.results[0].heard.length, 1);
+  assert.match(r.results[0].unseen, /the sound does not prove it either/);
+  assert.equal(r.results[1].shots[0].shows, 'weak');
+  assert.match(r.results[1].unseen, /by ear only/);
+  const deaf = await call({ queries: ['jumping into the lake'], heardClips }, { api: {} as never });
+  assert.match(deaf.results[0].unseen, /by ear only/);
+}
 console.log('directorSearchTool.verify: ok');

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { VisualGeometryAsset } from '../geometry/visual-geometry';
-import { analyzeSubjects, mergeSubjectFeatures } from './subjectFeatures';
+import { analyzeSubjects, geometryId, mergeSubjectFeatures } from './subjectFeatures';
 import { scoreWindow, type ClipFeatures } from './assembler/scoring';
 
 const features: ClipFeatures = { assetId: 'a', dHash: '0123456789abcdef', windows: [0, 60].map((startFrame) => ({
@@ -23,4 +23,9 @@ const badBox = mergeSubjectFeatures(features, { ...geometry, segments: [{ ...geo
 assert.equal(badBox.windows[0]!.face, 0);
 assert.equal(await analyzeSubjects({ id: 'a', name: 'a', src: '/media/uploads/a.mp4', kind: 'video', durationInFrames: 120 }), null,
   'headless runs keep working without browser inference');
+// a new project of the same clip finds its faces: kept under the file's content, not the project's asset id
+const hash = 'ab'.repeat(32);
+assert.equal(geometryId({ id: 'one', sourceContentHash: hash }), geometryId({ id: 'two', sourceContentHash: hash.toUpperCase() }));
+assert.notEqual(geometryId({ id: 'one', sourceContentHash: hash }), geometryId({ id: 'one', sourceContentHash: 'cd'.repeat(32) }));
+assert.equal(geometryId({ id: 'one' }), 'one', 'a file whose content is not known keeps its own id');
 console.log('subjectFeatures.verify: ok');

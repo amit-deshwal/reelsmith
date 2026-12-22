@@ -6,7 +6,11 @@ import {
   wordsCheck, type QaDeps,
 } from './qaReport';
 import { REELS_CAPTION_STYLES } from './captionStyles';
-import { longShots, safeCheck, STILL_QUARTER, stillCheck, stillNote, stillSpans } from './qaReport';
+import type { PlanValue } from '../../shared/reelsmith/directorPlan';
+import { resolveParams, tagLine } from './director/assembleDirector';
+import { TEXT_STYLES } from './director/moves';
+import type { Add } from './director/underLine';
+import { facesCheck, longShots, safeCheck, STILL_QUARTER, stillCheck, stillNote, stillSpans } from './qaReport';
 
 const FPS = 30;
 const words = [
@@ -132,6 +136,44 @@ assert.match(none.checks.find((c) => c.id === 'words')!.detail, /no local model/
 // a long list of failures still fits in 2 KB
 qaReportStore.set({ ...none, checks: Array.from({ length: 30 }, (_, i) => ({ id: `X${i}`, status: i % 2 ? 'FAIL' as const : 'WARN' as const, detail: 'x'.repeat(200) })) });
 assert.ok(JSON.stringify(qaReportTool({}, clean)).length <= QA_REPORT_MAX_BYTES);
+
+// ---- lines of the text engine, punch captions and cards are checked with the build's own boxes ----
+{
+  const canvas = { width: 1080, height: 1920 };
+  const built = (id: string, text: string, from: number, to: number, given: Record<string, PlanValue> = {}) => {
+    const def = TEXT_STYLES.find((s) => s.id === id)!, out: Add[] = [];
+    def.build({ W: 1080, H: 1920, fps: FPS, start: from, end: to, beats: 8, beatFrame: (b) => from + Math.round(b * 15), seed: 1, text, params: resolveParams(def.params, given, '', []),
+      id: (...p) => p.join('-'), lane: (n) => `T${n + 1}`, emit: (a) => out.push(tagLine(a, 's1', text, id) as Add), warn: () => {} });
+    return out.map((a, i) => ({ ...a.item, id: `${id}${i}`, startFrame: a.startFrame ?? 0 }));
+  };
+  const reel = (items: object[]) => ({ fps: FPS, ...canvas, tracks: {}, items }) as never;
+  const punch = textBoxes(reel(built('punch-caps', 'BOYS NEVER *SLEPT*?', 0, 90)));
+  assert.equal(punch.length, 1);
+  const b = punch[0]!.box;
+  const eyes = { x: 0.4, y: (b.y + b.h / 2) / 1920 - 0.05, w: 0.25, h: 0.1 };
+  assert.match(facesCheck(punch, [[eyes]], canvas).detail, /over a face: title "BOYS NEVER/);
+  assert.equal(facesCheck(punch, [[{ ...eyes, y: 0.7 }]], canvas).status, 'PASS');
+  // a word a beat is looked at on its own shot; the shuffling title's letter states are one line, not thirty
+  assert.deepEqual(textBoxes(reel(built('words-on-beat', 'we never slept', 0, 60))).map((x) => x.text), ['WE', 'NEVER', 'SLEPT']);
+  assert.equal(textBoxes(reel(built('title-shuffle', 'GOA', 0, 90))).length, 1);
+  // deliberate places are not judged: behind the person, following something, a hidden track, an aimed marker
+  const line = built('slam', 'one more time', 0, 90)[0]!;
+  assert.equal(textBoxes(reel([line])).length, 1);
+  assert.equal(textBoxes(reel([{ ...line, props: { ...line.props, rsBehind: true } }])).length, 0);
+  assert.equal(textBoxes(reel([{ ...line, keyframes: { x: [{ frame: 0, value: 3 }] } }])).length, 0);
+  assert.equal(textBoxes({ ...(reel([line]) as object), tracks: { [line.track]: { hidden: true } } } as never).length, 0);
+  assert.equal(textBoxes(reel([{ ...line, props: { rsGraphic: 'annotate', items: ['him'] }, code: 'const Annotate = 1' }])).length, 0);
+  // a card is checked against faces, not against the safe area (its panel is wider by design)
+  const pass = textBoxes(reel([{ ...line, code: 'const BoardingPass = 1', props: { rsGraphic: 'boarding-pass', items: ['Delhi', 'Goa'] } }]));
+  assert.deepEqual(pass.map((x) => x.kind), ['graphic']);
+  assert.equal(facesCheck(pass, [[{ x: 0.4, y: 0.58, w: 0.2, h: 0.08 }]], canvas).status, 'FAIL');
+  assert.equal(safeCheck(pass, canvas).status, 'PASS');
+  // a line dragged on the canvas is judged where it is
+  const dragged = textBoxes(reel([{ ...line, transform: { x: 0, y: -45 } }]));
+  assert.match(safeCheck(dragged, canvas).detail, /top/);
+  // no style fails the safe area in its own place (the title band is in Instagram's header strip on purpose, and always was reported)
+  for (const s of TEXT_STYLES) if (s.id !== 'top-band') assert.equal(safeCheck(textBoxes(reel(built(s.id, 'never slept', 0, 90))), canvas).status, 'PASS', `${s.id}: ${safeCheck(textBoxes(reel(built(s.id, 'never slept', 0, 90))), canvas).detail}`);
+}
 
 console.log('qaReport: ok');
 

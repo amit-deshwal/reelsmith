@@ -5,6 +5,7 @@
 import type { AssemblyClip } from '../assembler/types';
 import { focusForRange } from '../titleClear';
 import { LIVELY, soundCover, soundWord } from '../../../shared/reelsmith/clipSounds';
+import { heardStretches } from './naturalPass';
 import { flips as turnsRound, flowEnd, subjectOnCanvas } from './shotFlow';
 
 /** Shots this short (seconds) are fast cuts, where eye trace matters. */
@@ -26,6 +27,21 @@ export interface ShotTrace {
   heard: Array<{ section: number; at: number; sound: string; peak: number }>;
   /** RS-1285: heard shots whose own sound is mostly music (a car stereo, the club): two songs at once under the song */
   musicHeard: Array<{ section: number; at: number }>;
+}
+
+/**
+ * The frames where a new shot starts. A cut is a new shot on the base lane (V2); a velocity or speed ramp splits one shot
+ * into rate segments that carry on in the same clip, which is not a cut.
+ */
+export function newShots(base: readonly TracedShot[], fps: number): number[] {
+  const cuts: number[] = [];
+  base.forEach((a, k) => {
+    const prev = base[k - 1]?.item;
+    const carriesOn = prev && base[k - 1]!.startFrame + prev.durationInFrames === a.startFrame && prev.sourceAssetId === a.item.sourceAssetId
+      && Math.abs((prev.srcInFrame ?? 0) + prev.durationInFrames * (prev.playbackRate ?? 1) - (a.item.srcInFrame ?? 0)) < fps * 0.5;
+    if (!carriesOn && cuts.at(-1) !== a.startFrame) cuts.push(a.startFrame);
+  });
+  return cuts;
 }
 
 /** Eye jumps at fast cuts and muted voices, over the base-lane shots in time order (`cuts`: frames where a new shot starts). */
@@ -85,7 +101,8 @@ export function traceShots(base: readonly TracedShot[], cuts: readonly number[],
     }
     // the loudest lively moment inside the shot, at least half a second of it on screen
     const m = moments.filter((x) => LIVELY.has(x.tag) && Math.min(s1, x.to) - Math.max(s0, x.from) >= 0.5).sort((x, y) => y.peak - x.peak)[0];
-    if (m) heard.push({ section, at: Math.round((a.startFrame / fps + Math.max(0, m.from - s0) / (a.item.playbackRate ?? 1)) * 10) / 10, sound: soundWord(m.tag), peak: m.peak });
+    // RS-1309: a splash too quiet to hear is not a missed moment (the build would not dip the song for it)
+    if (m && heardStretches(clipOf(a)?.sourceAnalysis, from, to, fps).spans.length) heard.push({ section, at: Math.round((a.startFrame / fps + Math.max(0, m.from - s0) / (a.item.playbackRate ?? 1)) * 10) / 10, sound: soundWord(m.tag), peak: m.peak });
   }
   return { eyeJumps, flips, voices, heard, musicHeard };
 }

@@ -28,6 +28,14 @@ assert.deepEqual(emptyEnds({ hook: [11], ending: [10], clips: marks, story: 'ope
 assert.equal(emptyEnds({ hook: [9], ending: [10], clips: marks, story: 'our trek. End with the view from the top' }), undefined);
 assert.equal(emptyEnds({ hook: [11], ending: [10], clips: marks.map((c) => ({ ...c, someone: c.n === 1 })) }), undefined, 'one clip of people: a reel about the place');
 
+// the user's own call names the reel's opening or ending; the bare words are about the day
+{
+  const ends = (story: string) => emptyEnds({ hook: [11], ending: [10], clips: marks, story })?.ends ?? [];
+  for (const s of ['our first trip to the beach', 'the trek starts at the beach', 'we begin with a drive to the lake', 'the last day at the lake', 'we stayed close to the sea', 'at last the mountains', 'the day ends with a sunset swim', 'give it a strong hook. Lots of sea']) assert.deepEqual(ends(s), ['hook', 'ending'], s);
+  for (const s of ['start the reel on the beach', 'first the sunrise, then us', 'use the beach. Opening shot: the sea', 'the hook should be the waterfall', 'open with a drone view']) assert.deepEqual(ends(s), ['ending'], s);
+  for (const s of ['finish on the sunset', 'last shot is the lake', 'the ending: the sea at night', 'close it with the view', 'last, the sunset']) assert.deepEqual(ends(s), ['hook'], s);
+}
+
 const plan = (a: string[], b: string[]): any => ({ version: 1, ratio: '9:16', sections: [{ move: 'cut', clips: a }, { move: 'hold', clips: b }] });
 const input = { clips: marks, clipNumber: (r: string) => Number(/^#(\d+)/.exec(r)?.[1]), story: 'make a reel of our Ghorawadeshwar trek' };
 assert.deepEqual(planEndsViolations(plan(['#11@2'], ['#10']), input).map((x) => [x.rule, x.sections]), [['ends', [0, 1]]]);

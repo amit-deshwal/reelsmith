@@ -20,8 +20,8 @@ export function doingScore(c: Pick<ShotLogClip, 'kind' | 'tags'>): number {
   return DOING_TAGS.reduce((n, t) => n + (c.tags!.scores[t] ?? 0), 0);
 }
 
-/** "start with the group photo", "open on our selfie": the user's own call. */
-const ASKS_PHOTO = /\b(?:open|opens|opening|start|starts|starting|begin|begins|first|hook)\b[^.!?\n]{0,40}\b(?:photos?|pics?|pictures?|selfies?|group shot)\b/i;
+/** "start with the group photo", "open on our selfie": the user's own call ("our first trip, photos and clips" is not). */
+const ASKS_PHOTO = /\b(?:open|opens|opening|start|starts|starting|begin|begins|first(?=,? (?:the|a|an|our|my|shot|frame|picture|thing)\b)|hook)\b[^.!?\n]{0,40}\b(?:photos?|pics?|pictures?|selfies?|group shot)\b/i;
 
 export interface PosedClip { n: number; kind?: 'video' | 'image'; someone?: boolean; doing?: number; seconds: number; features?: ShotLogClip['features']; /** RS-1307: blown up past 2x to fill the frame */ soft?: boolean }
 

@@ -144,7 +144,7 @@ export function toAssemblyClips(
       bestStartFrame: win?.startFrame,
       sourceAnalysis: {
         minShotFrames,
-        windows: f.windows.map((w) => ({ startFrame: Math.max(0, w.startFrame), endFrame: Math.min(c.durationInFrames, w.endFrame), score: scoreWindow(w, weights, shape), focusRect: w.focusRect, ...(w.speech ? { speech: true } : {}), ...(w.level !== undefined ? { level: w.level } : {}), ...(w.text ? { text: true } : {}), ...(w.color ? { color: w.color } : {}) }))
+        windows: f.windows.map((w) => ({ startFrame: Math.max(0, w.startFrame), endFrame: Math.min(c.durationInFrames, w.endFrame), score: scoreWindow(w, weights, shape), exposure: w.exposure, focusRect: w.focusRect, ...(w.speech ? { speech: true } : {}), ...(w.level !== undefined ? { level: w.level } : {}), ...(w.text ? { text: true } : {}), ...(w.color ? { color: w.color } : {}) }))
           .filter((w) => w.endFrame > w.startFrame).sort((a, b) => a.startFrame - b.startFrame),
         shotBoundariesFrame: [...(f.shotBoundariesFrame ?? [])],
         ...(f.motionCurve ? { motionCurve: f.motionCurve } : {}), ...(f.panCurve ? { panCurve: f.panCurve } : {}), ...(f.sounds?.length ? { sounds: f.sounds } : {}),

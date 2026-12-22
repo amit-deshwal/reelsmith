@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { toAssemblyClips } from '../assembler/scoring';
 import type { ClipFeatures, WindowFeatures } from '../assembler/scoring';
-import { auditPicks, betterStretch, stretchOf, strongLeftOut, type UsedShot } from './pickAudit';
+import { staysLit, auditPicks, betterStretch, stretchOf, strongLeftOut, type UsedShot, darkShare, endsDark, strobes } from './pickAudit';
 
 const fps = 30;
 const win = (startSec: number, endSec: number, sharpness: number, exposure = 0.7, motion = 0.3): WindowFeatures => ({
@@ -58,4 +59,49 @@ const left = strongLeftOut(features, new Set(['a', 'b', 'c']), used, fps);
 assert.deepEqual(left.map((l) => l.assetId), ['d'], 'the sharp, well-lit clip nobody used');
 assert.ok(left[0]!.score >= 0.72);
 assert.deepEqual(strongLeftOut(features, new Set(['a', 'b', 'c', 'd']), used, fps), [], 'nothing left out');
+// 2026-12-22: action fitting moved a lit club shot 0.4 s into black, and a strobe frame of luma 0.09 was named "lit"
+{
+  const f = { windows: [win(0, 2, 0.9, 0.8), win(2, 4, 0.9, 0.05)] };
+  assert.equal(staysLit(f, 0, fps)(fps), true);
+  assert.equal(staysLit(f, 0, fps)(2 * fps), false);
+  assert.equal(staysLit(f, 2 * fps, fps)(2 * fps + 5), true, 'a shot dark from the start may move');
+  assert.equal(staysLit(undefined, 0, fps)(9), true);
+  const strobe = { assetId: 's', dHash: '0', windows: [win(0, 2, 0.5, 0.05), { ...win(2, 4, 1, 0.8), color: { luma: 0.09 } }] } as never;
+  assert.equal(betterStretch(strobe, fps, 0.3), null);
+}
+// 2026-12-22: the build's clips carry each window's exposure. They did not, so staysLit judged nothing in a real build and
+// #17@19.8 was moved to 20.2 (exposure 0.07) in run 1's second fix
+{
+  const [built] = toAssemblyClips([{ assetId: 'c', name: 'c', src: '', kind: 'video', durationInFrames: 120 }], [{ assetId: 'c', dHash: '0'.repeat(16), windows: [win(0, 2, 0.9, 0.8), win(2, 4, 0.9, 0.05)] }], 10);
+  assert.equal(built!.sourceAnalysis!.windows[1]!.exposure, 0.05);
+  assert.equal(staysLit(built!.sourceAnalysis, 0, fps)(2 * fps), false);
+}
+// a strobe's lit quarter of a second is not a lit half second: the stretch that is lit all through is named, and no
+// stretch that opens on black
+{
+  const f = { assetId: 's', dHash: '0', windows: [win(0, 1, 0.6, 0.6), win(1, 2, 0.9, 0.02), win(2, 2.2, 1, 1), win(2.2, 3.2, 0.9, 0.02)] } as never;
+  assert.deepEqual(betterStretch(f, fps / 2, 0)?.inFrame, 0);
+  assert.equal(betterStretch(f, fps, 0.55), null, 'nothing else is lit for a second');
+  assert.equal(strongLeftOut(new Map([['s', f]]), new Set(), [], fps).length, 0, 'one flash does not make it a strong clip');
+}
+// run 4: the last shot is judged to its end, where its average reads as lit; a dip in the middle is not an ending
+{
+  const lit = (from: number, to: number, luma = 0.5) => ({ ...win(from, to, 0.9, 0.6), color: { luma } });
+  const f = (...windows: unknown[]) => ({ assetId: 'e', dHash: '0', windows }) as never;
+  const fades = f(lit(0, 3), lit(3, 4, 0.05));
+  assert.equal(darkShare(fades, 0, 4 * fps), 0.25);
+  assert.equal(endsDark(fades, 0, 4 * fps, fps), true, 'the last second is black');
+  assert.equal(endsDark(fades, 0, 3 * fps, fps), false, 'cut before the fade');
+  assert.equal(endsDark(f(lit(0, 1), lit(1, 2, 0.05), lit(2, 4)), 0, 4 * fps, fps), false, 'a dip in the middle');
+  assert.equal(endsDark(f(lit(0, 1), lit(1, 2.8, 0.05), lit(2.8, 4)), 0, 4 * fps, fps), true, 'dark for 45% of it');
+  // a caller may refuse a start: here the fading one is the sharpest
+  const two = f(lit(0, 3), lit(3, 4, 0.05), lit(4, 8, 0.4));
+  assert.ok(betterStretch(two, 4 * fps, 0.2, (x) => !endsDark(two, x, 4 * fps, fps))!.inFrame === 4 * fps);
+  assert.equal(betterStretch(two, 4 * fps, 0.2, () => false), null);
+  // steady dim light and a bright cut are no strobe; bright and black windows beside each other are
+  assert.equal(strobes(f(lit(0, 1, 0.46), lit(1, 2, 0.08), lit(2, 3, 0.46)), 0, fps), true);
+  assert.equal(strobes(f(lit(0, 1, 0.2), lit(1, 2, 0.24)), 0, fps), false);
+  assert.equal(strobes(f(lit(0, 1, 0.4), lit(1, 2, 0.6)), 0, fps), false);
+  assert.equal(strobes(f(lit(0, 1, 0.46), lit(1, 5, 0.46), lit(5, 6, 0.05)), 0, fps), false, 'the black is four seconds away');
+}
 console.log('pickAudit.verify: ok');

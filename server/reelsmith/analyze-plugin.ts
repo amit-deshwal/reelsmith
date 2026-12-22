@@ -35,15 +35,12 @@ import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
 import { resolveUploadFile, uploadDir, uploadNameOfSource } from '../media-dir.ts';
 import { readJsonBody, sendJson } from '../plugins/export-http.ts';
-import { detectDropBeat } from '../../src/reelsmith/assembler/drop.ts';
-import { analyzeBeats, beatsFromModel, decodeMono } from './beatDetect.ts';
-import { CHROMA_HOP_SEC, chromaFrames } from './songChroma.ts';
-import { songOnsets } from './songOnsets.ts';
+import { songGridOf } from './songGrid.ts';
 import { installVoiceModel, speakVoiceover, voiceModelStatus } from './voiceModel.ts';
 import { LINE_GAP, MAX_STYLE_CHARS, voiceOf } from '../../shared/reelsmith/voiceScript.ts';
 import { analyzeSongStructure, cachedStructure, installSongModel, songModelStatus, warmSongStructure } from './songStructure.ts';
 import { extractClipFeatures, extractReferenceCuts, speechShareOf } from './clipFeatures.ts';
-import { contentKey, readFeatures, writeFeatures } from './featureDiskCache.ts';
+import { contentKey, keptByContent, readFeatures, writeFeatures } from './featureDiskCache.ts';
 import { readFrameRate } from './mediaFps.ts';
 import { finalizeForInstagram } from './instagramFinalize.ts';
 import { upscaleAvailable, upscalePhoto } from './upscale.ts';
@@ -96,12 +93,15 @@ export function reelsmithAnalyzePlugin(): Plugin {
   return {
     name: 'reelsmith-analyze',
     configureServer(server) {
-      const route = (path: string, handler: (body: Record<string, unknown>) => Promise<unknown>) => {
+      const route = (path: string, handler: (body: Record<string, unknown>, gone: AbortSignal) => Promise<unknown>) => {
         server.middlewares.use(path, async (req, res) => {
           if (req.method !== 'POST') { sendJson(res, 405, { error: 'use POST' }); return; }
           try {
+            // `gone`: the page or the agent stopped waiting (it closed, or the run was cancelled); tests pass a bare response
+            const gone = new AbortController();
+            res.once?.('close', () => { if (!res.writableEnded) gone.abort(); });
             const body = (await readJsonBody(req)) as Record<string, unknown>;
-            sendJson(res, 200, { ok: true, ...(await handler(body ?? {}) as object) });
+            sendJson(res, 200, { ok: true, ...(await handler(body ?? {}, gone.signal) as object) });
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error);
             server.config.logger.error(`[reelsmith-analyze] ${message}`);
@@ -152,7 +152,7 @@ export function reelsmithAnalyzePlugin(): Plugin {
       route('/api/reelsmith/speech-share', async (body) => {
         const file = localFile(body.src);
         if (typeof file !== 'string') throw new Error(file.error);
-        return { share: await speechShareOf(file) };
+        return { share: await keptByContent('speech', file, ['clipFeatures.ts'], () => speechShareOf(file)) };
       });
       route('/api/reelsmith/reference-cuts', async (body) => {
         const file = localFile(body.src);
@@ -381,30 +381,12 @@ export function reelsmithAnalyzePlugin(): Plugin {
       route('/api/reelsmith/music-grid', async (body) => {
         const file = localFile(body.src);
         if (typeof file !== 'string') throw new Error(file.error);
-        const pcm = await decodeMono(file);
         // RS-1294: once the song model has analysed this song (the first read starts it), its sections, beats and bars
         const structure = cachedStructure(file);
         if (!structure) warmSongStructure(file);
-        const a = (structure?.beats && structure.downbeats ? beatsFromModel(pcm, structure.beats, structure.downbeats) : null) ?? analyzeBeats(pcm);
-        if (!a) return { grid: null };
-        const downbeatIndex = a.downbeatIndex;
-        const dropBeat = detectDropBeat(a.energyPerBeat, 4, 2, downbeatIndex);
-        return {
-          grid: {
-            bpm: a.bpm, beatTimesSec: a.beatTimesSec, beatsPerBar: 4, downbeatIndex,
-            durationSec: a.durationSec, loudestStartSec: a.loudestStartSec,
-            dropSec: dropBeat === null ? undefined : a.beatTimesSec[dropBeat],
-            // RS-1224: loudness per beat, for the director's song map (quiet and loud bars)
-            energyPerBeat: a.energyPerBeat.map((x) => Number(x.toPrecision(4))),
-            // RS-1278: harmony over time, for where the chorus repeats (the best part of the song)
-            chroma: { hopSec: CHROMA_HOP_SEC, frames: chromaFrames(pcm) },
-            // RS-1280: the song's real hits, for cuts on them (`on: "onsets"`)
-            onsets: songOnsets(pcm),
-            ...(structure ? { structure } : {}),
-          },
-        };
+        return { grid: await songGridOf(file, structure) };
       });
-      route('/api/reelsmith/voice-model', async (body) => {
+      route('/api/reelsmith/voice-model', async (body, gone) => {
         if (body.op === 'install') { void installVoiceModel().catch(() => undefined); return { status: voiceModelStatus() }; }
         if (body.op === 'speak') {
           const lines = (Array.isArray(body.lines) ? body.lines : []).flatMap((entry) => {
@@ -415,17 +397,17 @@ export function reelsmithAnalyzePlugin(): Plugin {
           if (!lines.length) throw new Error('no lines to speak (each needs text and a known voice)');
           const clamp = (v: unknown, r: { default: number; min: number; max: number }) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(r.max, Math.max(r.min, v)) : r.default);
           const style = typeof body.style === 'string' && body.style.trim() ? body.style.trim().slice(0, MAX_STYLE_CHARS) : undefined;
-          const r = await speakVoiceover(lines, { ...(style ? { style } : {}), gap: clamp(body.gap, LINE_GAP), outDir: uploadDir() });
+          const r = await speakVoiceover(lines, { ...(style ? { style } : {}), gap: clamp(body.gap, LINE_GAP), outDir: uploadDir(), signal: gone });
           return { ...r, src: `/media/uploads/${encodeURIComponent(r.name)}` };
         }
         return { status: voiceModelStatus() };
       });
-      route('/api/reelsmith/song-model', async (body) => {
+      route('/api/reelsmith/song-model', async (body, gone) => {
         if (body.op === 'install') { void installSongModel().catch(() => undefined); return { status: songModelStatus() }; }
         if (body.op === 'analyze') {
           const file = localFile(body.src);
           if (typeof file !== 'string') throw new Error(file.error);
-          return { structure: body.wait === true ? await analyzeSongStructure(file) : (warmSongStructure(file), cachedStructure(file)), status: songModelStatus() };
+          return { structure: body.wait === true ? await analyzeSongStructure(file, undefined, gone) : (warmSongStructure(file), cachedStructure(file)), status: songModelStatus() };
         }
         return { status: songModelStatus() };
       });

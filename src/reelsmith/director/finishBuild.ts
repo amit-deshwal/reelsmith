@@ -11,12 +11,18 @@ import { voiceClips } from '../agent/voiceClips';
 import { muffleSong } from './songBuild';
 import { clearCaptionsOfPeople } from './clearOfPeople';
 import { layoutLines } from './lineLayout';
-import { findPeople, lookAtShot } from '../peopleFinder';
+import { findPeople as findPeopleNow, lookAtShot as lookAtShotNow } from '../peopleFinder';
+import { once, rememberLooks } from './lookMemo';
 import { placeSmartCaptions, withSmartPlacement, type ShotLooker } from '../captionPlace';
 import type { CaptionsData } from '../../captions/types';
 import type { TimelineItem } from '../../editor/types';
 import { DIRECTOR_PROP, type SavedDirector } from './directorSession';
 import { depthSrcOf, depthTrackSrcOf, wantsDepthTrack, wantsStillDepth, withDepthMap } from '../depthMaps';
+
+/** Each picture is looked at once a session: a fix round lays its lines out over the shots the build looked at already. */
+const findPeople = rememberLooks(findPeopleNow, (people) => people, 400);
+/** (these carry the picture's pixels, about 1 MB each) */
+const lookAtShot = rememberLooks(lookAtShotNow, (seen) => seen?.people, 48);
 
 /** RS-1238: every clip with a depth effect gets its photo's depth map (so the review frames and the export show the move);
  *  RS-1260: a video with lens blur, haze or relight gets its depth track (after slow motion is smoothed: the track follows
@@ -54,12 +60,16 @@ export async function finishDirectorActions(actions: AtomicAction[], assets: rea
   // RS-1300: the song muffled before the drop
   notes.push(...await muffleSong(actions, api, onProgress));
   notes.push(...await rewindClips(actions, api, fps, onProgress));
+  // the slow-motion and blurred copies are made on the server while this page finds the people under the lines; laying the
+  // lines out changes no clip, so the swap below asks for the same copies and picks these up
+  const copies = { ...(api.smoothSlow ? { smoothSlow: once(api.smoothSlow) } : {}), ...(api.motionBlur ? { motionBlur: once(api.motionBlur) } : {}) };
+  void smoothSlowClips(actions.map((a) => ({ ...a })), copies, fps).catch(() => []);
   const canvas = actions.find((a): a is Extract<AtomicAction, { type: 'setCanvas' }> => a.type === 'setCanvas');
   if (canvas) { onProgress?.('Keeping captions off faces'); const clear = await clearCaptionsOfPeople(actions, assets, canvas, fps, findPeople); notes.push(...clear.stuck, ...clear.notes); }
   // RS-1303: lines off other lines, the chapter bars and bodies; readable over their picture
   if (canvas) { onProgress?.('Laying out the lines'); notes.push(...await layoutLines(actions, assets, canvas, fps, lookAtShot).catch(() => [])); }
   if (canvas) notes.push(...await placeCaptionOverlay(actions, assets, canvas, fps, lookAtShot, onProgress));
-  notes.push(...await smoothSlowClips(actions, api, fps, onProgress));
+  notes.push(...await smoothSlowClips(actions, copies, fps, onProgress));
   notes.push(...await attachDepthMaps(actions, fps, onProgress));
   return notes;
 }

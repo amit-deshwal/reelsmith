@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
-import { DIRECTOR_PROP, builtOnTimeline, directorSession, findSavedDirector, restoreDirectorSession, savedDirector, updateDirectorSession } from './directorSession';
+import { DIRECTOR_PROP, builtOnTimeline, directorSession, findSavedDirector, reelHistory, restoreDirectorSession, savedDirector, updateDirectorSession } from './directorSession';
 import type { Treatment } from './treatment';
 
 // RS-1222: the director's run is saved on the reel's canvas and comes back after a reload or in a new chat
@@ -92,5 +92,16 @@ assert.match(faked.error, /no clip shows what "cooked on the cliff" names/);
   const same = [{ props: { [DIRECTOR_PROP]: { ...old, build: { ...old.build, buildId: 'new' } } } }];
   assert.ok(builtOnTimeline(directorSession('p9')!, same));
   assert.equal(((await directorFix({}, ctx('p9', same), {} as never)) as Record<string, any>).built, undefined);
+}
+// stage 1 clears the session's build: the reel just made still counts when the timeline was cleared for the next one, and
+// counts once when it is still there
+{
+  const made = { sections: [{ move: 'velocity', transition: 'whip-blur' }, { move: 'split' }] } as never;
+  const session = { fps: 30, clips: [], history: [['zoom-punch']], lastBuild: { plan: made, spans: [], builds: 1 } };
+  const history = reelHistory(session as never, []);
+  assert.deepEqual(history, [['zoom-punch'], ['velocity', 'split', 'whip-blur']]);
+  const onTimeline = [{ props: { [DIRECTOR_PROP]: { v: 1, fps: 30, build: session.lastBuild } } }];
+  assert.deepEqual(reelHistory({ fps: 30, clips: [], history }, onTimeline as never), history);
+  assert.deepEqual(reelHistory(undefined, []), []);
 }
 console.log('directorSession.verify ok');

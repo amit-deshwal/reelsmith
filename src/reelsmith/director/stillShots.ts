@@ -81,3 +81,22 @@ export function panSpeed(pan: PanCurve | undefined, clipSec: number, sec = 2.5):
   }
   return best;
 }
+
+/**
+ * The motion curve with slow pans counted as movement, for the plan rule 'still'. The shot log tells the agent such a clip
+ * "moves" (panSpeed above) while the rule read the shake-compensated curve alone and refused it as frozen: 26 of the 29
+ * moments refused as still in the runs of 2026-12-08..16 were on clips the log had called a slow camera pan. The same
+ * measure as the log's, moment by moment: a stretch of `sec` that pans counts, the rest of the clip stays as still as it is.
+ */
+export function movingCurve(curve: MotionCurve | undefined, pan: PanCurve | undefined, sec = 2.5): MotionCurve | undefined {
+  if (!curve?.values.length || curve.hz <= 0 || !pan?.dx.length || pan.hz <= 0) return curve;
+  const n = Math.max(2, Math.round(sec * pan.hz));
+  const pans = new Set<number>();
+  for (let a = 1; a + n <= pan.dx.length; a += 1) {
+    let sx = 0, sy = 0;
+    for (let i = a; i < a + n; i += 1) { sx += pan.dx[i] ?? 0; sy += pan.dy[i] ?? 0; }
+    if ((Math.hypot(sx, sy) / n) * pan.hz >= SLOW_PAN) for (let i = a; i < a + n; i += 1) pans.add(i);
+  }
+  if (!pans.size) return curve;
+  return { ...curve, values: curve.values.map((v, i) => (v < LIVELY_MOTION && pans.has(Math.round((i / curve.hz) * pan.hz)) ? LIVELY_MOTION : v)) };
+}

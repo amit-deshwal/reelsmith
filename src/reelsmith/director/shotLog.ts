@@ -5,7 +5,7 @@
 import type { ClipFeatures, WindowFeatures } from '../assembler/scoring';
 import type { ClipShotTags, ShotTag } from '../shotTags';
 import { SHOT_TAG_INFO } from '../shotTags';
-import { UNSEEN_EXPOSURE } from './pickAudit';
+import { nightClip, stretchOf, UNSEEN_EXPOSURE } from './pickAudit';
 import { panSpeed, SLOW_PAN, stillThroughout } from './stillShots';
 import { soundLogText } from '../../../shared/reelsmith/clipSounds';
 import { flawsLogText } from '../../../shared/reelsmith/footageFlaws';
@@ -98,6 +98,12 @@ function spans(ws: readonly WindowFeatures[], fps: number, test: (w: WindowFeatu
   return out.map(([a, b]) => `${Math.round(a)}-${Math.round(b)}s`);
 }
 
+/** The plan rule 'dark' would refuse a shot from here: judged as it does, over the whole shot, for a flash and for a
+ *  longer shot. (A clip dark from end to end is night footage and has no better moment: the rule lets it be.) */
+function refusedDark(features: ClipFeatures, atSec: number, fps: number): boolean {
+  return !nightClip(features) && [0.5, 2].some((len) => (stretchOf(features, Math.round(atSec * fps), Math.round(len * fps))?.exposure ?? 1) < UNSEEN_EXPOSURE);
+}
+
 /**
  * The k best moments of a clip (source seconds), spread out: at least a fifth of the clip apart, in time order.
  * Without features (analysis failed or still running) they are the old fixed points.
@@ -112,13 +118,19 @@ export function bestMoments(clip: ShotLogClip, k: number, fps: number, scale?: S
   const s = scale ?? scaleOf([clip]);
   const gap = Math.max(1, clip.seconds / (k + 1));
   const picked: number[] = [];
-  for (const w of [...ws].sort((a, b) => momentScore(b, s) - momentScore(a, s))) {
-    const t = mid(w, fps);
-    if (picked.every((p) => Math.abs(p - t) >= gap)) picked.push(t);
+  // 9 of 10 moments refused as dark (2026-12-22) were ones this log had named: a window's middle, or a fixed point, can be
+  // lit where the shot that starts there is not
+  const lit = (t: number) => !refusedDark(clip.features!, r1(Math.min(latest, t)), fps);
+  const ranked = [...ws].sort((a, b) => momentScore(b, s) - momentScore(a, s));
+  for (const w of ranked) {
+    const t = [mid(w, fps), w.startFrame / fps].find(lit);
+    if (t !== undefined && picked.every((p) => Math.abs(p - t) >= gap)) picked.push(t);
     if (picked.length === k) break;
   }
   // a clip with few long windows: fill with the fixed points that are far enough from the picks
-  for (const t of fixed()) if (picked.length < k && picked.every((p) => Math.abs(p - t) >= gap / 2)) picked.push(t);
+  for (const t of fixed()) if (picked.length < k && lit(t) && picked.every((p) => Math.abs(p - t) >= gap / 2)) picked.push(t);
+  // lit only in flashes too short for any shot: its best window all the same, so the clip still has a cell on the sheet
+  if (!picked.length) picked.push(mid(ranked[0]!, fps));
   return [...new Set(picked.map((t) => r1(Math.min(latest, t))))].sort((a, b) => a - b);
 }
 

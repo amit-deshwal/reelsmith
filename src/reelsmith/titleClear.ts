@@ -53,6 +53,11 @@ export function focusBand(item: { width?: number; height?: number; transform?: {
 }
 
 const MARGIN = 0.02;
+/** The key every item of one director line carries (lineMarks.ts tagLine). */
+const lineKey = (a: AtomicAction): string | undefined => {
+  const key = a.type === 'add' ? (a.item.props as { rsLine?: unknown } | undefined)?.rsLine : undefined;
+  return typeof key === 'string' ? key : undefined;
+};
 
 export function withTitleClear(actions: AtomicAction[], clips: AssemblyClip[], canvas: Canvas): AtomicAction[] {
   const byId = new Map(clips.map((c) => [c.assetId, c]));
@@ -60,11 +65,16 @@ export function withTitleClear(actions: AtomicAction[], clips: AssemblyClip[], c
   const safe = safeRect(canvas);
   const safeTop = safe.y / canvas.height;
   const safeBottom = (safe.y + safe.h) / canvas.height;
+  const parts = new Map<string, number>();
+  for (const a of actions) { const key = lineKey(a); if (key) parts.set(key, (parts.get(key) ?? 0) + 1); }
   const placed = actions.map((action) => {
     if (action.type !== 'add') return action;
     const behind = !!(action.item.props as { rsBehind?: unknown } | undefined)?.rsBehind;
     if (action.item.kind !== 'text' && !(behind && action.item.kind === 'motion-graphic')) return action;
     const text = action.item;
+    // A line made of several items (the shuffling title and its small words, a word a beat) keeps its parts together, and a
+    // title band its strip: moved one by one here they came apart. clearOfPeople.ts moves such a line as a whole.
+    if (!behind && ((parts.get(lineKey(action) ?? '') ?? 0) > 1 || (text.props as { rsTextStyle?: unknown } | undefined)?.rsTextStyle === 'top-band')) return action;
     // Layouts that place their words exactly (postcard-collage@1) keep them where they are.
     if ((text.props as { rsFixedPosition?: unknown } | undefined)?.rsFixedPosition) return action;
     const textStart = action.startFrame ?? 0;

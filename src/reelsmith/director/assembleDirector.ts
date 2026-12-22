@@ -6,7 +6,7 @@ import type { AtomicAction } from '../../editor/reducerActions';
 import { livelyFor } from './stillShots';
 import { dbToGain, fpsOf } from '../assembler/common';
 import { clearOfText, pickMoment } from '../assembler/moments';
-import { fitAction } from '../assembler/actionFit';
+import { fitAction } from '../assembler/actionFit'; import { staysLit } from './pickAudit'; import { GOES_ROUND, namedStretches, playsOn } from './pinnedMoments';
 import { stableId } from '../assembler/rng';
 import type { AssembleInput, AssembleReport, AssembleResult, AssemblyClip } from '../assembler/types';
 import { textStyleById, type MoveDef } from './moves';
@@ -22,17 +22,20 @@ import { lookById, lookEffects } from '../looks';
 import { focusForRange } from '../titleClear';
 import { buildGraphics, coverFocus } from './graphics';
 import { MOTION_RULES, applyMotionRules, toneParams } from './motionRules';
-import { continuingSound, heardClip, jCutLeadIn, levelNatural, musicUnderVoice, songDuck, sourceLevel, VOICE_ONLY_PROP, type NaturalWindow } from './naturalSound';
+import { songDuck, type NaturalWindow } from './naturalSound';
+import { hearSection } from './naturalPass';
+import { variedCuts } from './cutPace';
 import { overSpeech, speechWindows, voiceFrames, voiceoverActions } from './voiceover';
 import { lyricsCaptions, reelLyrics } from './lyrics';
 import { lineEntryBeats, reelVocalStarts } from './vocalEntry';
-import { traceShots } from './shotTrace';
+import { newShots, traceShots } from './shotTrace';
 import { FLASHING_MOVES, markBehind, outlineOnFlash, tagLine } from './lineMarks';
 import { effectAsset, resolveParams, resolvePlanSections } from './planSections';
 import { songStart } from './songWindow';
 import { songMuffleProps } from './songBuild';
 import { sectionOnsets } from './onsetCuts';
 import { FLOW_MOVES, sectionFlow } from './shotFlow';
+import { carryStart, headingBefore, whipWay } from './carryMotion';
 import { beatClock, directorRecipe, withSpeed } from './directorClock';
 
 export { tagLine, beatClock, directorRecipe, withSpeed, resolveParams, resolvePlanSections };
@@ -102,7 +105,7 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
     const f = Math.min(Math.round(sec * fps), Math.max(0, c.durationInFrames - 1));
     return { ...c, pinnedStartFrame: f, bestStartFrame: f };
   };
-  const uses = new Map<string, number>(), used = new Map<string, Array<[number, number]>>();
+  const uses = new Map<string, number>(), used = namedStretches(plan.sections, byId, fps);
   const tagScore = (c: AssemblyClip, wants: string[] = []) => (c.shot && wants.includes(c.shot.top) ? (wants.length - wants.indexOf(c.shot.top)) / wants.length : 0);
   const casting = peopleCasting(plan.people, input.clips, input.people?.people ?? [], () => momentUse, fps); // RS-1282: the plan's people
   const cast = (move: MoveDef, count: number, avoid: Set<string>): AssemblyClip[] => {
@@ -203,23 +206,25 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
         const pinned = Math.min(clip.pinnedStartFrame, room);
         // M12: the agent's "#n@s" is read off a sheet; it moves up to half a second so a clear action completes inside
         // the shot (never a shot list's times, the user's own)
-        const inFrame = plan.shotList || clip.durationInFrames < frames ? pinned
-          : fitAction(clip.sourceAnalysis?.motionCurve, fps, pinned, frames, { lo: 0, hi: room, maxShift: Math.round(fps / 2) });
-        if (inFrame !== pinned) actionFits.push({ section: i, assetId: clip.baseAssetId ?? clip.assetId, shiftSec: Math.round(((inFrame - pinned) / fps) * 100) / 100 });
+        const lit = staysLit(clip.sourceAnalysis, pinned, frames), fixed = plan.shotList || clip.durationInFrames < frames, fit = fixed ? pinned : fitAction(clip.sourceAnalysis?.motionCurve, fps, pinned, frames, { lo: 0, hi: room, maxShift: Math.round(fps / 2), ok: lit });
+        const inFrame = fixed || !GOES_ROUND.has(move.id) ? fit : playsOn(momentUse.filter((u) => u.section === i && u.assetId === (clip.baseAssetId ?? clip.assetId)).map((u) => [u.inFrame, u.inFrame + u.frames]), fit, frames, room, lit);
+        if (inFrame === fit && fit !== pinned) actionFits.push({ section: i, assetId: clip.baseAssetId ?? clip.assetId, shiftSec: Math.round(((inFrame - pinned) / fps) * 100) / 100 });
         return { inFrame, loop: clip.durationInFrames - inFrame < frames };
       }
       const len = Math.max(1, Math.min(frames, clip.durationInFrames));
       const key = clip.baseAssetId ?? clip.assetId;
-      const picked = pickMoment(clip, len, used.get(key) ?? [], Math.round(fps * 0.5), fps) ?? 0, s0 = clearOfText(clip, livelyFor(move.id, plan, clip.sourceAnalysis?.motionCurve, picked, len, clip.durationInFrames, fps, used.get(key) ?? []), picked, len);
+      const picked = pickMoment(clip, len, used.get(key) ?? [], Math.round(fps * 0.5), fps) ?? pickMoment(clip, len, [], 0, fps) ?? 0, s0 = clearOfText(clip, livelyFor(move.id, plan, clip.sourceAnalysis?.motionCurve, picked, len, clip.durationInFrames, fps, used.get(key) ?? []), picked, len);
       used.set(key, [...(used.get(key) ?? []), [s0, s0 + len]]);
       return { inFrame: s0, loop: clip.durationInFrames - s0 < frames };
     };
+    // RS-1310: a run of plain cuts holds what takes longer to read and flicks past what does not (cutPace.ts)
+    let paced: { params: typeof params; onsets: typeof onsets } | undefined;
     const buildCtx = (cast: AssemblyClip[]) => ({
-      W, H, fps, start, end, beats: b1 - b0, clips: cast, params, seed: seed + i, clipVolume: music || voice ? 0 : 1,
+      W, H, fps, start, end, beats: b1 - b0, clips: cast, params: paced?.params ?? params, seed: seed + i, clipVolume: music || voice ? 0 : 1,
       beatFrame: (b: number) => Math.min(end, Math.max(start, frame(b0 + b))),
       id, layer: (n: number) => `V${2 + n}`,
       ...(previous ? { previous } : {}),
-      ...(onsets.length ? { onsets } : {}),
+      ...((paced?.onsets ?? onsets).length ? { onsets: paced?.onsets ?? onsets } : {}),
     });
     // RS-1281: the order and starts of the section's shots that flow across its cuts (the move runs once dry first)
     const flowStarts = new Map<string, number>();
@@ -239,6 +244,11 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
         } });
       if (flow) { clips = flow.clips; flow.starts.forEach((v, k) => flowStarts.set(k, v)); flowOrders.push({ section: i, ...flow.report }); }
     }
+    if (move.id === 'cut' && !plan.shotList && !voice) {
+      // a kept section keeps the lengths it was built with (none on a reel from before RS-1310)
+      if (!kept) s.pace = variedCuts({ beats: b1 - b0, given: s.params, every: params.every, clips, fps, tone: plan.tone, line: !!s.text, sec: (b) => clock(b0 + b) - clock(b0) });
+      if (s.pace && Math.abs(s.pace.reduce((x, y) => x + y, 0) - (b1 - b0)) < 0.01) paced = { params: { ...params, on: 'onsets', hold: 8 }, onsets: s.pace.slice(0, -1).map((_, k) => ({ beat: s.pace!.slice(0, k + 1).reduce((x, y) => x + y, 0), strength: 1 })) };
+    }
     move.build({
       ...buildCtx(clips),
       moment: (clip, frames) => {
@@ -252,6 +262,8 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
           used.set(key, [...(used.get(key) ?? []), [inFrame, inFrame + frames]]);
           m = { inFrame, loop: clip.durationInFrames - inFrame < frames };
         } else m = momentOf(clip, frames);
+        if (!kept && !plan.shotList && !m.loop) m.inFrame = carryStart(clip, { fps, W, H, move: move.id, speed: s.speed, start: m.inFrame, frames, taken: [...(used.get(clip.baseAssetId ?? clip.assetId) ?? []), ...momentUse.filter((u) => u.assetId === (clip.baseAssetId ?? clip.assetId)).map((u) => [u.inFrame, u.inFrame + u.frames] as [number, number])],
+          from: moments.length || i === 0 ? undefined : headingBefore(lastBase(i - 1), start, input.clips, { fps, W, H }), whipsOut: moments.length === clips.length - 1 && resolved[i + 1]?.s.transition === 'whip-blur' });
         moments.push(m.inFrame);
         momentUse.push({ section: i, assetId: clip.baseAssetId ?? clip.assetId, inFrame: m.inFrame, frames });
         return m;
@@ -299,7 +311,8 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
       const spec = RECIPE_TRANSITIONS[s.transition] ?? { type: 'custom-shader' as const, seconds: 0.5 };
       if (lastPrev && firstHere && lastPrev.startFrame + lastPrev.item.durationInFrames === firstHere.startFrame) {
         const length = fitTransition({ wanted: Math.round(spec.seconds * (rule?.transition ?? 1) * fps), prevFrames: lastPrev.item.durationInFrames, nextFrames: firstHere.item.durationInFrames, fps, section: i, transition: s.transition, prevMove: previous?.move, move: move.id }, warnings);
-        actions.push(...addRecipeTransition(spec, {
+        const way = plan.shotList ? undefined : whipWay(s.transition, lastPrev, firstHere, input.clips, { fps, W, H });
+        actions.push(...addRecipeTransition(way ? { ...spec, direction: way } : spec, {
           type: 'addTransition', id: id('tr-in'), incomingItemId: firstHere.item.id, transType: spec.type, durationInFrames: length,
           ...(custom ? { custom: { frag: custom.frag, uniforms: customTransitionUniforms(custom), label: custom.label } } : {}),
         } as Extract<AtomicAction, { type: 'addTransition' }>));
@@ -419,34 +432,7 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
       if (r!.s.naturalSound) warnings.push(`sections[${i}] (${r!.move.id}): naturalSound left off: the voiceover is speaking there (the clips' sound may only play in its pauses).`);
       return;
     }
-    const window: NaturalWindow = { from: frame(spans[i]!.b0), to: Math.max(frame(spans[i]!.b0) + 1, frame(spans[i]!.b1)), solo: mode === 'solo' };
-    natural.push(window);
-    let any = false;
-    onClips(i, true, (item) => {
-      if (item.kind !== 'video' || item.props?.rsRewind) return item;
-      any = true;
-      // RS-1258: a quiet clip is raised toward a voice close to the phone, and the song dips further under it
-      const it = item as { sourceAssetId?: string; srcInFrame?: number; durationInFrames: number; playbackRate?: number };
-      const clip = input.clips.find((x) => x.assetId === it.sourceAssetId);
-      const from = it.srcInFrame ?? 0;
-      const to = from + it.durationInFrames * (it.playbackRate ?? 1);
-      const lv = levelNatural(sourceLevel(clip?.sourceAnalysis?.windows, from, to));
-      window.songFactor = Math.min(window.songFactor ?? 1, lv.songFactor);
-      const heard = heardClip(item, lv.clipGain);
-      // RS-1293: talking over the clip's own music under the song: only the voice plays (split before the commit)
-      return !window.solo && musicUnderVoice(clip?.sourceAnalysis, from, to, fps) ? { ...heard, props: { ...heard.props, [VOICE_ONLY_PROP]: true } } : heard;
-    });
-    if (!any) warnings.push(`sections[${i}] (${r!.move.id}): naturalSound needs video footage; its photos have no sound.`);
-    // RS-1258: a J-cut: the first clip's sound comes in a moment before its picture (the song is already down for it)
-    const first = firstBase(i);
-    const lead = first && first.item.kind === 'video' && !first.item.props?.rsRewind ? jCutLeadIn(first as never, fps, stableId('rs-dir', tag, seed, 'jcut', i)) : null;
-    if (first && lead) {
-      actions[actions.indexOf(first)] = { ...first, item: continuingSound(first.item as never) } as AtomicAction;
-      // the lead-in plays the same sound as its clip (its voice only, when the clip has it)
-      if (first.item.props?.[VOICE_ONLY_PROP]) lead.item.props = { ...(lead.item.props as Record<string, unknown>), [VOICE_ONLY_PROP]: true };
-      actions.push(lead as unknown as AtomicAction);
-      if (!window.solo) window.from = lead.startFrame;
-    }
+    natural.push(...hearSection(actions, bases(i) as never, { mode, from: frame(spans[i]!.b0), to: Math.max(frame(spans[i]!.b0) + 1, frame(spans[i]!.b1)), clips: input.clips, fps, tone: plan.tone, id: stableId('rs-dir', tag, seed, 'jcut', i), where: `sections[${i}] (${r!.move.id})`, warn: (m) => warnings.push(m) }));
   });
 
   // RS-1299: a few sounds on the movement inside the shots
@@ -477,17 +463,9 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
   }
   // RS-1251: the narration, whole, with its words as captions (a lyric reel's captions are the lyrics)
   if (voice) actions.push(...voiceoverActions(voice, { startSec: voiceStart, fps, total, id: stableId('rs-dir', tag, seed, 'voiceover'), captions: lyricWords.length ? false : plan.captions, script: plan.captionScript }));
-  // RS-1217: how long each shot runs, for the pace check against a reference. A cut is a new shot on the base lane (V2);
-  // a velocity or speed ramp splits one shot into rate segments that carry on in the same clip, which is not a cut.
+  // RS-1217: how long each shot runs, for the pace check against a reference
   const base = actions.filter((a): a is AtomicAction & Add => isFootage(a) && a.item.track === 'V2' && !a.item.props?.rsFront).sort((x, y) => x.startFrame - y.startFrame);
-  const cuts: number[] = [];
-  base.forEach((a, k) => {
-    const prev = base[k - 1]?.item as { sourceAssetId?: string; srcInFrame?: number; durationInFrames: number; playbackRate?: number } | undefined;
-    const item = a.item as { sourceAssetId?: string; srcInFrame?: number };
-    const carriesOn = prev && base[k - 1]!.startFrame + prev.durationInFrames === a.startFrame && prev.sourceAssetId === item.sourceAssetId
-      && Math.abs((prev.srcInFrame ?? 0) + prev.durationInFrames * (prev.playbackRate ?? 1) - (item.srcInFrame ?? 0)) < fps * 0.5;
-    if (!carriesOn && cuts.at(-1) !== a.startFrame) cuts.push(a.startFrame);
-  });
+  const cuts = newShots(base, fps);
   const shotSec = cuts.map((f, k) => ((cuts[k + 1] ?? total) - f) / fps).filter((x) => x > 0);
   // RS-1228/1225/1285: how far the subject jumps at fast cuts, and voices and laughs muted under the song, for the review
   const { eyeJumps, flips, voices, heard, musicHeard } = traceShots(base, cuts, input.clips, { fps, W, H, music: !!music || !!voice });

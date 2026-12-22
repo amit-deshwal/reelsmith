@@ -67,6 +67,7 @@ assert.match(out.next, /reels_director_treatment/);
 const story = 'bro lied to me that it would be easy hike';
 const treated: any = directorTreatment({
   story, concepts: [{ name: 'a', idea: 'x' }, { name: 'b', idea: 'y' }], chosen: 1, tone: 'funny', signature: 'freeze-intro on bro',
+  spine: { idea: 'bro swore it was easy until the first cliff', turn: { part: 1, what: 'it is not easy' }, payoff: { part: 2, what: 'his own words, over the summit' } },
   parts: [{ role: 'hook', beats: 4, move: 'freeze-intro', clips: ['#7'], line: 'bro said: easy', purpose: 'who lied' }, { role: 'build', beats: 8, move: 'cut', clips: ['#1', '#2'], purpose: 'the climb is not easy' }, { role: 'ending', beats: 8, move: 'hold', clips: ['#3'], line: 'easy hike', purpose: 'the joke lands' }],
   textStyles: ['pop-words'], transitions: ['whip-blur'], effects: ['zoom-blur'], graphics: ['annotate'],
 }, ctx);

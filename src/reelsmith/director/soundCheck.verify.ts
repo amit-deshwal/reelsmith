@@ -31,6 +31,15 @@ assert.deepEqual(check(good), [], 'a reel on the grid is clean');
 // a hand-placed whoosh two beats into a hold plays on nothing
 const off = check({ ...good, sections: good.sections.map((s, k) => (k === 2 ? { ...s, sounds: [{ id: 'simple-whoosh', beat: 2.5 }] } : s)) });
 assert.ok(off.some((f) => /plays on no cut/.test(f.issue) && Math.abs(f.at - clock(18.5)) < 0.1), off.map((f) => f.issue).join(' | '));
+// a sticker's own pop inside a shot plays on the sticker; a sound placed by hand on nothing is found inside its time too
+{
+  const add = (item: object, startFrame: number): any => ({ type: 'add', startFrame, item: { id: `${startFrame}`, track: 'V1', durationInFrames: 60, ...item } });
+  const sfx = (rsSfx: string, rsAt: number) => add({ kind: 'audio', props: { rsSfx, rsAt } }, rsAt);
+  const run = (...xs: any[]) => soundCheck({ actions: [add({ kind: 'video', durationInFrames: 300 }, 0), add({ kind: 'motion-graphic', props: { rsGraphic: 'sticker' } }, 90), ...xs], fps, totalFrames: 300, beatFrames: [] }).map((f) => f.at);
+  assert.deepEqual(run(sfx('pop', 110), sfx('chime', 130)), []);
+  assert.deepEqual(run(sfx('pop', 200)), [6.7], 'after it has gone');
+  assert.deepEqual(run(sfx('hit', 110)), [3.7]);
+}
 // the drop inside a long hold with no hit: nothing lands on it
 const flat = check({ ...good, sections: [{ move: 'cut', beats: 4, params: { every: 2 } }, { move: 'hold', beats: 12, clips: ['f'] }, { move: 'hold', beats: 8, clips: ['e'] }] });
 assert.ok(flat.some((f) => /drop at .* lands on no cut and no hit/.test(f.issue)), flat.map((f) => f.issue).join(' | '));

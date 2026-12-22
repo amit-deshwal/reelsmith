@@ -23,7 +23,7 @@ import { pinTextTool } from './pinTextTool';
 import { parseCleanSpeechArgs, planCleanSpeech } from './cleanSpeechTool';
 import { smoothCutActions } from '../smoothCuts';
 import { reduce } from '../../editor/reducerTimeline';
-import { parseRestyleArgs, planRestyle } from './restyleTextTool';
+import { layRestyled, parseRestyleArgs, planRestyle } from './restyleTextTool';
 import { applySignatureTool } from './signatureTools';
 import { applyLookTool } from './lookTools';
 import { reviewExportTool } from '../exportReview';
@@ -158,8 +158,11 @@ export async function execReelsTool(name: string, args: Args, ctx: AgentContext,
       if ('error' in parsed) return parsed;
       const out = planRestyle(state, parsed, () => crypto.randomUUID().slice(0, 8));
       if ('error' in out) return out;
+      // the line keeps off faces and the other lines, as in a build
+      ctx.onToolProgress?.('Laying out the line');
+      const notes = await layRestyled(state, ctx.getDoc().assets ?? [], out);
       commit(ctx, out.actions, `Restyle "${out.text}" as ${parsed.style}`);
-      return { ok: true, text: out.text, style: parsed.style, fromSec: out.from / state.fps, toSec: out.to / state.fps, replacedItems: out.removed, ...(out.warnings.length ? { warnings: out.warnings } : {}) };
+      return { ok: true, text: out.text, style: parsed.style, fromSec: out.from / state.fps, toSec: out.to / state.fps, replacedItems: out.removed, ...(out.warnings.length ? { warnings: out.warnings } : {}), ...(notes.length ? { notes } : {}) };
     }
 
     case 'reels_time_effect': {
