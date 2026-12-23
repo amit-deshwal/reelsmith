@@ -104,7 +104,7 @@ const start = song.beatTimesSec[116]!;
 assert.deepEqual(reelPhraseBeats(song, start, 32).phrases, [12, 28]);
 assert.deepEqual(reelPhraseBeats(song, 'firstDownbeat', 32).phrases, [0, 16, 32]);
 assert.deepEqual(reelPhraseBeats(song, start - 0.2, 32).phrases, [13, 29], 'a start before the beat: that beat is reel beat 1, as the build counts it');
-const trek = (beats: number[], drop?: number): any => ({ version: 1, ratio: '9:16', music: 'song', musicStart: start, sections: beats.map((b, k) => ({ move: 'cut', beats: b, clips: [`#${k + 1}@0`], text: `part ${k}` })) });
+const trek = (beats: number[]): any => ({ version: 1, ratio: '9:16', music: 'song', musicStart: start, sections: beats.map((b, k) => ({ move: 'cut', beats: b, clips: [`#${k + 1}@0`], text: `part ${k}` })) });
 const phraseOf = (plan: any, grid: any = song) => validatePlan({ ...base, bpm: 107, plan, songGrid: grid }).filter((x) => x.rule === 'phrase');
 const built = phraseOf(trek([4, 8, 12, 8]));
 assert.equal(built.length, 1);

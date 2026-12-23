@@ -31,7 +31,7 @@ export function pickMoment(clip: AssemblyClip, len: number, used: Range[], gap: 
     }
     // RS-1286: every stretch inside one camera shot shows burned-in text: a clean stretch across a cut in the clip beats it
     if (best && showsText(clip, best.s, len)) {
-      let clean: typeof best = null;
+      let clean: typeof best | null = null;
       for (let s = 0; s <= end - len; s += 3) if (clear(s, g) && !showsText(clip, s, len) && (!clean || score(s) > clean.v + 1e-9)) clean = { s, v: score(s), lo: s, hi: s };
       if (clean) best = clean;
     }

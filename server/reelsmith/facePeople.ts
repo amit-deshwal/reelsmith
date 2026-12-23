@@ -85,7 +85,7 @@ async function embed(crops: Float32Array[]): Promise<Array<{ emb: number[]; norm
 
 const even = (v: number) => Math.max(2, Math.round(v / 2) * 2);
 
-interface Raw { box: [number, number, number, number]; q: number; yaw?: number; pitch?: number; pts: Array<[number, number]> | null }
+export interface Raw { box: [number, number, number, number]; q: number; yaw?: number; pitch?: number; pts: Array<[number, number]> | null }
 
 /** Faces of the sampled frames, one aligned crop for each face large enough to read. */
 function readFrames(bin: string, file: string, hdr: boolean, step: number, count: number, width: number, height: number): Promise<{ w: number; h: number; frames: Array<{ t: number; raw: Raw[]; crops: Array<Float32Array | null> }> }> {
@@ -140,7 +140,7 @@ const cacheFile = async (file: string) => {
 
 // one Vision job at a time (the Neural Engine is one)
 let queue: Promise<unknown> = Promise.resolve();
-const serial = <T>(work: () => Promise<T>): Promise<T> => { const next = queue.then(work, work); queue = next.catch(() => {}); return next; };
+export const serial = <T>(work: () => Promise<T>): Promise<T> => { const next = queue.then(work, work); queue = next.catch(() => {}); return next; };
 
 /** The faces of one video (cached). `clip` is the id the result is filed under. */
 export async function clipFaces(file: string, clip: string): Promise<ClipFaces> {

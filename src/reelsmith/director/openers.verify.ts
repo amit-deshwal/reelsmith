@@ -66,4 +66,32 @@ for (const [q, over] of [[plan(['#1@2', '#5@1']), { tone: 'calm' }], [plan(['#1@
   repairHook(q, { ...input, ...over } as never);
   assert.equal(q.sections[0].clips[0], '#1@2', JSON.stringify(over));
 }
+
+// RS-1314: a close look at the faces decides. Goa's #24: five friends laughing at 19-19.8 s, the camera on the roof and
+// the road from 20 s, where the shout was heard; the stored faces said 0.05 all along.
+{
+  const looks = (from: number, hs: number[]) => hs.map((h, k) => ({ t: Math.round((from + k / 5) * 100) / 100, h, n: h ? 1 : 0, q: h ? 0.4 : 0 }));
+  const goa = clip(6, [{ tag: 'shouting', from: 5, to: 6.5, peak: 0.77 }], { extra: { features: undefined } as never });
+  goa.features = { ...clip(6, [{ tag: 'shouting', from: 5, to: 6.5, peak: 0.77 }]).features!, reactionFaces: looks(4, [0.11, 0.21, 0.37, 0.22, 0.1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) };
+  const best = openerMoments([goa], fps)[0]!;
+  assert.deepEqual([best.at, best.to], [4.4, 5], 'the frame with the face in the lens, not the whip pan before it');
+  assert.match(openersText([best])!, /^#6@4.4 \(.*, faces to 5 s\)$/);
+  assert.equal(strikes('#6@5.3', goa), false, 'the sound without a face is no first picture');
+  assert.equal(strikes(`#6@${best.at}`, goa), true);
+  assert.equal(strikes('#6@7', { ...goa, features: { ...goa.features, sounds: [{ tag: 'shouting', from: 6, to: 9, peak: 0.8 }] as never } }), false);
+  // the agent's shot of that clip is moved onto the faces, not swapped for another clip
+  const moved = strongerOpening(plan(['#6@5.3', '#5@1']), { ...i, clips: [...i.clips, goa] }, no)!;
+  assert.deepEqual(moved.clips, [`#6@${best.at}`, '#5@1']);
+  // nobody readable around the laugh (heads across a pool): no opener, whatever the stored faces say
+  const pool = clip(7, [laugh(4)]);
+  pool.features = { ...pool.features!, reactionFaces: looks(3, Array(14).fill(0)) };
+  assert.deepEqual(openerMoments([pool], fps), []);
+  // a face, but a small one: no opener
+  const small = { ...pool, features: { ...pool.features!, reactionFaces: looks(3, Array(14).fill(0.17)) } };
+  assert.deepEqual(openerMoments([small], fps), []);
+  // the first frame has to have the face, not only the middle of the shot
+  const late = clip(8, [laugh(4)]);
+  late.features = { ...late.features!, reactionFaces: looks(3, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0.2, 0.2, 0.2, 0.2, 0.2]) };
+  assert.ok(openerMoments([late], fps)[0]!.at >= 4.7);
+}
 console.log('openers.verify ok');

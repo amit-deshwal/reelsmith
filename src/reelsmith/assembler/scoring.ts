@@ -3,6 +3,7 @@
 import type { AssemblyClip } from './types';
 import type { LightCurve } from './litStretch';
 import type { SoundMoment } from '../../../shared/reelsmith/clipSounds';
+import type { FaceLook } from '../../../shared/reelsmith/reactionFaces';
 import type { FootageFlaws } from '../../../shared/reelsmith/footageFlaws';
 import type { ShotColor } from '../../../shared/reelsmith/shotColor';
 import { focusRetention, type FocusRect } from '../cropFocus';
@@ -55,6 +56,8 @@ export interface ClipFeatures {
   lightCurve?: LightCurve;
   /** RS-1285: what is heard in the clip's own sound (laughter, cheering, a splash...), source seconds; absent when not read */
   sounds?: SoundMoment[];
+  /** RS-1314: the faces around its laughs, cheers and shouts, looked at five times a second; absent when not read */
+  reactionFaces?: FaceLook[];
   /** RS-1286: text burned in, bars around the picture, camera shake; absent when not read */
   flaws?: FootageFlaws;
 }

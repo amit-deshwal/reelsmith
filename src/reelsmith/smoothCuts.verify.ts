@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { emptyProjectDoc } from '../app/appShell';
 import { historyReduce, type History } from '../editor/reduce';
+import type { Action } from '../editor/reducerActions';
 import { reduce } from '../editor/reducerTimeline';
 import { timelineTrackIds } from '../editor/timelineTypes';
 import { activeTimeline, type TimelineItem, type TimelineState } from '../editor/types';
@@ -28,7 +29,7 @@ assert.equal(cutHalf(24), 2);
 let n = 0;
 const plan = planCleanSpeech(before, { level: 'tight', pauses: true, smoothCuts: true }, () => `p${++n}`);
 assert.ok(!('error' in plan));
-const after = plan.actions.reduce((s, a) => reduce(s, a), before);
+const after = plan.actions.reduce<TimelineState>((s, a) => reduce(s, a as Action), before);
 const pieces = after.items.filter((i) => i.src === '/media/uploads/talk.mp4').sort((x, y) => x.startFrame - y.startFrame);
 assert.ok(pieces.length >= 2, `${pieces.length} pieces`);
 const cuts = findJumpCuts(after);

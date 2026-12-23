@@ -19,6 +19,7 @@ import {
   type PartStreamFactory,
   type ProxyTarget,
 } from './hf-proxy';
+import { curlFailure } from './hf-download-transport';
 import { openVerifiedFile } from './hf-integrity';
 
 const RHYTHM_REVISION = '4e971bd43753023e1bf961c34a0cb74985cfcb88';
@@ -172,6 +173,14 @@ assert.equal(sourceMissingOnError(new Error('invalid content-range: {"Code":1099
 assert.equal(sourceMissingOnError(new Error('model download failed (curl exit 28): Operation timed out')), false);
 assert.equal(sourceMissingOnError(new Error('model download failed (curl exit 22): The requested URL returned error: 502')), false);
 assert.equal(sourceMissingOnError(null), false);
+// curl 8.14.1 exits 0 on a 404 when --retry is set: the HTTP status decides, not the exit code alone.
+const said404 = 'curl: (22) The requested URL returned error: 404';
+assert.equal(sourceMissingOnError(new Error(curlFailure(0, '404', said404))), true);
+assert.equal(sourceMissingOnError(new Error(curlFailure(0, '404', ''))), true);
+assert.equal(sourceMissingOnError(new Error(curlFailure(0, '503', ''))), false);
+assert.equal(curlFailure(0, '200', ''), undefined);
+assert.equal(curlFailure(0, '206', said404), undefined, 'a retry that worked in the end is a success');
+assert.match(curlFailure(28, '000', 'timed out') ?? '', /curl exit 28/);
 assert.equal(sourceMissingOnError('not an error'), false);
 // The session-scoped cache must be empty until a source is marked absent, and
 // a reset clears it (mirrors __resetModelPackState driving a fresh session).

@@ -398,7 +398,7 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
     ...(images.length ? { __images: images } : {}),
     clips: log.lines.map((line, i) => line.replace(/^#\d+ /, `#${i + 1} ${visual[i]!.name} `)),
     shotLogNote: '"best @t" = its strongest moments (sharp, lit, a subject, some life), best first; "moving" = where it moves most; "talking" = speech; "soft/dark" = avoid those seconds; "filmed" = the clock time it was shot (true, so a time label may use it). Cast from these with "#n@t".',
-    ...(openers ? { openers: `${openers}: a face reacting, lit and sharp; the strongest first pictures of this footage` } : {}),
+    ...(openers ? { openers: `${openers}: a face reacting on that very frame, lit; the strongest first pictures of this footage (after "faces to" the camera has left them)` } : {}),
     clipRefs: 'In the plan, name a clip by its number: "#7", or "#7@4.5" to start it at 4.5 s of the source.',
     ...(leftOut ? { leftOut } : {}),
     ...(tags.size ? {} : { tagsNote: 'What each clip shows is not in the log (the visual model is not installed, or is still reading): judge the subjects from the contact sheets.' }),

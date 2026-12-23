@@ -46,7 +46,7 @@ assert.equal(yOf(lone), 16);
 import { TEXT_GRAPHIC_CODE } from './textGraphic';
 const engine = (id: string, y: number, extra: Record<string, unknown> = {}) =>
   ({ type: 'add', startFrame: 0, item: { id, track: 'T1', kind: 'motion-graphic', name: id, code: TEXT_GRAPHIC_CODE, durationInFrames: 60, width: 1080, height: 1920, props: { text: 'slipped on every single rock\non the way up', fontSize: 100, align: 'left', x: 0.08, y, maxWidth: 0.84, ...extra } } }) as unknown as AtomicAction;
-const pY = (a: AtomicAction) => (a as { item: { props: { y: number } } }).item.props.y;
+const pY = (a: AtomicAction) => (a as unknown as { item: { props: { y: number } } }).item.props.y;
 const rise = engine('g1', 0.66), placed = engine('g2', 0.66, { rsFixedPosition: true }), other = { ...engine('g3', 0.66), item: { ...(engine('g3', 0.66) as { item: object }).item, code: 'const X = () => null;' } } as unknown as AtomicAction;
 const pinnedRun = await clearCaptionsOfPeople([clip, rise, placed, other], assets, canvas, 30, find);
 assert.equal(pinnedRun.moved, 2);
@@ -151,7 +151,7 @@ console.log('clearOfPeople.verify: ok');
   const close = { ...engine('close', 0.6), item: { ...(engine('close', 0.6) as { item: { props: object } }).item, props: { text: 'same time\nnext Sunday?', fontSize: 89, align: 'center', x: 0.5, y: 0.6, maxWidth: 0.8 } } } as unknown as AtomicAction;
   const r = await clearCaptionsOfPeople([clip, close], assets, canvas, 30, async () => [blue, ...rows]);
   assert.deepEqual(r.stuck, []);
-  const props = (close as { item: { props: { text: string; fontSize: number; y: number } } }).item.props;
+  const props = (close as unknown as { item: { props: { text: string; fontSize: number; y: number } } }).item.props;
   assert.equal(props.text, 'same time next Sunday?', 'set on one line');
   assert.ok(props.fontSize < 89 && props.fontSize >= 60, `sized to the width (${props.fontSize} px)`);
   const half = (props.fontSize * 1.08) / 2 / 1920;

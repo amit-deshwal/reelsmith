@@ -29,11 +29,12 @@ try {
   assert.equal(s.pix_fmt, 'yuv420p');
   assert.ok(!isHdrTransfer(s.color_transfer), `still tagged ${s.color_transfer}`);
   assert.ok(['bt709', undefined, 'unknown'].includes(s.color_space), `colour space ${s.color_space}`);
-  // The grey background (RGB 48) should stay a neutral dark grey: reference tone-map gives ~49 and no colour cast.
+  // The grey background (RGB 48) should stay a neutral dark grey with no colour cast. The CPU tone map gives ~49; the media
+  // engine gives 39-40 on macOS 27, the same as macOS's own converter (avconvert) on this file.
   const raw = execFileSync('ffmpeg', ['-v', 'error', '-ss', '0.5', '-i', res.outputPath, '-frames:v', '1', '-vf', 'scale=4:4:flags=area,format=rgb24', '-f', 'rawvideo', '-'], { maxBuffer: 1 << 20 });
   const [r, g, b] = [raw[(2 * 4 + 2) * 3]!, raw[(2 * 4 + 2) * 3 + 1]!, raw[(2 * 4 + 2) * 3 + 2]!];
   assert.ok(Math.max(r, g, b) - Math.min(r, g, b) <= 6, `colour cast: ${r},${g},${b}`);
-  assert.ok(g >= 40 && g <= 60, `grey patch off: ${g}`);
+  assert.ok(g >= 36 && g <= 60, `grey patch off: ${g}`);
   console.log(`hdrNormalize.verify ok: grey ${r},${g},${b}`);
 } finally {
   rmSync(work, { recursive: true, force: true });

@@ -39,7 +39,7 @@ assert.ok(String(line.text).includes('\n') && (line.fontSize as number) > 28, 'a
   // and solid: a hairline outline of a long name does not read
   const { CLIP_TEXT_STYLES } = await import('./textStyles');
   const sky = CLIP_TEXT_STYLES.find((x) => x.id === 'landscape-title')!;
-  const fx = (text: string) => sky.clipEffect({ text, params: {}, W: 1080, H: 1920 } as never) as { overrides: { outline: number } };
+  const fx = (text: string) => sky.clipEffect({ text, params: {}, W: 1080, H: 1920 } as never) as unknown as { overrides: { outline: number } };
   assert.equal(fx('GHORAWADESHWAR').overrides.outline, 0);
   assert.equal(fx('AMK').overrides.outline, 1);
 }

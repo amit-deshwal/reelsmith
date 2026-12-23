@@ -56,8 +56,20 @@ function curlArgs(
   ];
   if (range) args.push('-r', range);
   else args.push('-C', '-');
-  args.push('-o', out, url);
+  // the final HTTP status, on stdout: see curlFailure
+  args.push('-w', '%{http_code}', '-o', out, url);
   return args;
+}
+
+/**
+ * Why a curl run failed, or undefined when it worked. The exit code alone is not enough: curl 8.14.1 (macOS 27) exits 0
+ * on a 404 when `--retry` is set, with no file written, so a mirror without the model was never recorded as absent.
+ */
+export function curlFailure(code: number | null, httpStatus: string, stderr: string): string | undefined {
+  const status = Number(httpStatus.trim().slice(-3));
+  if (code === 0 && !(status >= 400)) return undefined;
+  const tail = stderr.slice(-300) || `The requested URL returned error: ${status}`;
+  return `model download failed (curl exit ${code === 0 ? 22 : code}): ${tail}`;
 }
 
 function runCurl(
@@ -67,8 +79,9 @@ function runCurl(
   throwIfDownloadAborted(context.signal);
   const args = curlArgs(url, out, range, maxBytes, noProxy);
   return new Promise<void>((resolve, reject) => {
-    const child = spawn('curl', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = spawn('curl', args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let stderr = '';
+    let httpStatus = '';
     let settled = false;
     const timer = context.onProgress
       ? setInterval(() => void reportFileProgress(context, out), 250)
@@ -87,6 +100,7 @@ function runCurl(
     };
     const onAbort = () => child.kill('SIGTERM');
     context.signal?.addEventListener('abort', onAbort, { once: true });
+    child.stdout?.on('data', (chunk: Buffer) => { httpStatus += String(chunk); });
     child.stderr?.on('data', (chunk: Buffer) => {
       stderr += String(chunk);
       if (stderr.length > 4000) stderr = stderr.slice(-2000);
@@ -94,8 +108,10 @@ function runCurl(
     child.once('error', (error) => finish(error));
     child.once('close', (code) => {
       if (context.signal?.aborted) finish(downloadAborted(context.signal));
-      else if (code === 0) finish();
-      else finish(new Error(`model download failed (curl exit ${code}): ${stderr.slice(-300)}`));
+      else {
+        const failure = curlFailure(code, httpStatus, stderr);
+        finish(failure ? new Error(failure) : undefined);
+      }
     });
   });
 }

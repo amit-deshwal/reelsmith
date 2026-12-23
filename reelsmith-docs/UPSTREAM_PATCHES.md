@@ -722,3 +722,6 @@ Everything is gated on the new `CaptionsData.rsSmart` (set by the Reels caption 
 
 - `server/media-normalization-runner.ts`: `encodePlannedMedia` runs the encode through our `server/reelsmith/keptConversion.ts`, which first looks for a kept conversion of the same original (by content, plan, code and ffmpeg) and gives the project its own clone of it. The probe, plan, publishing and result are upstream's.
 - `remotion/performance.mjs`: `resolveSourceAwareConcurrency` also caps at 4 workers from 3.5 MP (1440x2560, what the import makes of iPhone 4K); it used the automatic 8, which exported 15-23% slower on three saved reels.
+
+## A mirror's 404 is seen again (2026-12-23)
+- `server/plugins/hf-download-transport.ts` (+ `hf-proxy.verify.ts`): curl 8.14.1 (macOS 27) exits 0 on a 404 when `--retry` is set, so a mirror without a model was never marked absent and was asked again for every file. The final HTTP status now decides too (`curlFailure`).

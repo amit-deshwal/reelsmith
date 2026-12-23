@@ -1,7 +1,7 @@
 // Executors for the Reelsmith agent tools (schemas in ./reelsToolSchemas.ts).
 // Every edit is one commands.batch call, so each tool call is one undo step.
 import type { AgentContext } from '../../agent/context';
-import type { AtomicAction } from '../../editor/reducerActions';
+import type { Action, AtomicAction } from '../../editor/reducerActions';
 import type { MediaAsset } from '../../editor/types';
 import { resolveTrackId } from '../../editor/types';
 import { lintReel } from '../reelLint';
@@ -146,7 +146,7 @@ export async function execReelsTool(name: string, args: Args, ctx: AgentContext,
       if (!out.actions.length) return { ok: true, changed: false, note: `nothing to cut at ${parsed.level}`, clips: out.clips };
       // smooth cuts over the jumps the new pieces leave, laid out on the timeline as it will be after the cut
       const smooth = parsed.smoothCuts && deps.api.smoothCut
-        ? await smoothCutActions(out.actions.reduce((s, a) => reduce(s, a), state), deps.api, () => crypto.randomUUID(),
+        ? await smoothCutActions(out.actions.reduce((s, a) => reduce(s, a as Action), state), deps.api, () => crypto.randomUUID(),
           new Set(out.actions.flatMap((a) => (a.type === 'add' ? [a.item.id] : []))), ctx.onToolProgress)
         : { actions: [], made: 0, notes: [] };
       commit(ctx, [...out.actions, ...smooth.actions], `Clean up speech (${parsed.level})`);

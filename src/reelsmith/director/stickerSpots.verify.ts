@@ -44,7 +44,7 @@ assert.ok(Math.abs(a![0] - b![0]) >= 2 * stickerHalf('WOW', {}, canvas)[0] || Ma
   const back: FoundPerson = { x: 0.55, y: 0.2, w: 0.25, h: 0.3, score: 0.9, face: { x: 0.62, y: 0.22, w: 0.12, h: 0.07 } };
   const res = await clearCaptionsOfPeople([photo, sticker], assets, canvas, 30, async () => [back]);
   assert.equal(res.moved, 1);
-  const spots = (sticker as { item: { props: { spots: number[][] } } }).item.props.spots;
+  const spots = (sticker as unknown as { item: { props: { spots: number[][] } } }).item.props.spots;
   const head: HeadRect = { x: [0.62, 0.74], y: [0.22 - 0.02, 0.29 + 0.6 * 0.07] };
   assert.ok(!overlaps(spots[0]!, [ww, wh], head), `the word sticker is off the found head (${spots[0]})`);
 }

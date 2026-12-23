@@ -59,6 +59,7 @@ import { personMatteFor } from './personMatte.ts';
 import { exportParity } from './exportParity.ts';
 import { fetchBrandKit } from './brandFetch.ts';
 import { tasteFile, tasteOp } from './tasteStore.ts';
+import { reactionFaces } from './reactionFaces.ts';
 import { faceThumb, nameFace, peopleFile, peopleOf } from './facePeople.ts';
 import { facesHelper } from './facePeopleHelper.ts';
 import { trackPoint } from './pointTrack.ts';
@@ -120,14 +121,19 @@ export function reelsmithAnalyzePlugin(): Plugin {
         if (!work) {
           const image = body.kind === 'image';
           // 2026-12-08: read from disk first (same content, rate and analysis code), else analyse and keep it
-          work = (async () => {
+          const read = async () => {
             const content = await contentKey(file).catch(() => null);
             const kept = content ? await readFeatures(content, fps, image) : null;
             if (kept) return kept;
             const made = await extractClipFeatures(file, String(body.assetId ?? ''), fps, { maxSec: 90, stillImage: image });
             if (content) void writeFeatures(content, fps, image, made);
             return made;
-          })();
+          };
+          // RS-1314: the faces around its laughs and shouts, kept on their own (the analysis above stays as it is)
+          work = read().then(async (made) => {
+            const faces = image ? undefined : await reactionFaces(file, made.sounds);
+            return faces ? { ...made, reactionFaces: faces } : made;
+          });
           if (featureCache.size > 500) featureCache.delete(featureCache.keys().next().value!);
           featureCache.set(key, work);
           work.catch(() => { if (featureCache.get(key) === work) featureCache.delete(key); });
