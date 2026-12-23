@@ -130,6 +130,17 @@ try {
     const across = motionAndPanOf([pattern(0), cut, pattern(0)])!;
     assert.deepEqual(across.dx, [0, 0, 0]);
   }
+  // RS-1313: the light curve sees a strobe's black frames, which the 2 s windows average away
+  {
+    const strobe = gen('strobe.mp4', "color=c=white:size=320x240:rate=30,drawbox=color=black:t=fill:enable='lt(mod(t,0.4),0.2)'");
+    const s = await extractClipFeatures(strobe, 'strobe', 30, { sounds: false, flaws: false });
+    assert.equal(s.lightCurve?.hz, 15);
+    assert.ok(Math.abs(s.lightCurve!.values.length - 60) <= 1, `${s.lightCurve!.values.length} samples for 4 s`);
+    const black = s.lightCurve!.values.filter((v) => v < 0.1).length / s.lightCurve!.values.length;
+    assert.ok(black > 0.4 && black < 0.6, `black ${black}`);
+    assert.ok(s.lightCurve!.values.some((v) => v > 0.8));
+    assert.ok(s.windows.length >= 1 && s.motionCurve, 'the other measures still come from the same decode');
+  }
   console.log('clipFeatures.verify: ok');
 } finally {
   rmSync(dir, { recursive: true, force: true });

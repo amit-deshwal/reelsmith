@@ -1,6 +1,7 @@
 // RS-105: clip scoring, near-duplicate grouping and best-window selection.
 // Pure functions over precomputed features. Feature extraction (ffmpeg / scene detection) feeds these.
 import type { AssemblyClip } from './types';
+import type { LightCurve } from './litStretch';
 import type { SoundMoment } from '../../../shared/reelsmith/clipSounds';
 import type { FootageFlaws } from '../../../shared/reelsmith/footageFlaws';
 import type { ShotColor } from '../../../shared/reelsmith/shotColor';
@@ -50,6 +51,8 @@ export interface ClipFeatures {
   motionCurve?: MotionCurve;
   /** RS-1281: where the picture moves at each sample (0..1 of the frame's width and height, + = right and down), 0 where unread */
   panCurve?: PanCurve;
+  /** RS-1313: how bright the picture is at each of `hz` samples a second, fine enough to see a strobe go black */
+  lightCurve?: LightCurve;
   /** RS-1285: what is heard in the clip's own sound (laughter, cheering, a splash...), source seconds; absent when not read */
   sounds?: SoundMoment[];
   /** RS-1286: text burned in, bars around the picture, camera shake; absent when not read */
@@ -147,7 +150,7 @@ export function toAssemblyClips(
         windows: f.windows.map((w) => ({ startFrame: Math.max(0, w.startFrame), endFrame: Math.min(c.durationInFrames, w.endFrame), score: scoreWindow(w, weights, shape), exposure: w.exposure, focusRect: w.focusRect, ...(w.speech ? { speech: true } : {}), ...(w.level !== undefined ? { level: w.level } : {}), ...(w.text ? { text: true } : {}), ...(w.color ? { color: w.color } : {}) }))
           .filter((w) => w.endFrame > w.startFrame).sort((a, b) => a.startFrame - b.startFrame),
         shotBoundariesFrame: [...(f.shotBoundariesFrame ?? [])],
-        ...(f.motionCurve ? { motionCurve: f.motionCurve } : {}), ...(f.panCurve ? { panCurve: f.panCurve } : {}), ...(f.sounds?.length ? { sounds: f.sounds } : {}),
+        ...(f.motionCurve ? { motionCurve: f.motionCurve } : {}), ...(f.panCurve ? { panCurve: f.panCurve } : {}), ...(f.lightCurve ? { lightCurve: f.lightCurve } : {}), ...(f.sounds?.length ? { sounds: f.sounds } : {}),
         ...(f.flaws ? { flaws: f.flaws } : {}),
       },
     };

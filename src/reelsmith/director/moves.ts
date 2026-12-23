@@ -120,6 +120,8 @@ const flashCuts: MoveDef = {
     // RS-1243: a flash is a hit, not a wash: at most a quarter of its shot. At half a beat a shot (0.24 s) a fixed 0.12 s
     // flash at 85% left the whole hook of the Pune Trekkers promo white half the time, and the hook is the reel.
     cuts.forEach((b, i) => {
+      // RS-1313: over a lens cover's black the first flash was a flat grey frame (run directed2, 13.4 s)
+      if (i === 0 && ctx.entered) return;
       const f = ctx.beatFrame(b);
       const next = i + 1 < cuts.length ? ctx.beatFrame(cuts[i + 1]!) : ctx.end;
       const len = Math.max(2, Math.min(Math.round(ctx.fps * 0.12), Math.round((next - f) * 0.25)));

@@ -23,3 +23,21 @@ assert.equal(lumaAt(clip, 50, 20), 0.5);
 assert.equal(lumaAt({ ...clip, sourceAnalysis: undefined, color: { r: 1, g: 1, b: 1 } }, 0, 10), 1);
 assert.equal(lumaAt({ ...clip, sourceAnalysis: undefined }, 0, 10), undefined);
 console.log('flashCuts ok');
+
+// RS-1313: a section a transition brings in has no flash on its first cut (white over a lens cover's black is flat grey)
+{
+  const { parsePlan } = await import('../../../shared/reelsmith/directorPlan');
+  const { assemble } = await import('../assembler');
+  const { directorRecipe } = await import('./assembleDirector');
+  const reel = (transition?: string) => {
+    const parsed = parsePlan({ ratio: '9:16', music: 'song', sections: [{ move: 'hold', beats: 4, clips: ['a'] }, { move: 'flash-cuts', beats: 2, clips: ['b', 'a', 'b', 'a'], ...(transition ? { transition } : {}) }, { move: 'hold', beats: 4, clips: ['b'] }] });
+    assert.ok(parsed.ok, JSON.stringify(parsed));
+    const r = assemble({ recipe: directorRecipe(parsed.plan), clips: [clip, { ...clip, assetId: 'b', name: 'b', src: '/b.mp4' }].map((c) => ({ ...c, width: 1080, height: 1920 })), texts: {}, params: {}, seed: 7, plan: parsed.plan,
+      music: { assetId: 'song', name: 'song', src: '/s.mp3', durationSec: 60, beatTimesSec: Array.from({ length: 120 }, (_, i) => i * 0.5), beatsPerBar: 4, downbeatIndex: 0 } } as never);
+    return (r.action!.actions as any[]).filter((a) => a.type === 'add' && a.item.name === 'Flash').map((a) => a.startFrame).sort((a, b) => a - b);
+  };
+  const plain = reel(), entered = reel('lens-cover');
+  assert.equal(plain.length, 4);
+  assert.deepEqual(entered, plain.slice(1));
+}
+console.log('flashCuts transition ok');

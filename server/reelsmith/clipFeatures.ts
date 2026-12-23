@@ -2,6 +2,7 @@
 // Samples frames as small grayscale rawvideo, then computes sharpness, exposure, motion, a centre-subject
 // saliency proxy and a dHash; splits windows at hard cuts (shot boundaries); estimates speech from the audio.
 import { execFile, spawn } from 'node:child_process';
+import type { Readable } from 'node:stream';
 import { ffmpegBin, ffprobeBin } from '../media-binaries';
 import type { ClipFeatures, WindowFeatures } from '../../src/reelsmith/assembler/scoring';
 import { clipSounds } from './clipSounds.ts';
@@ -17,23 +18,39 @@ const WINDOW_SEC = 2;
 /** Decode video on the GPU on macOS (about 2x faster on 4K HEVC); ffmpeg falls back to software by itself. */
 const decodeArgs = (stillImage: boolean) => (!stillImage && process.platform === 'darwin' && process.env.REELSMITH_ANALYSIS_HWACCEL !== '0' ? ['-hwaccel', 'videotoolbox'] : []);
 
-function readGrayFrames(file: string, maxSec: number, stillImage = false): Promise<Buffer[]> {
+/** RS-1313: the picture's brightness, this many times a second: a club strobe turns black for 60-100 ms at a time. */
+const LIGHT_FPS = 15;
+const LIGHT_EDGE = 16;
+
+function readGrayFrames(file: string, maxSec: number, stillImage = false, light?: number[]): Promise<Buffer[]> {
   return new Promise((resolve, reject) => {
-    const args = ['-v', 'error', ...decodeArgs(stillImage), '-t', String(maxSec), ...(stillImage ? ['-loop', '1'] : []), '-i', file, '-an', '-vf', `fps=${SAMPLE_FPS},scale=${W}:${H}:flags=area,format=gray`, '-f', 'rawvideo', '-'];
-    const ff = spawn(ffmpegBin(), args);
-    const chunks: Buffer[] = [];
+    const gray = `fps=${SAMPLE_FPS},scale=${W}:${H}:flags=area,format=gray`;
+    // the light is read from the same decode, on a third pipe
+    const args = light ? ['-v', 'error', ...decodeArgs(false), '-t', String(maxSec), '-i', file, '-an', '-filter_complex', `[0:v:0]split=2[a][b];[a]${gray}[g];[b]fps=${LIGHT_FPS},scale=${LIGHT_EDGE}:${LIGHT_EDGE}:flags=area,format=gray[l]`,
+      '-map', '[g]', '-f', 'rawvideo', 'pipe:1', '-map', '[l]', '-f', 'rawvideo', 'pipe:3'] : ['-v', 'error', ...decodeArgs(stillImage), '-t', String(maxSec), ...(stillImage ? ['-loop', '1'] : []), '-i', file, '-an', '-vf', gray, '-f', 'rawvideo', '-'];
+    const ff = spawn(ffmpegBin(), args, { stdio: ['ignore', 'pipe', 'pipe', ...(light ? ['pipe' as const] : [])] });
+    const chunks: Buffer[] = [], lights: Buffer[] = [];
     let err = '';
-    ff.stdout.on('data', (d: Buffer) => chunks.push(d));
-    ff.stderr.on('data', (d: Buffer) => { err += d.toString(); });
+    (ff.stdio[3] as Readable | undefined)?.on('data', (d: Buffer) => lights.push(d));
+    ff.stdout!.on('data', (d: Buffer) => chunks.push(d));
+    ff.stderr!.on('data', (d: Buffer) => { err += d.toString(); });
     ff.on('error', reject);
     ff.on('close', (code) => {
       if (code !== 0) return reject(new Error(`ffmpeg exit ${code}: ${err.slice(-300)}`));
+      light?.push(...lightOf(Buffer.concat(lights), LIGHT_EDGE * LIGHT_EDGE));
       const all = Buffer.concat(chunks);
       const frames: Buffer[] = [];
       for (let o = 0; o + W * H <= all.length; o += W * H) frames.push(all.subarray(o, o + W * H));
       resolve(frames);
     });
   });
+}
+
+/** The mean grey (0..1, two places) of each frame of `size` bytes. */
+export function lightOf(all: Uint8Array, size: number): number[] {
+  const out: number[] = [];
+  for (let o = 0; o + size <= all.length; o += size) { let sum = 0; for (let i = o; i < o + size; i += 1) sum += all[i]!; out.push(Math.round((sum / size / 255) * 100) / 100); }
+  return out;
 }
 
 /** Mean display colour (0..1) over a few sampled frames, from an 8x8 box-downsample; undefined when ffmpeg cannot read it. */
@@ -390,8 +407,9 @@ export async function extractClipFeatures(
   file: string, assetId: string, fps: number, opts: { maxSec?: number; captureTimeMs?: number; stillImage?: boolean; sounds?: boolean; flaws?: boolean } = {},
 ): Promise<ClipFeatures> {
   const maxSec = opts.stillImage ? 1 / SAMPLE_FPS : opts.maxSec ?? 120;
+  const light: number[] = [];
   const [frames, pcm, metadata, color, sounds, flaws] = await Promise.all([
-    readGrayFrames(file, maxSec, opts.stillImage),
+    readGrayFrames(file, maxSec, opts.stillImage, opts.stillImage ? undefined : light),
     opts.stillImage ? Promise.resolve(new Int16Array(0)) : readSpeechBand(file, maxSec),
     readMetadata(file),
     readMeanColor(file, Math.min(maxSec, 4), opts.stillImage),
@@ -440,7 +458,7 @@ export async function extractClipFeatures(
     assetId, dHash: mid ? dHashOf(mid) : '0'.repeat(16), captureTimeMs: opts.captureTimeMs ?? captureTimeFromMetadata(metadata), windows,
     ...(() => { const camera = cameraFromMetadata(metadata); return camera ? { camera } : {}; })(), ...(color ? { color } : {}),
     ...(motion ? { motionCurve: { hz: SAMPLE_FPS, values: motion.values }, panCurve: { hz: SAMPLE_FPS, dx: motion.dx, dy: motion.dy } } : {}), ...(sounds ? { sounds } : {}),
-    ...(flaws && Object.keys(flaws).length ? { flaws } : {}),
+    ...(light.length ? { lightCurve: { hz: LIGHT_FPS, values: light } } : {}), ...(flaws && Object.keys(flaws).length ? { flaws } : {}),
     shotBoundariesFrame: cuts.map((i) => Math.round((i / SAMPLE_FPS) * fps)),
   };
 }

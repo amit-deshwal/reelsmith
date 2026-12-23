@@ -8,6 +8,9 @@ import type { ClipFeatures, WindowFeatures } from '../assembler/scoring';
 import { atOf } from './planMoments';
 import { strobes } from './pickAudit';
 import { DOING } from './posedHook';
+import { strongerOpening } from './openers';
+import { STILL_TONES } from './stillShots';
+import { soundWord } from '../../../shared/reelsmith/clipSounds';
 
 export interface HookClip { n: number; seconds: number; features?: ClipFeatures | null; kind?: 'video' | 'image'; someone?: boolean; people?: boolean; soft?: boolean; view?: boolean; shape?: 'portrait' | 'landscape' | 'square'; doing?: number }
 export interface HookRepairInput {
@@ -223,6 +226,17 @@ export function repairHook(plan: ReelPlan, input: HookRepairInput): string[] {
       notes.push(`[hook] the first frame (#${num(refs[0]!)}@${atOf(refs[0]!)}) ${murky ? 'is too dark to read on a phone' : 'is under a strobe and reads as a haze'}, so the hook opens on #${num(refs[lit]!)}${atOf(refs[lit]!) === undefined ? '' : `@${atOf(refs[lit]!)}`}`);
       const [shot] = refs.splice(lit, 1);
       refs.unshift(shot!);
+    }
+  }
+  // RS-1313: a quiet first picture (two friends sitting in a car) gives way to a face shouting or laughing (openers.ts);
+  // a line that is a clock time belongs to the shots it was written over, and a fix round has seen its opening
+  if (!input.keepMoments && IN_TURN.has(hook.move) && !STILL_TONES.has(input.tone ?? '') && !CLOCK.test(hook.text ?? '')) {
+    const must = (input.brief?.mustUse ?? []).map(num);
+    const shownLater = (n?: number) => later.some((r) => num(r) === n);
+    const loud = strongerOpening({ ...plan, sections: [{ ...hook, clips: refs }, ...rest] }, { clips: input.clips, clipNumber: num, fps }, (r) => (must.includes(num(r)) || !!input.brief?.useAll) && !shownLater(num(r)));
+    if (loud) {
+      notes.push(`[hook] nobody reacts in the first picture (${refs[0]}), so the hook opens on ${loud.first} (${soundWord(loud.tag)}, a face in the picture); to keep the quiet one first, name it in a fix with order "as-listed"`);
+      refs.splice(0, refs.length, ...loud.clips);
     }
   }
   if (!notes.length) return [];

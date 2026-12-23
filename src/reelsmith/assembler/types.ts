@@ -50,6 +50,8 @@ export interface AssemblyClip {
     motionCurve?: { hz: number; values: number[] };
     /** RS-1281: where the picture moves at each sample (0..1 of the frame each way, + = right and down) */
     panCurve?: { hz: number; dx: number[]; dy: number[] };
+    /** RS-1313: the picture's brightness (0..1) at each sample, so a shot keeps out of a strobe's black */
+    lightCurve?: { hz: number; values: number[] };
     /** RS-1285: what is heard in it, source seconds */
     sounds?: SoundMoment[];
     /** RS-1286: text burned in (avoided), bars (cropped off), shake (steadied when not from an iPhone) */

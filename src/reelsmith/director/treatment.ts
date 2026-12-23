@@ -17,6 +17,8 @@ import { baitFinding, HOOK_LINE2_BY_SEC, hookFinding } from './hookCheck';
 import { hookSpanFinding } from './hookSpan';
 import { showsSomeone, treatmentEnds } from './endsCheck';
 import { doingScore, posedHook } from './posedHook';
+import { quietOpening } from './openers';
+import { STILL_TONES } from './stillShots';
 import { UNSEEN_EXPOSURE, betterStretch, nightClip, stretchOf } from './pickAudit';
 
 export { PLAIN_MOVES };
@@ -421,6 +423,11 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
   const firstRef = t.parts[0]?.clips?.[0];
   const posed = posedHook(firstRef === undefined ? undefined : clipOf(firstRef, ctx.clips)?.clip.n, ctx.clips.map((c) => ({ n: c.n, kind: c.kind, seconds: c.seconds, someone: showsSomeone(c), doing: doingScore(c), features: c.features })), { story: t.story, tone: t.tone });
   if (posed) out.push(posed);
+  // RS-1313: nor a quiet picture, when the footage has a face shouting or laughing
+  if (!posed && !STILL_TONES.has(t.tone)) {
+    const quiet = quietOpening(firstRef, { clips: ctx.clips.map((c) => ({ n: c.n, seconds: c.seconds, kind: c.kind, features: c.features, someone: showsSomeone(c), doing: doingScore(c) })), clipNumber: (r) => clipOf(r, ctx.clips)?.clip.n, fps: ctx.fps });
+    if (quiet) out.push(quiet);
+  }
   // RS-1272 (6): a hero or a cast moment the plan rule will refuse as dark (#26@9.6 at exposure 0.05 was a hero in both runs)
   {
     const dark: string[] = [];

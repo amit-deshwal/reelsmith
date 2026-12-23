@@ -41,6 +41,8 @@ export interface MoveContext {
   clipVolume?: number;
   /** what the previous section left on screen: the band's cover fraction when it was a postcard band */
   previous?: { move: string; bandCover?: number };
+  /** a transition brings the section in: its first cut is already marked */
+  entered?: boolean;
   /** RS-1280: the song's hits inside this section (beats from its start), when the song was analysed for them */
   onsets?: SectionOnset[];
 }

@@ -10,6 +10,8 @@ import { adoptCustomGraphics, listCustomGraphics } from '../director/customGraph
 import { projectId, type ReelsDeps } from './reelsTools';
 import type { ClipFeatures } from '../assembler/scoring';
 import type { ClipShotTags } from '../shotTags';
+import { openerMoments, openersText } from '../director/openers';
+import { showsSomeone } from '../director/endsCheck';
 import { filmedLabels, shotLogLines, type ShotLogClip } from '../director/shotLog';
 import { clipPeopleText, peopleSummary, type PeopleOf } from '../director/people';
 import { placesNote } from '../director/places';
@@ -390,11 +392,13 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   const custom = Object.values(CUSTOM_FX).map((d) => d.id).concat(listCustomTransitions().map((t) => t.id), listCustomGraphics().map((g) => g.id));
   // RS-1210: only what is particular to this project. The catalogue (moves, styles, effects, transitions, looks, sounds)
   // is in the reels-director skill; a result over 16k characters would reach an external agent only as an artifact.
+  const openers = openersText(openerMoments(logClips.map((c) => ({ n: c.n, seconds: c.seconds, kind: c.kind, features: c.features, someone: showsSomeone(c) })), fps));
   const images = [...(sheets?.images ?? []), ...(reference?.image ? [{ ...reference.image, frame: sheets?.images.length ?? 0 }] : [])];
   return {
     ...(images.length ? { __images: images } : {}),
     clips: log.lines.map((line, i) => line.replace(/^#\d+ /, `#${i + 1} ${visual[i]!.name} `)),
     shotLogNote: '"best @t" = its strongest moments (sharp, lit, a subject, some life), best first; "moving" = where it moves most; "talking" = speech; "soft/dark" = avoid those seconds; "filmed" = the clock time it was shot (true, so a time label may use it). Cast from these with "#n@t".',
+    ...(openers ? { openers: `${openers}: a face reacting, lit and sharp; the strongest first pictures of this footage` } : {}),
     clipRefs: 'In the plan, name a clip by its number: "#7", or "#7@4.5" to start it at 4.5 s of the source.',
     ...(leftOut ? { leftOut } : {}),
     ...(tags.size ? {} : { tagsNote: 'What each clip shows is not in the log (the visual model is not installed, or is still reading): judge the subjects from the contact sheets.' }),

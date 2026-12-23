@@ -17,6 +17,7 @@ import { actionSounds } from './actionSounds';
 import { isSfxCue, sfxActions, TRANSITION_CUES, type SfxEvent } from './sfx';
 import { serializableDefsFor } from '../../gl/fx/effects';
 import { customTransitionUniforms, getCustomTransition } from '../../gl/customTransitions';
+import { litStart } from '../assembler/litStretch';
 import { addRecipeTransition, fitTransition, RECIPE_TRANSITIONS } from '../assembler/transitions';
 import { lookById, lookEffects } from '../looks';
 import { focusForRange } from '../titleClear';
@@ -223,7 +224,7 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
       W, H, fps, start, end, beats: b1 - b0, clips: cast, params: paced?.params ?? params, seed: seed + i, clipVolume: music || voice ? 0 : 1,
       beatFrame: (b: number) => Math.min(end, Math.max(start, frame(b0 + b))),
       id, layer: (n: number) => `V${2 + n}`,
-      ...(previous ? { previous } : {}),
+      ...(previous ? { previous } : {}), ...(s.transition && i > 0 ? { entered: true } : {}),
       ...((paced?.onsets ?? onsets).length ? { onsets: paced?.onsets ?? onsets } : {}),
     });
     // RS-1281: the order and starts of the section's shots that flow across its cuts (the move runs once dry first)
@@ -264,6 +265,9 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
         } else m = momentOf(clip, frames);
         if (!kept && !plan.shotList && !m.loop) m.inFrame = carryStart(clip, { fps, W, H, move: move.id, speed: s.speed, start: m.inFrame, frames, taken: [...(used.get(clip.baseAssetId ?? clip.assetId) ?? []), ...momentUse.filter((u) => u.assetId === (clip.baseAssetId ?? clip.assetId)).map((u) => [u.inFrame, u.inFrame + u.frames] as [number, number])],
           from: moments.length || i === 0 ? undefined : headingBefore(lastBase(i - 1), start, input.clips, { fps, W, H }), whipsOut: moments.length === clips.length - 1 && resolved[i + 1]?.s.transition === 'whip-blur' });
+        // RS-1313: out of a strobe's black (litStretch.ts); a shot whose sound is heard keeps its moment
+        if (!kept && !plan.shotList && !m.loop) m.inFrame = litStart(clip, { fps, start: m.inFrame, frames: Math.round(frames * (s.speed ?? 1)), ...(s.naturalSound ? { within: 0.5 } : {}),
+          taken: momentUse.filter((u) => u.assetId === (clip.baseAssetId ?? clip.assetId)).map((u) => [u.inFrame, u.inFrame + u.frames] as const) });
         moments.push(m.inFrame);
         momentUse.push({ section: i, assetId: clip.baseAssetId ?? clip.assetId, inFrame: m.inFrame, frames });
         return m;
