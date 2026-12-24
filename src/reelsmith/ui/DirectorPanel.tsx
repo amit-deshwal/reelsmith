@@ -11,6 +11,7 @@ import { theme } from '../../theme';
 import { LooksPanel } from './LooksPanel';
 import { TasteRules } from './TasteRules';
 import { SongModel } from './SongModel';
+import { ObjectModel } from './ObjectModel';
 import { PeopleNames } from './PeopleNames';
 import { VoiceoverOption, type VoiceChoice } from './VoiceoverOption';
 
@@ -102,6 +103,7 @@ export function DirectorPanel({ assets, items, selectedItem, onApply, onAskAgent
         <TasteRules />
         <PeopleNames assets={assets} />
         <SongModel />
+        <ObjectModel />
       </section>}
       {items && <LooksPanel items={items} selectedItem={selectedItem ?? null} onApply={onApply} />}
     </div>

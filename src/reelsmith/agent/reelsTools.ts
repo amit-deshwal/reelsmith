@@ -11,6 +11,7 @@ import type { AnalyzeApi } from '../runRecipe';
 import { bindTracks } from '../trackBinding';
 import { directorBuild, directorOptions, directorTreatment, validatePlanTool } from './directorTools';
 import { findShots } from './directorSearchTool';
+import { findObjectsTool, shotsBuildTool } from './shotTools';
 import { directorVoiceover } from './directorVoiceTool';
 import type { FrameVector } from '../director/shotSearch';
 import { critiqueOfLastBuild, directorCritique, directorFix } from './directorRepairTools';
@@ -88,6 +89,12 @@ export async function execReelsTool(name: string, args: Args, ctx: AgentContext,
 
     case 'reels_find_shots':
       return findShots(args, ctx, deps);
+
+    case 'reels_find_objects':
+      return findObjectsTool(args, ctx, deps);
+
+    case 'reels_shots_build':
+      return shotsBuildTool(args, ctx, deps);
 
     case 'reels_director_reshape':
       return directorReshape(args, ctx, deps);

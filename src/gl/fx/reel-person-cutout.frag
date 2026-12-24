@@ -9,6 +9,7 @@ uniform sampler2D u_input;
 uniform sampler2D u_mask;
 uniform float u_edge;   // edge softness
 uniform float u_white;  // 0 the person as filmed, 1 a solid white silhouette
+uniform float u_invert; // RS-1320: 1 cuts the subject out of the picture instead (a hole the track below plays through)
 in vec2 v_texCoord;
 out vec4 fragColor;
 
@@ -30,6 +31,7 @@ void main() {
   }
   float m = sum / max(wsum, 1e-5);
   m = smoothstep(0.5 - u_edge, 0.5 + u_edge, m);
+  m = mix(m, 1.0 - m, step(0.5, u_invert));
   vec3 c = mix(c0, vec3(1.0), clamp(u_white, 0.0, 1.0));
   fragColor = vec4(c * m, m);
 }

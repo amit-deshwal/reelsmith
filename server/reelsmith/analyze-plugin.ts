@@ -63,6 +63,8 @@ import { reactionFaces } from './reactionFaces.ts';
 import { faceThumb, nameFace, peopleFile, peopleOf } from './facePeople.ts';
 import { facesHelper } from './facePeopleHelper.ts';
 import { trackPoint } from './pointTrack.ts';
+import { findObjects, installObjectModel, objectModelStatus, objectTracks } from './objectTrack.ts';
+import type { ObjectTrackRequest } from '../../shared/reelsmith/objectTrack.ts';
 import { geoGraphic, placesSummary } from './geoMap.ts';
 import { MAP_STYLES, type MapStyle } from '../../shared/reelsmith/geoMap.ts';
 import { homedir } from 'node:os';
@@ -407,6 +409,28 @@ export function reelsmithAnalyzePlugin(): Plugin {
           return { ...r, src: `/media/uploads/${encodeURIComponent(r.name)}` };
         }
         return { status: voiceModelStatus() };
+      });
+      // RS-1320: things named in words, found in a frame (look) or followed with masks through a span (track)
+      route('/api/reelsmith/objects', async (body) => {
+        if (body.op === 'install') { void installObjectModel().catch(() => undefined); return { status: objectModelStatus() }; }
+        if (body.op !== 'look' && body.op !== 'track') return { status: objectModelStatus() };
+        const asked = (Array.isArray(body.items) ? body.items : []).slice(0, 80) as Array<Record<string, unknown>>;
+        const text = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 80) : '');
+        if (body.op === 'look') {
+          const looks = asked.map((l) => {
+            const file = localFile(l.src);
+            if (typeof file !== 'string') throw new Error(file.error);
+            return { file, atSec: Math.max(0, Number(l.atSec) || 0), phrases: (Array.isArray(l.phrases) ? l.phrases : []).map(text).filter(Boolean).slice(0, 6) };
+          });
+          return { seen: await findObjects(looks) };
+        }
+        const requests = asked.map((r): ObjectTrackRequest => {
+          const box = Array.isArray(r.box) && r.box.length === 4 && r.box.every((v) => Number.isFinite(v)) ? r.box as ObjectTrackRequest['box'] : undefined;
+          const q = { src: String(r.src), phrase: text(r.phrase), fromSec: Number(r.fromSec), toSec: Number(r.toSec), rate: Number(r.rate), ...(box ? { box, atSec: Number(r.atSec) } : {}) };
+          if (!q.phrase || !(q.fromSec >= 0) || !(q.toSec >= q.fromSec) || !(q.rate > 0)) throw new Error('each item needs src, phrase, fromSec, toSec and rate');
+          return q;
+        });
+        return { tracks: await objectTracks(requests, (src) => { const file = localFile(src); return typeof file === 'string' ? { file, dir: uploadDir(), name: uploadNameOfSource(src)! } : { error: file.error }; }, (n) => `/media/uploads/${encodeURIComponent(n)}`) };
       });
       route('/api/reelsmith/song-model', async (body, gone) => {
         if (body.op === 'install') { void installSongModel().catch(() => undefined); return { status: songModelStatus() }; }

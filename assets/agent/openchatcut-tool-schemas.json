@@ -5660,6 +5660,215 @@
       }
     },
     {
+      "name": "reels_find_objects",
+      "description": "Is this thing really in this shot, and where? For each moment (\"#5@0.5\") give the things a join could hang on, in plain words (\"round sign\", \"car screen\", \"man in blue shirt\"). Returns each find with how sure it is, its box and its size. Call it once, with every candidate moment, before reels_shots_build: a join on a thing that is not found becomes a plain cut. Read-only.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "looks": {
+            "type": "array",
+            "description": "Up to 24 moments.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "description": "\"#5@0.5\": clip and source second."
+                },
+                "things": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "One to four things to look for."
+                }
+              },
+              "required": [
+                "ref",
+                "things"
+              ]
+            }
+          }
+        },
+        "required": [
+          "looks"
+        ]
+      }
+    },
+    {
+      "name": "reels_shots_build",
+      "description": "Build a reel from a shot plan as one undo step: shots back to back on the beat, each with how it joins the one before. Joins: cut = A hard cut on the beat. match-zoom = Dives into a thing in the last shot and comes out of a like thing in this one, at the same place and size (toy plane to real plane, sign to mirror). Needs `from` and `to`. pop-in = This shot's subject pops into the last shot first, as a white silhouette then in colour, and on the beat its own scene fills in behind it. Needs `to`. out-of = The last shot turns out to be playing inside a thing in this one (a sign, a mirror, a screen) as the camera pulls back. Needs `to`. into = This shot is already playing inside a thing in the last one (a phone, a car screen, a window) and the camera dives into it. Needs `from`. card = The last shot shrinks to a small card that stays on this one for a moment, then drops away. Accents land on a beat: negative = the picture flips to its negative for three frames; red = a red and black print for three frames; outline = glowing white outlines on black for four frames; glitch = torn slices and split colours for a quarter second; punch = the frame jumps closer and settles; shake = the frame shakes with the hit. Returns frames of every join and shot. It may answer `building` while it follows the things named: call it again at once with the same plan. To change the reel, send the whole plan again with the change (finished work is kept). With no plan it returns the plan of the reel on the timeline.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "replaceTimeline": {
+            "type": "boolean",
+            "description": "True once the user has agreed to replace a timeline that is not one of these reels."
+          },
+          "plan": {
+            "type": "object",
+            "properties": {
+              "ratio": {
+                "type": "string",
+                "description": "9:16 (default), 4:5, 1:1 or 16:9."
+              },
+              "music": {
+                "type": "string",
+                "description": "Song assetId."
+              },
+              "musicStart": {
+                "description": "A second of the song, 'firstDownbeat' or 'fromStart'."
+              },
+              "look": {
+                "type": "string",
+                "description": "A look id, only when the user asks for one."
+              },
+              "sfx": {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "subtle",
+                  "off"
+                ]
+              },
+              "shots": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "clip": {
+                      "type": "string",
+                      "description": "\"#5@0.5\": the clip and the source second shown on the shot's first beat."
+                    },
+                    "beats": {
+                      "type": "number"
+                    },
+                    "speed": {
+                      "type": "number"
+                    },
+                    "camera": {
+                      "type": "string",
+                      "enum": [
+                        "push",
+                        "pull",
+                        "still"
+                      ]
+                    },
+                    "flip": {
+                      "type": "boolean",
+                      "description": "Mirror the shot, so two matched things face the same way (never with readable text in it)."
+                    },
+                    "join": {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "cut",
+                            "match-zoom",
+                            "pop-in",
+                            "out-of",
+                            "into",
+                            "card"
+                          ]
+                        },
+                        "from": {
+                          "type": "string",
+                          "description": "The thing in the shot before."
+                        },
+                        "to": {
+                          "type": "string",
+                          "description": "The thing in this shot."
+                        },
+                        "fromBox": {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "description": "[x, y, w, h] in shares of the picture, from reels_find_objects, when the words alone could mean two things."
+                        },
+                        "toBox": {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "description": "[x, y, w, h] in shares of the picture, from reels_find_objects, when the words alone could mean two things."
+                        },
+                        "beats": {
+                          "type": "number",
+                          "description": "Beats it takes (defaults: match-zoom 0.75, pop-in 1, out-of and into 1.5, card 3)."
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ]
+                    },
+                    "accents": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "negative",
+                              "red",
+                              "outline",
+                              "glitch",
+                              "punch",
+                              "shake"
+                            ]
+                          },
+                          "beat": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "type",
+                          "beat"
+                        ]
+                      }
+                    },
+                    "text": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string"
+                        },
+                        "style": {
+                          "type": "string",
+                          "description": "poster (one huge word across the frame) or a text style id: slam, punch-caps, big-title, pop-words..."
+                        },
+                        "params": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        "behind": {
+                          "type": "string",
+                          "description": "A thing of this shot the words go behind."
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "style"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "clip",
+                    "beats"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "shots"
+            ]
+          }
+        }
+      }
+    },
+    {
       "name": "reels_director_options",
       "description": "Director stage 1 (the user gives a story, media and a song; you direct the reel): watches the footage (up to about a minute and a half) and returns the shot log (each clip numbered #1, #2... with its best moments, where it moves, talks or goes soft), contact sheets taken at those moments, and the songs with bpm, drop and a timing suggestion. With `find` (short phrases for what the story names to see) it also returns the best matching moments for each as ready \"#n@s\" refs (`shots`). Call once, then write the treatment (reels_director_treatment). With many clips it may answer `watching` (not every clip is read yet): call it again at once with the same arguments. More than 60 clips: it lists the best 60 and says which were left out (`leftOut`). With `reference` (an imported reel the user wants theirs to feel like) it also measures that reel (pace, colour, motion), shows one cell a shot of it, and leaves it out of the clips. With `brandUrl` (a promo reel) it also reads that one page for its brand kit.",
       "input_schema": {
@@ -7752,6 +7961,42 @@
       "input_schema": {
         "type": "object",
         "properties": {}
+      }
+    },
+    {
+      "name": "reels_find_objects",
+      "description": "Is this thing really in this shot, and where? For each moment (\"#5@0.5\") give the things a join could hang on, in plain words (\"round sign\", \"car screen\", \"man in blue shirt\"). Returns each find with how sure it is, its box and its size. Call it once, with every candidate moment, before reels_shots_build: a join on a thing that is not found becomes a plain cut. Read-only.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "looks": {
+            "type": "array",
+            "description": "Up to 24 moments.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "type": "string",
+                  "description": "\"#5@0.5\": clip and source second."
+                },
+                "things": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "One to four things to look for."
+                }
+              },
+              "required": [
+                "ref",
+                "things"
+              ]
+            }
+          }
+        },
+        "required": [
+          "looks"
+        ]
       }
     },
     {

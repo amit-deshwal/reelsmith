@@ -1,5 +1,6 @@
 // Turns what the Recipes panel has (pool assets + setup values) into an AssembleInput, runs the assembler,
 // and returns one batch action ready for `commands.batch`. Analysis calls are injected so this stays testable.
+import type { ObjectBox, ObjectModelStatus, ObjectTrack, ObjectTrackRequest } from '../../shared/reelsmith/objectTrack';
 import type { NormBox, PointTrack } from '../../shared/reelsmith/pointTrack';
 import type { ReelPlan } from '../../shared/reelsmith/directorPlan';
 import { recipeForRatio, type Recipe } from '../../shared/reelsmith/recipe';
@@ -75,6 +76,12 @@ export interface AnalyzeApi {
   brandKit?(url: string): Promise<BrandKit | { error: string }>;
   /** RS-1275: the user's taste rules in the profile (list, remember, edit, delete) */
   taste?(body: TasteRequest): Promise<TasteResponse | { error: string }>;
+  /** RS-1320: the object model's state, or its install */
+  objectModel?(op: 'status' | 'install'): Promise<{ status: ObjectModelStatus } | { error: string }>;
+  /** RS-1320: which named things a moment of a clip shows, and where */
+  lookFor?(looks: Array<{ src: string; atSec: number; phrases: string[] }>): Promise<Array<Array<{ phrase: string; score: number; box: ObjectBox }>> | { error: string }>;
+  /** RS-1320: named things followed with masks through a span of a clip, for the joins between shots */
+  trackObjects?(requests: ObjectTrackRequest[]): Promise<Array<ObjectTrack | { error: string }>>;
   /** RS-1294: the local song model (install it, or read its state) */
   songModel?(body: { op: 'status' | 'install' }): Promise<{ status: SongModelStatus } | { error: string }>;
   /** RS-1295: the local voice model: its state, its install, or a script spoken (line spans in s, words in ms) */

@@ -47,7 +47,7 @@ const VISUAL = new Set(['video', 'image']);
 const secs = (frames: number, fps: number) => Math.round((frames / fps) * 10) / 10;
 
 /** The build's first step: the rate stage 1 chose, while nothing is placed yet (the editor locks it after that). */
-function applyTimelineFps(ctx: AgentContext, want: number | undefined): void {
+export function applyTimelineFps(ctx: AgentContext, want: number | undefined): void {
   if (!want || ctx.getState().fps === want || ctx.getState().items.length) return;
   ctx.commands.setProjectFps(want);
 }

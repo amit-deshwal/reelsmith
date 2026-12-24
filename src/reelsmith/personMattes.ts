@@ -13,6 +13,13 @@ import { withDepthMaps } from './depthMaps';
 import { MAX_MATTE_RATE } from '../../shared/reelsmith/personMatte';
 
 export const PERSON_MATTE_PROP = 'rsPersonMatteSrc';
+/** RS-1320: the saved masks of an object named in words (server/reelsmith/objectTrack.ts); the clip's cut-outs read these
+ *  in place of the person's. */
+export const OBJECT_MATTE_PROP = 'rsObjectMatteSrc';
+export const objectMatteSrcOf = (item: MatteItem): string | undefined => {
+  const v = item.props?.[OBJECT_MATTE_PROP];
+  return typeof v === 'string' && v ? v : undefined;
+};
 
 /** A clip, placed on the timeline or not yet (a build's add actions carry no startFrame). */
 type MatteItem = Omit<TimelineItem, 'startFrame'>;
@@ -27,6 +34,8 @@ export function wantsPersonMatte(item: MatteItem): boolean {
 }
 
 export function personMatteSrcOf(item: MatteItem): string | undefined {
+  const object = objectMatteSrcOf(item);
+  if (object) return object;
   const v = item.props?.[PERSON_MATTE_PROP];
   return typeof v === 'string' && v ? v : undefined;
 }
@@ -68,6 +77,7 @@ export function requestPersonMatte(req: PersonMatteRequest, fetcher: Fetcher = (
 /** The clip with its mattes made and attached (unchanged when it needs none or none can be made). The span is asked for
  *  even when the clip carries an index: a trim since may show frames not made yet (a made span answers at once). */
 export async function withPersonMatte<T extends MatteItem>(item: T, fps: number, fetcher?: Fetcher, portalTail?: number): Promise<T> {
+  if (objectMatteSrcOf(item)) return item;
   const portal = portalTail !== undefined && item.kind === 'video' && !!item.src;
   if (!wantsPersonMatte(item) && !portal) return item;
   const req = personMatteRequestFor(item, fps, portalTail ?? 0);

@@ -1,4 +1,5 @@
 // Browser client for the local analysis routes in server/reelsmith/analyze-plugin.ts.
+import type { ObjectBox, ObjectModelStatus, ObjectTrack } from '../../shared/reelsmith/objectTrack';
 import type { ClipFeatures } from './assembler/scoring';
 import { analyzeSubjects, mergeSubjectFeatures } from './subjectFeatures';
 import { pageWork } from './pageWork';
@@ -54,6 +55,21 @@ export function createAnalyzeApi(fetcher: typeof fetch = fetch, subjects: typeof
       return response.ok && Array.isArray(r.samples) && typeof r.atSec === 'number'
         ? { atSec: r.atSec, samples: r.samples, ...(r.lostBefore !== undefined ? { lostBefore: r.lostBefore } : {}), ...(r.lostAfter !== undefined ? { lostAfter: r.lostAfter } : {}) }
         : { error: r.error ?? `tracking failed (${response.status})` };
+    },
+    objectModel: async (op) => {
+      const response = await fetcher('/api/reelsmith/objects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op }) });
+      const r = await response.json().catch(() => ({})) as { status?: ObjectModelStatus; error?: string };
+      return response.ok && r.status ? { status: r.status } : { error: r.error ?? `object model: ${response.status}` };
+    },
+    lookFor: async (items) => {
+      const response = await fetcher('/api/reelsmith/objects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'look', items }) });
+      const r = await response.json().catch(() => ({})) as { seen?: Array<Array<{ phrase: string; score: number; box: ObjectBox }>>; error?: string };
+      return response.ok && r.seen ? r.seen : { error: r.error ?? `looking for things failed (${response.status})` };
+    },
+    trackObjects: async (items) => {
+      const response = await fetcher('/api/reelsmith/objects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'track', items }) });
+      const r = await response.json().catch(() => ({})) as { tracks?: Array<ObjectTrack | { error: string }>; error?: string };
+      return response.ok && r.tracks ? r.tracks : items.map(() => ({ error: r.error ?? `following things failed (${response.status})` }));
     },
     stabilize: async (src, startSec, seconds) => {
       const response = await fetcher('/api/reelsmith/stabilize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ src, startSec, seconds }) });

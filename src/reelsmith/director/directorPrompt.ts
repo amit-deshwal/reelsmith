@@ -21,6 +21,8 @@ export function voiceoverLine(voice: string): string {
 
 export function directorPrompt(story: string, ratio: RatioId, songs = 0, reference?: { id: string; name: string }, askFirst = false, voice = ''): string {
   const text = story.replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim().slice(0, STORY_MAX);
+  // RS-1320: a voice, a brand page, a reference or an approval card needs the sections path
+  const sectionsOnly = !!(voice || reference || askFirst || storySite(text));
   return [
     `Direct a ${ratio} reel from the media I imported (director mode). Use what is there; ${songs ? `put it to the song I imported${songs > 1 ? ' (pick the one that fits the story)' : ''}. If an imported audio file is my own voiceover (stage 1 lists it under voiceovers), it leads the reel whole, with captions: never cut it, turn it down or use it as the song.` : 'no song is imported, so keep the clips\' own sound.'}`,
     text ? `My story, in my words: "${text}"` : 'I have not written a story: ask me for one line about it first.',
@@ -33,6 +35,7 @@ export function directorPrompt(story: string, ratio: RatioId, songs = 0, referen
     ...(askFirst ? ['Show me the plan first: pass askFirst true to reels_director_options, and after reels_director_treatment show me its card and wait for my go before you build.'] : []),
     // RS-1271 (2): the director writes the lines; "keep my words on screen" made the agent set quoteUser, which turned the
     // copy rule off, so every Director-box reel put the brief on screen word for word (Goa runs 2026-12-01)
+    ...(sectionsOnly ? [] : ['Unless my story is calm or emotional, or asks for a shot list or lyrics, take the skill\'s shot plan (references/shots.md): shots that turn into each other, checked with reels_find_objects and built with reels_shots_build. The four stages below are for the other kinds.']),
     'Use the reels-director skill and its four stages: reels_director_options (the shot log, contact sheets and, with find, the shots for my story), reels_director_treatment, reels_director_build (its first build brings the critique), then reels_director_fix for its largest defects. I want the best cut possible, not a template. Write the on-screen lines yourself from my story and what the clips show; do not copy my sentence onto the screen.',
   ].join('\n');
 }

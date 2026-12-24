@@ -225,6 +225,7 @@ const RAW_SUBJECT_FX: Record<string, FxDef> = {
     props: [
       { key: 'edge', label: 'Edge softness', default: 0.08, min: 0, max: 0.3, step: 0.01 },
       { key: 'white', label: 'White', default: 0, min: 0, max: 1, step: 0.01 },
+      { key: 'invert', label: 'Cut the subject out instead', default: 0, min: 0, max: 1, step: 1 },
     ],
   },
 };

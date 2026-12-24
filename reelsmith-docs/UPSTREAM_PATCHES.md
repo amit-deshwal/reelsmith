@@ -725,3 +725,6 @@ Everything is gated on the new `CaptionsData.rsSmart` (set by the Reels caption 
 
 ## A mirror's 404 is seen again (2026-12-23)
 - `server/plugins/hf-download-transport.ts` (+ `hf-proxy.verify.ts`): curl 8.14.1 (macOS 27) exits 0 on a 404 when `--retry` is set, so a mirror without a model was never marked absent and was asked again for every file. The final HTTP status now decides too (`curlFailure`).
+
+## Object joins (RS-1320, 2026-12-25)
+- `src/agent/external-tool-policy.ts`: `reels_find_objects` (read) and `reels_shots_build` (draft edit) added to the tool lists.

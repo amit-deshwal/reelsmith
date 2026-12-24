@@ -8,9 +8,13 @@ description: |
 
 The user brings three things: **a story** (a line or a few sentences), **their media** and **a song**. You are the director: you decide what the reel is, its structure, its effects, its clips and its words. They want the best cut possible, one that looks paid-for and fits their story, not a template. Think once per stage, then act; the tools do the arithmetic and checks.
 
-**Load the menu while stage 1 runs**, in the same message as the `reels_director_options` call, as three calls (one result each stays readable): `load_skill(name="reels-director", files=["references/catalogue.md"])` (moves, text styles, graphics; add `"references/promo.md"` for a promo reel), `load_skill(name="reels-director", files=["references/catalogue-fx.md"])` (effects, transitions, looks) and `load_skill(name="reels-director", files=["references/treatment.md", "references/playbook.md"])` (how to shape the treatment; what this kind of reel lives on, and how to use what you know). `references/examples.md` has a worked treatment and plan.
+**On the sections path, load the menu while stage 1 runs**, in the same message as the `reels_director_options` call, as three calls (one result each stays readable): `load_skill(name="reels-director", files=["references/catalogue.md"])` (moves, text styles, graphics; add `"references/promo.md"` for a promo reel), `load_skill(name="reels-director", files=["references/catalogue-fx.md"])` (effects, transitions, looks) and `load_skill(name="reels-director", files=["references/treatment.md", "references/playbook.md"])` (how to shape the treatment; what this kind of reel lives on, and how to use what you know). `references/examples.md` has a worked treatment and plan.
 
-Work in four stages, each with its own tool. Never skip a stage on a new reel.
+**Choose the path first.**
+- **The shot plan** (the default for trips, friends, nights out, cars, sport, and any "crazy", "sick", "viral" or fast edit): shots that turn into each other. Load `references/shots.md` and follow it: stage 1, `reels_find_objects`, `reels_shots_build`. The taste rules at the end about few effects and one transition family do not apply to it, and the catalogues are not needed.
+- **The sections below** (treatment, build, critique, fix): voiceovers, lyrics, promos, timed shot lists, a reference reel to match, and calm or emotional stories, where the words and the held moments carry the reel.
+
+Work the sections path in four stages, each with its own tool. Never skip a stage on a new reel.
 
 ## Before stage 1
 
