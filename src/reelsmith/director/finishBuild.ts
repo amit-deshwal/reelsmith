@@ -10,6 +10,7 @@ import { steadyClips } from '../agent/steadyClips';
 import { voiceClips } from '../agent/voiceClips';
 import { muffleSong } from './songBuild';
 import { clearCaptionsOfPeople } from './clearOfPeople';
+import { closeInOnPeople } from './closerWhole';
 import { layoutLines } from './lineLayout';
 import { findPeople as findPeopleNow, lookAtShot as lookAtShotNow } from '../peopleFinder';
 import { once, rememberLooks } from './lookMemo';
@@ -65,6 +66,7 @@ export async function finishDirectorActions(actions: AtomicAction[], assets: rea
   const copies = { ...(api.smoothSlow ? { smoothSlow: once(api.smoothSlow) } : {}), ...(api.motionBlur ? { motionBlur: once(api.motionBlur) } : {}) };
   void smoothSlowClips(actions.map((a) => ({ ...a })), copies, fps).catch(() => []);
   const canvas = actions.find((a): a is Extract<AtomicAction, { type: 'setCanvas' }> => a.type === 'setCanvas');
+  if (canvas) await closeInOnPeople(actions, assets, canvas, fps, findPeople);
   if (canvas) { onProgress?.('Keeping captions off faces'); const clear = await clearCaptionsOfPeople(actions, assets, canvas, fps, findPeople); notes.push(...clear.stuck, ...clear.notes); }
   // RS-1303: lines off other lines, the chapter bars and bodies; readable over their picture
   if (canvas) { onProgress?.('Laying out the lines'); notes.push(...await layoutLines(actions, assets, canvas, fps, lookAtShot).catch(() => [])); }

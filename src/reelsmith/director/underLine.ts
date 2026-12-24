@@ -38,10 +38,14 @@ export function spanX(item: Add['item'], canvas: Canvas, r: { x: number; w: numb
 /**
  * The moments (timeline frames) a shot is looked at while a line is on it: about one a second, four at most. One look at
  * the middle missed people who walk under a held line ("NEXT YEAR." on a man's face in the closing hold, 2026-12-22).
+ * The reel's first frame is looked at as well: it is the cover and what a scroller sees, and in the Goa club reel of
+ * 2026-12-24 the camera swung off a man's face within half a second, so the middle showed the line clear of the eye it
+ * opened on (RS-1319).
  */
 export function lookFrames(from: number, to: number, fps: number): number[] {
   const n = Math.max(1, Math.min(4, Math.round((to - from) / fps)));
-  return Array.from({ length: n }, (_, i) => Math.min(to - 1, Math.round(from + ((i + 0.5) / n) * (to - from))));
+  const looks = Array.from({ length: n }, (_, i) => Math.min(to - 1, Math.round(from + ((i + 0.5) / n) * (to - from))));
+  return from === 0 && looks[0]! > 0 ? [0, ...looks] : looks;
 }
 
 /** A window smaller than this share of the canvas is a tile: its faces are too small to lay a line around. */

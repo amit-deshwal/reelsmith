@@ -18,6 +18,7 @@ import { isSfxCue, sfxActions, TRANSITION_CUES, type SfxEvent } from './sfx';
 import { serializableDefsFor } from '../../gl/fx/effects';
 import { customTransitionUniforms, getCustomTransition } from '../../gl/customTransitions';
 import { litStart } from '../assembler/litStretch';
+import { uprightStart } from '../assembler/uprightStretch';
 import { addRecipeTransition, fitTransition, RECIPE_TRANSITIONS } from '../assembler/transitions';
 import { lookById, lookEffects } from '../looks';
 import { focusForRange } from '../titleClear';
@@ -266,6 +267,9 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
         } else m = momentOf(clip, frames);
         if (!kept && !plan.shotList && !m.loop) m.inFrame = carryStart(clip, { fps, W, H, move: move.id, speed: s.speed, start: m.inFrame, frames, taken: [...(used.get(clip.baseAssetId ?? clip.assetId) ?? []), ...momentUse.filter((u) => u.assetId === (clip.baseAssetId ?? clip.assetId)).map((u) => [u.inFrame, u.inFrame + u.frames] as [number, number])],
           from: moments.length || i === 0 ? undefined : headingBefore(lastBase(i - 1), start, input.clips, { fps, W, H }), whipsOut: moments.length === clips.length - 1 && resolved[i + 1]?.s.transition === 'whip-blur' });
+        // RS-1319: out of the seconds filmed with the phone turned (uprightStretch.ts)
+        if (!kept && !plan.shotList && !m.loop) m.inFrame = uprightStart(clip, { fps, start: m.inFrame, frames: Math.round(frames * (s.speed ?? 1)), ...(s.naturalSound ? { within: 0.5 } : {}),
+          taken: momentUse.filter((u) => u.assetId === (clip.baseAssetId ?? clip.assetId)).map((u) => [u.inFrame, u.inFrame + u.frames] as const) });
         // RS-1313: out of a strobe's black (litStretch.ts); a shot whose sound is heard keeps its moment
         if (!kept && !plan.shotList && !m.loop) m.inFrame = litStart(clip, { fps, start: m.inFrame, frames: Math.round(frames * (s.speed ?? 1)), ...(s.naturalSound ? { within: 0.5 } : {}),
           taken: momentUse.filter((u) => u.assetId === (clip.baseAssetId ?? clip.assetId)).map((u) => [u.inFrame, u.inFrame + u.frames] as const) });

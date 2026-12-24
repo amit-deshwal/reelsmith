@@ -111,6 +111,8 @@ export interface RunOptions {
   lyrics?: AssemblyMusic['lyrics'];
   /** M12: song seconds where each sung phrase starts, so the director's lines come in with the singer */
   vocalStarts?: number[];
+  /** RS-1319: by assetId, the source seconds filmed with the phone turned (stage 1's face reading): shots keep off them */
+  sideways?: Record<string, Array<[number, number]>>;
   onProgress?: (text: string) => void;
 }
 
@@ -223,7 +225,8 @@ export async function prepareAssembly(api: AnalyzeApi, o: RunOptions): Promise<P
     const color = features.find((f) => f.assetId === c.assetId)?.color;
     const inClip = people?.byClip[c.baseAssetId ?? c.assetId] ?? [];
     const peopleAt = Object.fromEntries(inClip.map((p) => [p.id, p.spans]));
-    const withTag = { ...c, ...(color ? { color } : {}), ...(t ? { shot: { top: t.top, confidence: t.confidence, scores: t.scores } } : {}), ...(inClip.length ? { people: inClip.map((p) => p.id), peopleAt } : {}) };
+    const sideways = (o.sideways ?? people?.sideways)?.[c.baseAssetId ?? c.assetId];
+    const withTag = { ...c, ...(sideways && c.sourceAnalysis ? { sourceAnalysis: { ...c.sourceAnalysis, sideways } } : {}), ...(color ? { color } : {}), ...(t ? { shot: { top: t.top, confidence: t.confidence, scores: t.scores } } : {}), ...(inClip.length ? { people: inClip.map((p) => p.id), peopleAt } : {}) };
     return features.some((f) => f.assetId === c.assetId) ? withTag : { ...withTag, score: 0.5 };
   });
   const primary = clips.filter((c) => base.find((b) => b.assetId === c.assetId)?.input === clipInputs[0]?.id);
@@ -362,6 +365,9 @@ export function withCropFocus(actions: AtomicAction[], clips: AssemblyClip[], ca
     const pan = fill && !content && rsFit === 'pan' ? photoPan(clip.width ?? 0, clip.height ?? 0, canvas, action.item.durationInFrames, canvasFps) : null;
     const asked = (rsFit === 'blur' || (rsFit === 'pan' && !pan)) && !nearlyFills(clip.width ?? 0, clip.height ?? 0, canvas);
     const blur = !!fill && !content && rsFit !== 'fill' && (asked || (rsFit !== 'blur' && rsFit !== 'pan' && usesBlurFit(fit, clip.width ?? 0, clip.height ?? 0, canvas, fill.scale)));
+    // RS-1319: the person cut out over a photo-3d picture has no blurred copy of its own: drawn over the picture, it hid all
+    // of it but the people
+    const front = !!(action.item.props as { rsFront?: unknown } | undefined)?.rsFront;
     // RS-1286: a shaky clip from another phone is steadied after the compile (steadyClips.ts)
     const shaky = action.item.kind === 'video' && isShaky(flaws);
     return { ...action, item: { ...action.item,
@@ -372,7 +378,7 @@ export function withCropFocus(actions: AtomicAction[], clips: AssemblyClip[], ca
       // Slot-placed clips (collage cells, split-screen halves) already carry their own transform: leave them.
       // the director's base footage is on V2 (over its black canvas on V1): rsFillBase lets the fill draw there
       // (upstream allows it on V1 only, so fit 'whole' was cropped like any shot; Ghoradeshwar runs 2026-12-08)
-      ...(fill && !action.item.transform && blur ? { backgroundFill: true, props: { ...(action.item.props ?? {}), ...(shaky ? { rsShaky: flaws!.shake } : {}), ...(content ? { rsBars: true } : {}), rsFillBase: true } } : {}),
+      ...(fill && !action.item.transform && blur && !front ? { backgroundFill: true, props: { ...(action.item.props ?? {}), ...(shaky ? { rsShaky: flaws!.shake } : {}), ...(content ? { rsBars: true } : {}), rsFillBase: true } } : {}),
       ...(fill && !action.item.transform && !blur ? withPan(fillPlacement(action.item, fill), pan, action.item.keyframes) : {}),
     } };
   });

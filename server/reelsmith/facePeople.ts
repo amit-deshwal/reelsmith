@@ -14,14 +14,14 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { ffmpegBin } from '../media-binaries.ts';
 import { HDR_TO_SDR_FILTERS, probeVideo } from '../media-normalization.ts';
-import { alignedCrop, CROP, findPeople, MIN_FACE, normalize, type ClipFaces, type FaceSeen, type PeopleResult } from '../../shared/reelsmith/facePeople.ts';
+import { alignedCrop, CROP, findPeople, headRoll, MIN_FACE, normalize, type ClipFaces, type FaceSeen, type PeopleResult } from '../../shared/reelsmith/facePeople.ts';
 import { contentKey } from './featureDiskCache.ts';
 import { facesHelper } from './facePeopleHelper.ts';
 import { loadSharp } from './depthMap.ts';
 import { frameJpeg } from './stillFrame.ts';
 
 /** Bump when the reading changes, so cached faces are read again. */
-const FACE_RULE = 3;
+const FACE_RULE = 4;
 const INPUT_EDGE = 1280;
 /** A frame about every second, at most this many a clip. */
 const MAX_SAMPLES = 48;
@@ -166,9 +166,10 @@ export async function clipFaces(file: string, clip: string): Promise<ClipFaces> 
       f.raw.forEach((r, i) => {
         const box: [number, number, number, number] = [r.box[0] / w, r.box[1] / h, r.box[2] / w, r.box[3] / h].map((v) => Math.round(v * 1e4) / 1e4) as never;
         const p = f.crops[i] ? prints[k++]! : null;
+        const roll = r.pts ? headRoll(r.pts) : undefined;
         faces.push({
           t: Math.round(f.t * 100) / 100, box, q: Math.round(r.q * 1000) / 1000,
-          ...(r.yaw !== undefined ? { yaw: r.yaw, pitch: r.pitch ?? 0 } : {}), emb: p?.emb ?? [], ...(p ? { norm: p.norm } : {}),
+          ...(r.yaw !== undefined ? { yaw: r.yaw, pitch: r.pitch ?? 0 } : {}), ...(roll !== undefined ? { roll } : {}), emb: p?.emb ?? [], ...(p ? { norm: p.norm } : {}),
         });
       });
     }

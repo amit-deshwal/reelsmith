@@ -72,6 +72,8 @@ export interface FaceSeen {
   /** head turn and tilt (radians, Vision) */
   yaw?: number;
   pitch?: number;
+  /** RS-1319: how far the head leans in the picture (degrees, 0 upright, 90 on its side), from the eyes to the mouth */
+  roll?: number;
   emb: number[];
   /** the print's length before normalising (ArcFace: short for crops it cannot read) */
   norm?: number;
@@ -136,7 +138,45 @@ export interface ClipPerson {
   spans: Array<[number, number]>;
 }
 
-export interface PeopleResult { people: Person[]; byClip: Record<string, ClipPerson[]> }
+export interface PeopleResult { people: Person[]; byClip: Record<string, ClipPerson[]>; /** RS-1319: the seconds each clip was filmed with the phone turned */ sideways?: Record<string, Array<[number, number]>> }
+
+/** RS-1319: the lean of a head from its five points (left eye, right eye, nose, mouth corners), degrees. */
+export function headRoll(pts: ReadonlyArray<readonly [number, number]>): number | undefined {
+  if (pts.length < 5) return undefined;
+  const mid = (a: readonly [number, number], b: readonly [number, number]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as const;
+  const eyes = mid(pts[0]!, pts[1]!), mouth = mid(pts[3]!, pts[4]!);
+  const dx = mouth[0] - eyes[0], dy = mouth[1] - eyes[1];
+  return Math.hypot(dx, dy) < 1 ? undefined : Math.round((Math.atan2(dx, dy) * 180) / Math.PI);
+}
+
+/**
+ * Leaning this far, a head is on its side. Of the 32 Goa and trek clips the turned club shot reads 72-100 degrees; a selfie
+ * held at a slant reads up to 55 and still looks like one; past 130 Vision has misread a profile, not found somebody
+ * upside down.
+ */
+const SIDE_FROM = 60, SIDE_TO = 130;
+/** Faces are read about once a second and a dance floor hides them: past its last look a turned stretch runs on this many looks, or halfway to the next upright one. */
+const SIDE_ROOM = 2;
+
+/**
+ * The seconds of a clip that play sideways: at least two looks in a row where most heads (small ones too) lie on the same
+ * side. One look is somebody leaning in, or a misread face.
+ */
+export function sidewaysSpans(c: ClipFaces): Array<[number, number]> {
+  const byTime = new Map<number, number[]>();
+  for (const f of c.faces) if (f.roll !== undefined && Math.abs(f.roll) <= SIDE_TO) byTime.set(f.t, [...(byTime.get(f.t) ?? []), f.roll]);
+  type Run = { from: number; to: number; looks: number; side: number; after?: number; next?: number };
+  const out: Run[] = [];
+  let open: Run | undefined, upright: number | undefined;
+  for (const [t, rolls] of [...byTime].sort((a, b) => a[0] - b[0])) {
+    const side = [1, -1].find((s) => rolls.filter((r) => r * s >= SIDE_FROM).length * 2 > rolls.length);
+    if (!side) { if (open) open.next = t; open = undefined; upright = t; continue; }
+    // a look or two that found nobody (a blur, a strobe) does not end it
+    if (open && open.side === side && t - open.to <= c.step * 3.01) { open.to = t; open.looks += 1; } else { open = { from: t, to: t, looks: 1, side, ...(upright !== undefined ? { after: upright } : {}) }; out.push(open); }
+  }
+  const r1 = (v: number) => Math.round(v * 10) / 10;
+  return out.filter((s) => s.looks >= 2).map((s) => [r1(Math.max(0, s.from - SIDE_ROOM * c.step, s.after === undefined ? 0 : (s.after + s.from) / 2)), r1(Math.min(c.seconds, s.to + SIDE_ROOM * c.step, s.next === undefined ? Infinity : (s.to + s.next) / 2))]);
+}
 
 /** Same person: average print similarity at least this (ArcFace-R34 on Vision-aligned crops; measured on the Goa clips). */
 export const SAME_PERSON = 0.42;
@@ -217,7 +257,8 @@ export function findPeople(clips: readonly ClipFaces[], named: ReadonlyArray<{ n
     });
     byClip[c.clip] = list.sort((a, b) => b.share - a.share);
   }
-  return { people, byClip };
+  const sideways = Object.fromEntries(clips.map((c) => [c.clip, sidewaysSpans(c)] as const).filter(([, s]) => s.length));
+  return { people, byClip, ...(Object.keys(sideways).length ? { sideways } : {}) };
 }
 
 /** How big a face reads in a shot: a close-up, a medium shot, or someone small in the frame. */

@@ -8,10 +8,11 @@ import { soundWord, type SoundMoment, type SoundTag } from '../../../shared/reel
 import { AFTER, BEFORE, LOOK_HZ, REACTIONS as REACTS, type FaceLook } from '../../../shared/reelsmith/reactionFaces';
 import type { ClipFeatures } from '../assembler/scoring';
 import { FEW_BLACK, blackShare } from '../assembler/litStretch';
+import { sidewaysShare } from '../assembler/uprightStretch';
 import { atOf } from './planMoments';
 import { DOING } from './posedHook';
 
-export interface OpenerClip { n: number; seconds: number; kind?: 'video' | 'image'; features?: ClipFeatures | null; someone?: boolean; soft?: boolean; doing?: number }
+export interface OpenerClip { n: number; seconds: number; kind?: 'video' | 'image'; features?: ClipFeatures | null; sideways?: Array<[number, number]>; someone?: boolean; soft?: boolean; doing?: number }
 export interface Opener { n: number; at: number; tag: SoundTag; score: number; /** the second its faces last to, when looked at closely */ to?: number }
 
 /** A shot of a hook runs about this long (s). */
@@ -64,6 +65,7 @@ export function openerMoments(clips: readonly OpenerClip[], fps: number): Opener
       const starts = looks ? looks.map((l) => l.t).filter((t) => t >= m.from - BEFORE - 1e-6 && t <= last)
         : Array.from({ length: Math.max(0, Math.floor((last - m.from) * 10 + 1)) }, (_, k) => m.from + k / 10);
       for (const at of starts) {
+        if (sidewaysShare(c.sideways, at, at + SHOT_SEC) > 0) continue;
         const over = f.windows.filter((w) => w.endFrame > at * fps && w.startFrame < (at + SHOT_SEC) * fps);
         const seen = looks && facesFrom(looks, at);
         if (looks && (!seen || seen[0]!.h < CLOSE)) continue;

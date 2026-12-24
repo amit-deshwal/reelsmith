@@ -5,6 +5,7 @@
 import type { ClipFeatures, WindowFeatures } from '../assembler/scoring';
 import type { ClipShotTags, ShotTag } from '../shotTags';
 import { SHOT_TAG_INFO } from '../shotTags';
+import { sidewaysShare } from '../assembler/uprightStretch';
 import { nightClip, stretchOf, UNSEEN_EXPOSURE } from './pickAudit';
 import { panSpeed, SLOW_PAN, stillThroughout } from './stillShots';
 import { soundLogText } from '../../../shared/reelsmith/clipSounds';
@@ -24,6 +25,8 @@ export interface ShotLogClip {
   enlarged?: number;
   /** RS-1282: who is in it ("with Rohan (close), P2 (small)") */
   who?: string;
+  /** RS-1319: the seconds filmed with the phone turned (everybody lies on their side) */
+  sideways?: Array<[number, number]>;
 }
 
 /**
@@ -122,7 +125,8 @@ export function bestMoments(clip: ShotLogClip, k: number, fps: number, scale?: S
   const picked: number[] = [];
   // 9 of 10 moments refused as dark (2026-12-22) were ones this log had named: a window's middle, or a fixed point, can be
   // lit where the shot that starts there is not
-  const lit = (t: number) => !refusedDark(clip.features!, r1(Math.min(latest, t)), fps);
+  // RS-1319: nor is a second filmed with the phone turned
+  const lit = (t: number) => !refusedDark(clip.features!, r1(Math.min(latest, t)), fps) && sidewaysShare(clip.sideways, Math.min(latest, t), Math.min(latest, t) + 1) <= 0;
   const ranked = [...ws].sort((a, b) => momentScore(b, s) - momentScore(a, s));
   for (const w of ranked) {
     const t = [mid(w, fps), w.startFrame / fps].find(lit);
@@ -175,6 +179,8 @@ export function shotLogLines(clips: readonly ShotLogClip[], fps: number, k: numb
       soundLogText(c.features?.sounds, c.seconds),
       // RS-1286: a watermark or burned-in text to keep out of the reel, bars that get cropped, a shaky phone clip
       flawsLogText(c.features?.flaws),
+      // RS-1319: the build moves a shot off these; said so the agent does not plan on what is in them
+      c.sideways?.length ? `sideways ${c.sideways.slice(0, 3).map(([a, b]) => `${Math.round(a)}-${Math.round(b)}s`).join(' ')} (phone turned: not usable)` : '',
       soft.length ? `soft/dark ${soft.slice(0, 2).join(' ')}` : '', cuts.length ? `cuts at ${cuts.slice(0, 3).join(' ')}` : '',
     ].filter(Boolean).join(' · ');
   });

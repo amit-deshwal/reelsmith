@@ -359,6 +359,7 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
     ...(shape(a) ? { shape: shape(a) } : {}), features: features.get(a.id) ?? null, ...(tags.get(a.id) ? { tags: tags.get(a.id) } : {}),
     ...((fillScale(a.width, a.height) ?? 1) >= SOFT_FILL ? { enlarged: Math.round(fillScale(a.width, a.height)! * 10) / 10 } : {}),
     ...(found?.byClip[a.id]?.length ? { who: clipPeopleText(found.byClip[a.id], found.people) } : {}),
+    ...(found?.sideways?.[a.id] ? { sideways: found.sideways[a.id] } : {}),
   }));
   // RS-1240: the local clock time each video was filmed, from its metadata
   const filmed = filmedLabels(logClips.map((c) => c.features?.captureTimeMs), -new Date().getTimezoneOffset());

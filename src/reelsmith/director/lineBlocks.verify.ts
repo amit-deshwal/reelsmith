@@ -186,7 +186,10 @@ assert.ok(variants(only(built('title-shuffle', 'GOA', tall), tall), tall).every(
 // looks: inside the shot; the file the clip plays; people in a window graphic
 {
   assert.deepEqual(lookFrames(10, 11, 30), [10]);
-  assert.deepEqual(lookFrames(0, 300, 30).length, 4);
+  assert.deepEqual(lookFrames(1, 301, 30).length, 4);
+  // RS-1319: the reel's first frame is looked at as well: the camera swung off a face before the middle of the shot
+  assert.deepEqual(lookFrames(0, 30, 30), [0, 15]);
+  assert.deepEqual(lookFrames(0, 1, 30), [0]);
   // a rewound clip has a file of its own and no asset
   const rewound = shotOf(tall, { src: '/c-reversed.mp4', sourceAssetId: undefined });
   const [look] = looksUnder([rewound as Add], new Map(), tall, fps, 0, 30, 8);
@@ -199,7 +202,7 @@ assert.ok(variants(only(built('title-shuffle', 'GOA', tall), tall), tall).every(
     { s: 'b', from: 0, to: 2, cover: 'frame', keys: [{ t: 0, win: [540, 0, 540, 1920], anchor: [0, 0, 1080, 1920] }] },
   ]);
   const looks = looksUnder(picturesOf(out), new Map(), tall, fps, 0, 30, 8);
-  assert.deepEqual(looks.map((l) => l.key), ['/a.mp4@2.5', '/b.mp4@2.5']);
+  assert.deepEqual(looks.map((l) => l.key), ['/a.mp4@2.0', '/b.mp4@2.0', '/a.mp4@2.5', '/b.mp4@2.5']);
   assert.deepEqual(looks[1]!.on({ x: 0.4, y: 0.4, w: 0.2, h: 0.1 })!.x.map((v) => Math.round(v * 100)), [50, 60], 'only what the window shows');
   assert.equal(looks[1]!.on({ x: 0.1, y: 0.4, w: 0.2, h: 0.1 }), null);
   const line = built('caption', 'one more time', tall);

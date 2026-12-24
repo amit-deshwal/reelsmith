@@ -226,6 +226,7 @@ export async function runBuild(args: Record<string, unknown>, ctx: AgentContext,
     out = await runRecipe({ ...(lateAnalysis ? boundedAnalysis(deps.api) : deps.api), ...(deps.shotTags ? { shotTags: deps.shotTags(id) } : {}) }, {
       recipe, values, assets, fps: state.fps, replaceTimeline: true, plan, ...(voiceover ? { voiceover } : {}), ...(sung.words ? { lyrics: sung.words } : {}),
       ...(vocalStarts.length ? { vocalStarts } : {}),
+      ...(session?.people?.sideways ? { sideways: session.people.sideways } : {}),
       ...(typeof args.seed === 'number' && Number.isFinite(args.seed) ? { seed: Math.round(args.seed) } : {}),
       onProgress: ctx.onToolProgress,
     });

@@ -118,8 +118,8 @@ export function createAnalyzeApi(fetcher: typeof fetch = fetch, subjects: typeof
     },
     // RS-1282: faces are read on the server (Apple Vision + a local face model); the first read of a clip takes a few seconds
     people: async (assets) => {
-      const r = await post<{ available?: boolean; people?: PeopleOf['people']; byClip?: PeopleOf['byClip'] }>('/api/reelsmith/people', { op: 'find', clips: assets.filter((a) => a.kind === 'video').map((a) => ({ id: a.id, src: a.src })) });
-      return r?.available && r.people && r.byClip ? { people: r.people.map(({ id, name, clips, seen }) => ({ id, ...(name ? { name } : {}), clips, seen })), byClip: r.byClip } : null;
+      const r = await post<{ available?: boolean; people?: PeopleOf['people']; byClip?: PeopleOf['byClip']; sideways?: PeopleOf['sideways'] }>('/api/reelsmith/people', { op: 'find', clips: assets.filter((a) => a.kind === 'video').map((a) => ({ id: a.id, src: a.src })) });
+      return r?.available && r.people && r.byClip ? { people: r.people.map(({ id, name, clips, seen }) => ({ id, ...(name ? { name } : {}), clips, seen })), byClip: r.byClip, ...(r.sideways ? { sideways: r.sideways } : {}) } : null;
     },
     // RS-1284: map graphics: pictures and routes made on the server from the clips' GPS (tiles downloaded once, then kept)
     geoGraphic: async ({ clips, ...rest }) => {

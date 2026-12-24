@@ -3,6 +3,7 @@
 // nearly black ("the third frame of s6 is almost completely black"). The light curve reads the picture 15 times a
 // second, and four of the five Goa club clips have a stretch that stays lit: a shot moves to it.
 import type { AssemblyClip } from './types';
+import { sidewaysShare } from './uprightStretch';
 
 /** How bright the picture is (0..1, mean grey) at each of `hz` samples a second. */
 export interface LightCurve { hz: number; values: number[] }
@@ -49,13 +50,14 @@ export function litStart(clip: Pick<AssemblyClip, 'kind' | 'durationInFrames' | 
   if (now === undefined || now <= FEW_BLACK) return i.start;
   const cuts = (s: number) => (a!.shotBoundariesFrame ?? []).filter((c) => c > s && c < s + i.frames).length;
   const text = (s: number) => a!.windows.some((w) => w.text && w.endFrame > s && w.startFrame < s + i.frames);
-  const cutsNow = cuts(i.start), textNow = text(i.start);
+  const side = (s: number) => sidewaysShare(a!.sideways, s / i.fps, (s + i.frames) / i.fps);
+  const cutsNow = cuts(i.start), textNow = text(i.start), sideNow = side(i.start);
   const room = clip.durationInFrames - i.frames, reach = i.within === undefined ? Infinity : i.within * i.fps;
   const step = Math.max(1, Math.round(i.fps / curve.hz));
   let near: number | undefined, best = { s: i.start, share: now };
   for (let s = 0; s <= room; s += step) {
     const away = Math.abs(s - i.start);
-    if (away > reach || cuts(s) > cutsNow || (!textNow && text(s)) || i.taken.some(([f, t]) => s < t && s + i.frames > f)) continue;
+    if (away > reach || cuts(s) > cutsNow || (!textNow && text(s)) || side(s) > sideNow || i.taken.some(([f, t]) => s < t && s + i.frames > f)) continue;
     const dark = share(s);
     if (dark === undefined) continue;
     if (dark <= FEW_BLACK && away <= NEAR_SEC * i.fps && (near === undefined || away < Math.abs(near - i.start))) near = s;

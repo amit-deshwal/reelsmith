@@ -29,7 +29,7 @@ assert.ok(c + half <= 0.55 - 0.02 + 1e-9, `clear above the selfie-taker's face a
 assert.ok(c - half >= 250 / 1920, 'inside the safe area');
 assert.equal(yOf(kept), -30, 'a line already clear of everyone stays');
 assert.equal(yOf(behind), 16, 'a line behind the person is laid across them on purpose');
-assert.deepEqual(calls, [1.5, 2.5], 'a look a second, spread over the line: 0.5 and 1.5 s into the shot, which starts 1 s into the source');
+assert.deepEqual(calls, [1, 1.5, 2.5], 'the first frame of the reel, then a look a second, spread over the line: 0.5 and 1.5 s into the shot, which starts 1 s into the source');
 
 // a head off to the side of a short line is not under it
 const short = line('t5', 'hi', 16);
@@ -83,7 +83,7 @@ assert.match(jam.stuck[0]!, /"bro said it's a simple trek" at 0\.0 s covers a he
   const hook = line('hook', 'GOA TRIP WITH THE BOYS', 16);
   const looked: number[] = [];
   const r = await clearCaptionsOfPeople([...burst, hook], assets, canvas, 30, async (shot: { sec: number }) => { looked.push(shot.sec); return shot.sec >= 3 && shot.sec < 4 ? [me] : []; });
-  assert.equal(looked.length, 5, 'every shot of the burst');
+  assert.equal(looked.length, 6, 'every shot of the burst, and its first frame');
   assert.equal(r.moved, 1);
   assert.notEqual(yOf(hook), 16);
 }

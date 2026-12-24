@@ -11,6 +11,8 @@ export interface PeopleOf {
   people: Array<{ id: string; name?: string; clips: number; seen: number }>;
   /** by assetId */
   byClip: Record<string, ClipPerson[]>;
+  /** RS-1319: by assetId, the seconds filmed with the phone turned */
+  sideways?: Record<string, Array<[number, number]>>;
 }
 
 /** The shot log's words for one clip's people: "with Rohan (close, most of it), P2 (small)". */

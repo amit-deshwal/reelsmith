@@ -364,7 +364,7 @@ export function reelsmithAnalyzePlugin(): Plugin {
           ...p, centroid: p.centroid.map((v) => Math.round(v * 1e4) / 1e4),
           ...(body.thumbs === true && fileOf.get(p.best.clip) ? { thumb: await faceThumb(fileOf.get(p.best.clip)!, p.best.t, p.best.box) } : {}),
         })));
-        return { available: true, people, byClip: found.byClip, ms: found.ms };
+        return { available: true, people, byClip: found.byClip, ...(found.sideways ? { sideways: found.sideways } : {}), ms: found.ms };
       });
       route('/api/reelsmith/point-still', (body) => savePointStill(pointStillDir(), body));
       route('/api/reelsmith/export-parity', async (body) => {
