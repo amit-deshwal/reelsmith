@@ -17,6 +17,7 @@ import { clipPeopleText, peopleSummary, type PeopleOf } from '../director/people
 import { placesNote } from '../director/places';
 import { footageFit } from '../director/footageFit';
 import { fitAndJoins } from '../director/footageJoins';
+import { SOFT_FILL, fillScale } from './planClips';
 import type { PlacesSummary } from '../../../shared/reelsmith/geoMap';
 import { directorSession, reelHistory, updateDirectorSession } from '../director/directorSession';
 import { referenceLine, referenceProfile } from '../director/reference';
@@ -356,6 +357,7 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   const logClips: ShotLogClip[] = visual.map((a, i) => ({
     n: i + 1, kind: a.kind === 'image' ? 'image' : 'video', seconds: a.durationInFrames / assetFps,
     ...(shape(a) ? { shape: shape(a) } : {}), features: features.get(a.id) ?? null, ...(tags.get(a.id) ? { tags: tags.get(a.id) } : {}),
+    ...((fillScale(a.width, a.height) ?? 1) >= SOFT_FILL ? { enlarged: Math.round(fillScale(a.width, a.height)! * 10) / 10 } : {}),
     ...(found?.byClip[a.id]?.length ? { who: clipPeopleText(found.byClip[a.id], found.people) } : {}),
   }));
   // RS-1240: the local clock time each video was filmed, from its metadata

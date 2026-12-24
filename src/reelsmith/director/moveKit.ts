@@ -45,6 +45,8 @@ export interface MoveContext {
   entered?: boolean;
   /** RS-1280: the song's hits inside this section (beats from its start), when the song was analysed for them */
   onsets?: SectionOnset[];
+  /** the section carries a line: a collage leaves a strip free for it */
+  lined?: boolean;
 }
 
 export interface MoveDef {

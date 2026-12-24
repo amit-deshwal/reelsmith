@@ -101,3 +101,16 @@ export function payoffLost(t: { spine?: Spine; parts: readonly Part[] }, plan: {
   if (tail.some((s) => (s.clips ?? []).some((r) => wanted.has(clipNumber(r) ?? NaN)) || (line && s.text?.replace(/\*/g, '').toLowerCase() === line))) return undefined;
   return { issue: `the payoff you promised ("${t.spine!.payoff!.what.slice(0, 70)}", ${[...wanted].map((n) => `#${n}`).join(' ')}) is not in the end of the reel`, fix: 'put its shot or its line back in one of the last sections' };
 }
+
+/** RS-1318: the treatment closes on a line and the plan's last section says nothing (13 of 33 runs, 2026-12-24). */
+export function closingLineLost(
+  t: { parts: ReadonlyArray<{ line?: string }> },
+  plan: { sections: ReadonlyArray<{ text?: string }>; overlays?: ReadonlyArray<{ from: number; to?: number }>; graphics?: ReadonlyArray<{ from: number; to?: number; text?: string }> },
+): Finding | undefined {
+  const line = t.parts.at(-1)?.line?.trim();
+  const last = plan.sections.length - 1;
+  if (!line || last < 1 || plan.sections[last]!.text?.trim()) return undefined;
+  const over = (x: { from: number; to?: number }) => x.from <= last && (x.to ?? x.from) >= last;
+  if ((plan.overlays ?? []).some(over) || (plan.graphics ?? []).some((g) => g.text?.trim() && over(g))) return undefined;
+  return { issue: `the treatment closes on "${line.slice(0, 60)}" and the reel ends without words`, fix: 'put that line on the last section (a hold, or a move with one full-frame picture), or on the one before it when the last picture is the joke' };
+}

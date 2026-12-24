@@ -418,19 +418,26 @@ const photoStack: MoveDef = {
     for (let i = 0; i < n; i += 1) {
       const clip = ctx.clips[i]!;
       const from = Math.min(ctx.end - 2, ctx.beatFrame(i * every));
-      const rot = ((((ctx.seed + 1) * 9301 + i * 49297) % 233280) / 233280 - 0.5) * 16;
-      const dx = ((((ctx.seed + 7) * 7919 + i * 104729) % 1000) / 1000 - 0.5) * 14;
-      const dy = ((((ctx.seed + 3) * 6007 + i * 15485863) % 1000) / 1000 - 0.5) * 10;
+      // RS-1318: a landscape print takes the width, and the ones before the last sit above and below it (at 0.64 of the
+      // width, all in the middle, a group of nine was a small card on an empty board)
+      const pic = containShare(clip, { width: ctx.W, height: ctx.H });
+      const wide = pic.h < 0.6;
+      const size = wide ? 0.86 : 0.64;
+      // with a line in the section the top quarter stays free for it: group prints from top to bottom left no height clear
+      // of faces ("Us? Barely standing." across the gang, Ghoradeshwar 2026-12-24)
+      const spread = ctx.lined ? 9 : 18;
+      const rot = (wide ? 0.5 : 1) * ((((ctx.seed + 1) * 9301 + i * 49297) % 233280) / 233280 - 0.5) * 16;
+      const dx = (wide ? 0.4 : 1) * ((((ctx.seed + 7) * 7919 + i * 104729) % 1000) / 1000 - 0.5) * 14;
+      const dy = (wide && i < n - 1 ? (i % 2 ? spread : -spread) : 0) + (wide && ctx.lined ? 9 : 0) + (wide ? 0.6 : 1) * ((((ctx.seed + 3) * 6007 + i * 15485863) % 1000) / 1000 - 0.5) * 10;
       const fall = (): Record<string, Keyframe[]> => ({ y: [{ frame: 0, value: dy - 70, easing: 'easeOut' }, { frame: drop, value: dy }], opacity: [{ frame: 0, value: 0 }, { frame: Math.round(drop / 2), value: 1 }] });
       const grow = (s: number): Keyframe[] => [{ frame: 0, value: s * 1.15, easing: 'easeOut' }, { frame: drop, value: s }];
       const keys = (s: number): Record<string, Keyframe[]> => ({ ...fall(), scale: grow(s) });
       // a white print behind the picture, the picture's own shape (RS-1304: a landscape photo is a landscape print, the
       // whole group on it; it was a tall print showing the middle 40%), with an even border
-      const pic = containShare(clip, { width: ctx.W, height: ctx.H });
       const border = 0.03 * ctx.W;
-      const px = 0.64 * pic.w + (2 * border) / ctx.W, py = 0.64 * pic.h + (2 * border) / ctx.H;
+      const px = size * pic.w + (2 * border) / ctx.W, py = size * pic.h + (2 * border) / ctx.H;
       solid(ctx, 1 + i * 2, ['print', i], 'Print', from, ctx.end, '#f7f4ee', { transform: { x: dx, y: dy, scaleX: px, scaleY: py, rotation: rot }, keyframes: { ...fall(), scaleX: grow(px), scaleY: grow(py) } });
-      clipAt(ctx, 2 + i * 2, ['stack', i], clip, from, ctx.end, ctx.moment(clip, ctx.end - from).inFrame, { transform: { x: dx, y: dy, scale: 0.64, rotation: rot }, keyframes: keys(0.64) });
+      clipAt(ctx, 2 + i * 2, ['stack', i], clip, from, ctx.end, ctx.moment(clip, ctx.end - from).inFrame, { transform: { x: dx, y: dy, scale: size, rotation: rot }, keyframes: keys(size) });
     }
   },
 };

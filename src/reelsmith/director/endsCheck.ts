@@ -62,7 +62,7 @@ export function emptyEnds(r: EndsInput): { ends: Array<'hook' | 'ending'>; issue
   if (!open && !close) return undefined;
   // the hook-posed rule refuses a photo of people first when a clip shows them doing something: naming the photos here
   // sent two runs of 2026-12-16 from this refusal straight into that one
-  const moving = r.clips.some((c) => (c.doing ?? 0) >= DOING) ? people.filter((n) => by.get(n)?.kind !== 'image') : [];
+  const moving = r.clips.some((c) => (c.doing ?? 0) >= DOING && !c.soft) ? people.filter((n) => by.get(n)?.kind !== 'image') : [];
   const name = (ns: readonly number[]) => [...new Set(ns)].slice(0, 6).map((n) => `#${n}`).join(', ');
   return {
     ends: [...(open ? ['hook' as const] : []), ...(close ? ['ending' as const] : [])],
@@ -93,6 +93,32 @@ export function planEndsViolations(plan: ReelPlan, input: PlanEndsInput): PlanVi
 
 interface EndsPart { clips?: string[] }
 
+/** Mean luma an ending below this reads as a black screen on a phone, and a clip of people above BRIGHT is there to use. */
+const DIM = 0.3, BRIGHT = 0.42;
+
+/** The mean luma of a clip at a second of it (its whole mean without one), or undefined when its colours were not read. */
+export function lumaAt(c: Pick<ShotLogClip, 'features'>, sec: number | undefined, fps: number): number | undefined {
+  const ws = (c.features?.windows ?? []).filter((w) => w.color);
+  if (!ws.length) return undefined;
+  const at = sec === undefined ? [] : ws.filter((w) => w.endFrame > sec * fps && w.startFrame < (sec + 2) * fps);
+  const use = at.length ? at : ws;
+  return use.reduce((n, w) => n + w.color!.luma, 0) / use.length;
+}
+
+/**
+ * RS-1316: a reel that ends in the dark. Five Goa runs: the three that closed on a dim club selfie (mean luma 0.22 to
+ * 0.26) all failed "payoff", the two on a daylight group shot (0.65) passed. Said on the treatment only, so it costs no
+ * refused plan. A story about the night keeps it: the same club selfie did pay off "we must see the club" (share 0.89).
+ */
+export function darkEnding(refs: readonly string[], story: string, clips: readonly ShotLogClip[], clipOf: (ref: string) => { n: number; at?: number } | undefined, fps: number): { issue: string; fix: string } | undefined {
+  if (!refs.length || /\b(nights?|nightlife|clubs?|clubbing|dark|party|parties|partying|concert|gig)\b/i.test(story)) return undefined;
+  const lumas = refs.map((r) => { const m = clipOf(r); const c = m && clips.find((x) => x.n === m.n); return c && lumaAt(c, m!.at, fps); });
+  if (!lumas.every((l) => l !== undefined && l < DIM)) return undefined;
+  const bright = clips.filter((c) => showsSomeone(c) && (lumaAt(c, undefined, fps) ?? 0) >= BRIGHT);
+  if (!bright.length) return undefined;
+  return { issue: `the reel ends in the dark (${refs.join(', ')}): the last picture is a dim screen, and nothing pays off on it`, fix: `keep the night for the peak and end on people you can see (${bright.slice(0, 6).map((c) => `#${c.n}`).join(', ')}), on the moment that answers the hook` };
+}
+
 /** The same two checks on the treatment, before the plan is written. */
 export function treatmentEnds(t: { story: string; tone: string; parts: readonly EndsPart[] }, clips: readonly ShotLogClip[], clipNumber: (ref: string) => number | undefined): { issue: string; fix: string } | undefined {
   const cast = (p: EndsPart | undefined) => (p?.clips ?? []).map(clipNumber).filter((n): n is number => n !== undefined);
@@ -103,6 +129,6 @@ export function treatmentEnds(t: { story: string; tone: string; parts: readonly 
       return { issue: `the story names "${NAMES_A_GROUP.exec(t.story)![1]}" and neither the hook nor the ending shows them together`, fix: `put a group shot in the hook or the ending (${groups.slice(0, 6).map((n) => `#${n}`).join(', ')} show a group); a squad intro (freeze-intro, one per person) or ending on their faces makes it theirs` };
     }
   }
-  const e = emptyEnds({ hook, ending, story: t.story, tone: t.tone, clips: clips.map((c) => ({ n: c.n, kind: c.kind, view: isEmptyView(c), someone: showsSomeone(c), doing: doingScore(c) })) });
+  const e = emptyEnds({ hook, ending, story: t.story, tone: t.tone, clips: clips.map((c) => ({ n: c.n, kind: c.kind, view: isEmptyView(c), someone: showsSomeone(c), doing: doingScore(c), ...(c.enlarged ? { soft: true } : {}) })) });
   return e && { issue: e.issue, fix: e.fix };
 }

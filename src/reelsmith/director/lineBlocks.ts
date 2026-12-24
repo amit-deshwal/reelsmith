@@ -193,10 +193,13 @@ export function variants(b: Block, canvas: Canvas): Block[] {
   const sized = (k: number, oneLine: boolean) => {
     const t = oneLine ? text.replace(/\s*\n\s*/g, ' ') : text;
     const fs = oneLine ? Math.min(size * k, (Number(props.maxWidth ?? 0.86) * canvas.width) / Math.max(1, t.length * engineEm(props))) : size * k;
-    return as({ text: t, fontSize: Math.round(fs) });
+    return { fs, b: as({ text: t, fontSize: Math.round(fs) }) };
   };
   // plain text items keep their wrapping (their width is measured, not set); engine lines can be unwrapped
-  return (engine && text.includes('\n') ? [sized(1, true), sized(0.8, false), sized(0.8, true)] : [sized(0.8, false)]).filter((x): x is Block => !!x);
+  // RS-1316: the biggest letters first. One line was always tried before two smaller ones, and a hook of 27 letters came
+  // out at 50 px, under the 65-120 px of the lines after it (Goa, 2026-12-24)
+  return (engine && text.includes('\n') ? [sized(1, true), sized(0.8, false), sized(0.8, true)].sort((a, b) => b.fs - a.fs) : [sized(0.8, false)])
+    .map((x) => x.b).filter((x): x is Block => !!x);
 }
 
 /** A card of plan.graphics as its component draws it once everything on it is in: top, bottom and sides in px, and its `y`. */

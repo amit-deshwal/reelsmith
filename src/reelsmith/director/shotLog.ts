@@ -20,6 +20,8 @@ export interface ShotLogClip {
   tags?: ClipShotTags;
   /** RS-1240: when it was filmed, on the local clock ("4:12 am", "day 2 · 6:05 am" over several days) */
   filmedAt?: string;
+  /** RS-1316: how far it is enlarged to fill a 9:16 frame, when that is 2x or more */
+  enlarged?: number;
   /** RS-1282: who is in it ("with Rohan (close), P2 (small)") */
   who?: string;
 }
@@ -146,7 +148,7 @@ export function shotLogLines(clips: readonly ShotLogClip[], fps: number, k: numb
   const moments = new Map<number, number[]>();
   const lines = clips.map((c) => {
     const head = `#${c.n} ${r1(c.seconds)}s ${c.kind === 'image' ? 'photo' : 'video'}${c.shape ? ` ${c.shape}` : ''}`;
-    const tags = [tagWords(c.tags), c.who ?? '', c.filmedAt ? `filmed ${c.filmedAt}` : ''].filter(Boolean).join(' · ');
+    const tags = [tagWords(c.tags), c.who ?? '', c.filmedAt ? `filmed ${c.filmedAt}` : '', c.enlarged ? `low resolution (${c.enlarged}x to fill the frame, soft): a split row, a photo-stack or under a second` : ''].filter(Boolean).join(' · ');
     if (c.kind === 'image') { moments.set(c.n, [0]); return [head, tags].filter(Boolean).join(' · '); }
     const best = bestMoments(c, k, fps, scale);
     moments.set(c.n, best);

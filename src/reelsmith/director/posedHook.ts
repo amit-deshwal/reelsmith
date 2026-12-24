@@ -30,7 +30,9 @@ export function posedHook(first: number | undefined, clips: readonly PosedClip[]
   const c = clips.find((x) => x.n === first);
   if (c?.kind !== 'image' || !c.someone) return undefined;
   const doing = clips.filter((x) => (x.doing ?? 0) >= DOING).sort((a, b) => Number(!!a.soft) - Number(!!b.soft) || b.doing! - a.doing!).slice(0, 4);
-  if (!doing.length) return undefined;
+  // RS-1316: nor when all of it is too small to fill the frame: the push-ups (1024x576) as rows and the far hikers opened
+  // four trek runs, stopScroll 2/5 each time, and the judge preferred the group photos every time
+  if (!doing.some((x) => !x.soft)) return undefined;
   const refs = doing.map((x) => {
     const best = liveliestStart(x.features?.motionCurve, x.seconds, Math.min(SHOT_SEC, x.seconds));
     const ref = best ? `#${x.n}@${best.at}` : `#${x.n}`;

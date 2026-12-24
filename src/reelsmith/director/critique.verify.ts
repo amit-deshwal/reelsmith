@@ -64,7 +64,9 @@ const spans = [{ from: 0, to: 4 }, { from: 4, to: 6 }, { from: 6, to: 9 }, { fro
 const ok = parseDefects([{ section: 0, at: 0.4, evidence: 'image 1 [1]: the line runs off the right edge', fix: 'two lines at x 0.08' }], 4, spans);
 assert.ok(ok.ok);
 const bad = parseDefects([{ section: 5, at: 1, evidence: 'x', fix: 'y' }, { section: 1, at: 12, evidence: '', fix: 'y' }], 4, spans);
-assert.ok(!bad.ok && bad.errors.some((e) => /section index 0-3/.test(e)) && bad.errors.some((e) => /outside section 1/.test(e)) && bad.errors.some((e) => /evidence/.test(e)));
+assert.ok(!bad.ok && bad.errors.some((e) => /section index 0-3/.test(e)) && bad.errors.some((e) => /evidence/.test(e)));
+const late = parseDefects([{ section: 1, at: 12, evidence: 'x', fix: 'y' }], 4, spans);
+assert.ok(late.ok && late.defects[0]!.at === 6, 'a second outside its section goes to the section\'s edge');
 assert.ok(!parseDefects([], 4, spans).ok, 'a fix round names its defects');
 assert.ok(!(parseDefects(Array.from({ length: 4 }, () => ({ section: 0, at: 1, evidence: 'e', fix: 'f' })), 4, spans) as { ok: boolean }).ok, 'three at most');
 assert.match(criticBrief(), /THREE LARGEST defects/);

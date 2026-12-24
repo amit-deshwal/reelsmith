@@ -226,6 +226,7 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
       id, layer: (n: number) => `V${2 + n}`,
       ...(previous ? { previous } : {}), ...(s.transition && i > 0 ? { entered: true } : {}),
       ...((paced?.onsets ?? onsets).length ? { onsets: paced?.onsets ?? onsets } : {}),
+      ...(s.text?.trim() ? { lined: true } : {}),
     });
     // RS-1281: the order and starts of the section's shots that flow across its cuts (the move runs once dry first)
     const flowStarts = new Map<string, number>();
@@ -274,7 +275,7 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
       },
       // the hook fills the frame even with a clip too small to fill it sharply: a soft picture of the action beats the
       // same clip small between blurred bands (the Ghoradeshwar push-ups, 2026-12-09); later sections keep fit 'auto'
-      emit: (a) => actions.push(a.type === 'add' ? { ...a, item: withSpeed({ ...a.item, props: { ...(a.item.props ?? {}), rsSection: `${i + 1}-${move.id}`, ...((a.item.kind === 'video' || a.item.kind === 'image') ? (s.fit === 'whole' ? { rsFit: 'blur' } : i === 0 ? { rsFit: 'fill' } : {}) : {}) } }, s.speed) } as AtomicAction : a),
+      emit: (a) => actions.push(a.type === 'add' ? { ...a, item: withSpeed({ ...a.item, props: { ...(a.item.props ?? {}), rsSection: `${i + 1}-${move.id}`, ...((a.item.kind === 'video' || a.item.kind === 'image') ? (s.fit === 'whole' ? { rsFit: move.id === 'hold' && a.item.kind === 'image' && !s.text && !(plan.overlays ?? []).some((o) => o.from <= i && (o.to ?? o.from) >= i) ? 'pan' : 'blur' } : i === 0 ? { rsFit: 'fill' } : {}) : {}) } }, s.speed) } as AtomicAction : a),
       warn: (m) => warnings.push(`sections[${i}] (${move.id}): ${m}`),
     });
     // the section's own line

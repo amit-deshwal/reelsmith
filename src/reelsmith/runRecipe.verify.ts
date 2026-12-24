@@ -79,3 +79,24 @@ await assert.rejects(runRecipe(noAnalysis, { recipe, values, assets: assets.filt
   assert.ok(broken.input.clips.length > 0 && broken.input.clips.every((c) => !c.shot), 'tag failure falls back to untagged clips');
 }
 console.log('runRecipe shot tags: ok');
+
+// RS-1316: fit "whole" leaves upright shots filling the frame; wide and square ones keep their bands
+{
+  const { nearlyFills } = await import('./runRecipe');
+  const tall = { width: 1080, height: 1920 };
+  assert.ok(nearlyFills(960, 1280, tall) && nearlyFills(1080, 1920, tall));
+  assert.ok(!nearlyFills(1280, 960, tall) && !nearlyFills(1080, 1080, tall) && !nearlyFills(0, 0, tall));
+}
+
+// RS-1316: a wide photo held without words travels across itself, unless it is small, short or upright
+{
+  const { photoPan } = await import('./runRecipe');
+  const tall = { width: 1080, height: 1920 };
+  const x = photoPan(1600, 1200, tall, 120, 30)!;
+  assert.equal(x.length, 2);
+  assert.ok(x[0]!.value > 0 && x[1]!.value === -x[0]!.value, 'left end to right end');
+  assert.ok(x[0]!.value < ((1600 / 1200) / (1080 / 1920) - 1) * 50, 'never past the edge of the picture');
+  assert.equal(photoPan(1600, 1200, tall, 45, 30), null, 'too short: it would smear');
+  assert.equal(photoPan(1280, 720, tall, 300, 30), null, 'too small to fill the frame');
+  assert.equal(photoPan(960, 1280, tall, 300, 30), null, 'upright');
+}

@@ -53,7 +53,10 @@ export async function gradeAndWrite(flowDir: string, variant: string, c: EvalCas
   }
   // the hillclimb target (2026-12-04, the user: "best hooks into reels and interesting"): the two 1-5 scores and the
   // hook and payoff checks, each 0-1, averaged; a reel that did not build scores 0
-  const parts = [ratings.stopScroll, ratings.watchToEnd, grade.hookPicture, grade.hookWords, grade.payoff];
+  // RS-1317: the number to compare reels by is this one, not `share`: length, format, sound and the like pass on every
+  // reel (0.56 was the lowest share of 14 runs), so they are gates and only pull the share up
+  const mean = (v: Array<number | undefined>) => v.reduce((a: number, x) => a + (x ?? 0), 0) / v.length;
+  const parts = [ratings.stopScroll, ratings.watchToEnd, mean([grade.hookFirstFrame, grade.hookChanges, grade.hookBestShot]), grade.hookWords, grade.payoff];
   ratings.hookPayoff = code.applied.pass ? parts.reduce((a: number, v) => a + (v ?? 0), 0) / parts.length : 0;
   const row = {
     prompt_id: c.id, rep, prompt: c.story, tags: c.tags,

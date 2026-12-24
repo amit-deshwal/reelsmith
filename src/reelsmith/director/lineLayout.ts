@@ -103,6 +103,8 @@ const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) 
 /** Below this the words are dark, above LIGHT light. */
 const DARK = 0.35, LIGHT = 0.6;
 const LIGHT_EDGE = '#ffffffe6';
+/** px on a 1080 canvas */
+const SMALL_TYPE = 80;
 export type LineFix = 'white' | 'outline' | 'light-outline';
 /** a picture this dark (mean luma) does not show dark words */
 const DARK_PICTURE = 0.42;
@@ -119,7 +121,8 @@ export function readableProps(item: Add['item'], stats: PictureStats | null): { 
   const luma = colourLuma(props.color);
   if (luma === undefined) return null;
   const size = Number(props.fontSize ?? 96);
-  const width = Math.max(2, Math.round(size * 0.05));
+  // small type needs a heavier edge: 3 px round a 67 px typewriter line was lost on a white shirt and on bright water
+  const width = Math.max(2, Math.round(size * (size < SMALL_TYPE ? 0.1 : 0.05)));
   if (luma < DARK && stats.luma < DARK_PICTURE) {
     const c = channels(props.color)!;
     if (Math.max(...c) - Math.min(...c) < CHOSEN) return { props: { ...props, color: '#ffffff' }, change: 'white' };

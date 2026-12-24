@@ -15,6 +15,10 @@
     "turn": { "part": 2, "what": "the easy hike becomes a rope climb" },
     "payoff": { "part": 4, "what": "AMK under them: hard, and worth it" }
   },
+  "know": [
+    { "fact": "three forts on one ridge, climbed with ropes", "about": "Alang Madan Kulang", "sure": true },
+    { "fact": "trekkers save it for last", "about": "Alang Madan Kulang", "sure": false }
+  ],
   "heroes": ["#2@6", "#8@3", "#4@10", "#3@1"],
   "parts": [
     { "role": "hook", "beats": 4, "move": "strips-reveal", "clips": ["#4@10", "#2", "#6", "#1"], "line": "bro said: easy hike", "purpose": "the setup: we were promised an easy hike" },

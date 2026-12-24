@@ -14,7 +14,7 @@ import type { PeopleOf } from './director/people';
 import { validateSetup, type SetupValues } from './setupForm';
 import { fillTransformForContent, fillTransformForFocus } from './cropFocus';
 import { isShaky } from '../../shared/reelsmith/footageFlaws';
-import type { TimelineItem } from '../editor/types';
+import type { Keyframe, TimelineItem } from '../editor/types';
 import { withFrontCutouts } from './director/frontCutout';
 import { UPSCALE_SOFT } from './qualityLint';
 import { focusForRange, withTitleClear } from './titleClear';
@@ -274,6 +274,35 @@ export type MismatchFit = 'fill' | 'blur' | 'auto';
 /** 'auto' (the default) crops to fill but fits the whole picture over a blurred copy when filling would enlarge it past the soft limit. */
 export const mismatchFitOf = (params: Record<string, unknown>): MismatchFit => params[MISMATCH_FIT_PARAM] === 'blur' ? 'blur' : params[MISMATCH_FIT_PARAM] === 'fill' ? 'fill' : 'auto';
 
+/**
+ * RS-1316: a section asked to show its shots whole, for the wide ones in it; an upright 3:4 photo beside them fills the
+ * frame with three quarters of itself and needs no blurred bands (they ran through a whole trek reel, 2026-12-24).
+ */
+export function nearlyFills(w: number, h: number, canvas: { width: number; height: number }): boolean {
+  if (!(w > 0 && h > 0)) return false;
+  const a = w / h, b = canvas.width / canvas.height;
+  return Math.min(a, b) / Math.max(a, b) >= 0.7;
+}
+
+/** The widest a held photo may travel, frame widths a second: past this faces smear by. */
+const PAN_MAX = 0.55;
+
+/**
+ * RS-1316: the x keyframes (% of canvas) that carry a wide photo from its left end to its right while it fills the frame,
+ * so a group photo closes a reel full screen instead of as a strip between blurred bands. Null when it is not wide, too
+ * small to fill the frame sharply, or on screen too short to read.
+ */
+export function photoPan(w: number, h: number, canvas: { width: number; height: number }, frames: number, fps: number): Keyframe[] | null {
+  if (!(w > 0 && h > 0 && frames > 1 && fps > 0)) return null;
+  const across = (w / h) / (canvas.width / canvas.height) - 1;
+  if (nearlyFills(w, h, canvas) || across <= 0 || canvas.height / h > 2 || across / (frames / fps) > PAN_MAX) return null;
+  const x = Math.round(across * 46 * 100) / 100;
+  return [{ frame: 0, value: x, easing: 'easeInOut' }, { frame: frames - 1, value: -x }];
+}
+
+const withPan = (p: Pick<TimelineItem, 'transform' | 'keyframes'>, x: Keyframe[] | null, own?: TimelineItem['keyframes']): Pick<TimelineItem, 'transform' | 'keyframes'> =>
+  x ? { ...p, keyframes: { ...own, ...p.keyframes, x } } : p;
+
 /** Blurred fit for this clip? Always for 'blur', never for 'fill', and for 'auto' when the cover crop would be soft. */
 export function usesBlurFit(fit: MismatchFit, sourceWidth: number, sourceHeight: number, canvas: { width: number; height: number }, fillScale: number): boolean {
   if (fit !== 'auto') return fit === 'blur';
@@ -296,7 +325,7 @@ export function shotColorOf(clip: AssemblyClip, start: number, end: number): { c
   return clip.color ? { color: { ...clip.color, luma: lumaOf(clip.color) }, quality: clip.score } : null;
 }
 
-export function withCropFocus(actions: AtomicAction[], clips: AssemblyClip[], canvas: { width: number; height: number }, fit: MismatchFit = 'fill', notes?: string[]): AtomicAction[] {
+export function withCropFocus(actions: AtomicAction[], clips: AssemblyClip[], canvas: { width: number; height: number }, fit: MismatchFit = 'fill', notes?: string[], canvasFps = 30): AtomicAction[] {
   const byId = new Map(clips.map((clip) => [clip.assetId, clip]));
   // RS-1287: every shot's colour, balanced and matched within its scene, before the look
   const shots: MatchShot[] = [];
@@ -329,7 +358,10 @@ export function withCropFocus(actions: AtomicAction[], clips: AssemblyClip[], ca
     // a director section with fit 'whole' (rsFit 'blur') shows its shots uncropped over a blurred copy, and its hook (rsFit
     // 'fill') crops to fill, whatever the reel's setting
     const rsFit = (action.item.props as { rsFit?: unknown } | undefined)?.rsFit;
-    const blur = !!fill && !content && rsFit !== 'fill' && (rsFit === 'blur' || usesBlurFit(fit, clip.width ?? 0, clip.height ?? 0, canvas, fill.scale));
+    // RS-1316: a wide photo held with no words on it fills the frame and travels across everybody in it
+    const pan = fill && !content && rsFit === 'pan' ? photoPan(clip.width ?? 0, clip.height ?? 0, canvas, action.item.durationInFrames, canvasFps) : null;
+    const asked = (rsFit === 'blur' || (rsFit === 'pan' && !pan)) && !nearlyFills(clip.width ?? 0, clip.height ?? 0, canvas);
+    const blur = !!fill && !content && rsFit !== 'fill' && (asked || (rsFit !== 'blur' && rsFit !== 'pan' && usesBlurFit(fit, clip.width ?? 0, clip.height ?? 0, canvas, fill.scale)));
     // RS-1286: a shaky clip from another phone is steadied after the compile (steadyClips.ts)
     const shaky = action.item.kind === 'video' && isShaky(flaws);
     return { ...action, item: { ...action.item,
@@ -341,7 +373,7 @@ export function withCropFocus(actions: AtomicAction[], clips: AssemblyClip[], ca
       // the director's base footage is on V2 (over its black canvas on V1): rsFillBase lets the fill draw there
       // (upstream allows it on V1 only, so fit 'whole' was cropped like any shot; Ghoradeshwar runs 2026-12-08)
       ...(fill && !action.item.transform && blur ? { backgroundFill: true, props: { ...(action.item.props ?? {}), ...(shaky ? { rsShaky: flaws!.shake } : {}), ...(content ? { rsBars: true } : {}), rsFillBase: true } } : {}),
-      ...(fill && !action.item.transform && !blur ? fillPlacement(action.item, fill) : {}),
+      ...(fill && !action.item.transform && !blur ? withPan(fillPlacement(action.item, fill), pan, action.item.keyframes) : {}),
     } };
   });
 }
@@ -376,6 +408,6 @@ export async function runRecipe(api: AnalyzeApi, o: RunOptions): Promise<RunOutc
   ];
   return {
     result, messages, run, ...(input.plan ? { plan: input.plan } : {}),
-    action: { type: 'batch', label: result.action.label, actions: [...prefix, ...withFrontCutouts(withRecipeLook(withTitleClear(withCropFocus(withBeatGrid(result.action.actions, input.music), [...input.clips, ...(input.broll ?? [])], input.recipe.canvas, mismatchFitOf(o.values.params), messages), [...input.clips, ...(input.broll ?? [])], input.recipe.canvas), input.recipe))] },
+    action: { type: 'batch', label: result.action.label, actions: [...prefix, ...withFrontCutouts(withRecipeLook(withTitleClear(withCropFocus(withBeatGrid(result.action.actions, input.music), [...input.clips, ...(input.broll ?? [])], input.recipe.canvas, mismatchFitOf(o.values.params), messages, input.recipe.canvas.fps.num / input.recipe.canvas.fps.den), [...input.clips, ...(input.broll ?? [])], input.recipe.canvas), input.recipe))] },
   };
 }

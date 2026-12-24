@@ -53,6 +53,18 @@ const propsOf = (a: AtomicAction) => (a as { item: { props: Record<string, unkno
   assert.equal(propsOf(a).tx, 0.3, 'explicit x/y (no rsAim) is left alone');
 }
 
+// RS-1316: the marker leaves when the marked head moves away from it, and stays on one that does not
+{
+  const a = marker({ ...shot, who: 'auto', label: 'bro', faced: true }, 0.86);
+  const away = { ...bro, x: bro.x + 0.45, ...(bro.face ? { face: { ...bro.face, x: bro.face.x + 0.45 } } : {}) };
+  const notes = await aimMarkers([a], async (s) => (s.sec > shot.sec + 1 ? [away] : [me, bro]), 30);
+  assert.equal((a as { item: { durationInFrames: number } }).item.durationInFrames, 36);
+  assert.match(notes[0]!, /leaves after 1\.2 s/);
+  const b = marker({ ...shot, who: 'auto', label: 'bro', faced: true }, 0.86);
+  assert.deepEqual(await aimMarkers([b], async () => [me, bro], 30), []);
+  assert.equal((b as { item: { durationInFrames: number } }).item.durationInFrames, 60);
+}
+
 // cards-finale pacing: moves at 75%, the idles mostly cut, a long section holds the panorama instead of slowing the moves
 assert.ok(FINALE_NATURAL_SEC > 5 && FINALE_NATURAL_SEC < 6, `natural finale ${FINALE_NATURAL_SEC}`);
 const at = (sec: number) => finaleClock(sec);

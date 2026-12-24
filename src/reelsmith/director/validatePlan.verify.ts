@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { parseBrief, reelPhraseBeats, sectionTimes, validatePlan, violationText, type ValidateInput } from './validatePlan';
+import { lineBeats, parseBrief, reelPhraseBeats, sectionTimes, validatePlan, violationText, type ValidateInput } from './validatePlan';
 import { hookWords } from './hookCheck';
 
 // eight clips of 10 s; #7 and #8 are the same picture (one bit apart), the rest far apart
@@ -106,18 +106,23 @@ assert.deepEqual(reelPhraseBeats(song, 'firstDownbeat', 32).phrases, [0, 16, 32]
 assert.deepEqual(reelPhraseBeats(song, start - 0.2, 32).phrases, [13, 29], 'a start before the beat: that beat is reel beat 1, as the build counts it');
 const trek = (beats: number[]): any => ({ version: 1, ratio: '9:16', music: 'song', musicStart: start, sections: beats.map((b, k) => ({ move: 'cut', beats: b, clips: [`#${k + 1}@0`], text: `part ${k}` })) });
 const phraseOf = (plan: any, grid: any = song) => validatePlan({ ...base, bpm: 107, plan, songGrid: grid }).filter((x) => x.rule === 'phrase');
-const built = phraseOf(trek([4, 8, 12, 8]));
+// RS-1318: a line may start on any bar of that grid (4, 8, 12 ...), not only on the phrases
+assert.deepEqual(lineBeats([12, 28], 32), [4, 8, 12, 16, 20, 24, 28]);
+assert.deepEqual(lineBeats([13, 29], 32), [1, 5, 9, 13, 17, 21, 25, 29]);
+assert.deepEqual(lineBeats([0, 32], 32), [], 'no phrase inside the reel');
+assert.deepEqual(phraseOf(trek([4, 8, 12, 8])), [], 'titles on beats 4, 12 and 24');
+const built = phraseOf(trek([5, 7, 14, 6]));
 assert.equal(built.length, 1);
-assert.deepEqual(built[0]!.sections, [1, 3], 'beats 4 and 24 miss; beat 12 is a phrase');
-assert.match(built[0]!.issue, /reel beats 12, 28/);
+assert.deepEqual(built[0]!.sections, [1, 3], 'beats 5 and 26 miss; beat 12 is a bar');
+assert.match(built[0]!.issue, /reel beats 4, 8, 12/);
 assert.deepEqual(phraseOf(trek([12, 16, 4])), [], 'titles on beats 12 and 28');
 assert.deepEqual(phraseOf({ ...trek([12, 16, 4]), sections: [...trek([12, 16, 4]).sections.slice(0, 2), { move: 'cut', beats: 4, clips: ['#3@0'] }, { move: 'cut', beats: 4, clips: ['#4@0'], text: '' }] }), [], 'an untitled section is no scene change');
-assert.deepEqual(phraseOf(trek([12, 8, 12]), { ...song, dropSec: song.beatTimesSec[136] }), [], 'the drop (reel beat 20) is a place for a big change');
-assert.deepEqual(validatePlan({ ...base, bpm: 107, plan: trek([4, 8, 12, 8]) }).filter((x) => x.rule === 'phrase'), [], 'no grid, no phrase rule');
-assert.deepEqual(phraseOf({ ...trek([4, 8, 12, 8]), music: undefined }), [], 'no song, no phrase rule');
+assert.deepEqual(phraseOf(trek([12, 9, 11]), { ...song, dropSec: song.beatTimesSec[137] }), [], 'the drop (reel beat 21) is a place for a big change');
+assert.deepEqual(validatePlan({ ...base, bpm: 107, plan: trek([5, 7, 14, 6]) }).filter((x) => x.rule === 'phrase'), [], 'no grid, no phrase rule');
+assert.deepEqual(phraseOf({ ...trek([5, 7, 14, 6]), music: undefined }), [], 'no song, no phrase rule');
 // 2026-12-08: the hook's second line (section 1 by 1.5 s, as hook-words advises) is not a new title
 assert.deepEqual(phraseOf(trek([2, 10, 16, 4])), [], 'a 2-beat hook (1.1 s), its second line, then titles on 12 and 28');
-assert.deepEqual(phraseOf(trek([4, 8, 16, 4]))[0]?.sections, [1], 'a 2.2 s hook: section 1 is a new title');
+assert.deepEqual(phraseOf(trek([5, 7, 16, 4]))[0]?.sections, [1], 'a 2.8 s hook: section 1 is a new title');
 
 // The rules that were critique findings until 2026-11-10: plain, dark, bar, crop
 const rulesOf = (plan: any, extra: Partial<ValidateInput> = {}) => validatePlan({ ...base, plan, ...extra }).map((x) => x.rule);

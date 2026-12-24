@@ -5,7 +5,7 @@
 // RS-1216: the critic names the three largest defects with their evidence and repairs only those sections
 // (reels_director_fix), round after round, until the frames show no defect; not "three upgrades and one full rebuild".
 import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
-import { payoffLost } from './ideaCheck';
+import { closingLineLost, payoffLost } from './ideaCheck';
 import { PLAIN_MOVES, TONE_KIT, toneClashes, type Treatment } from './treatment';
 
 export interface CritiqueFinding { section?: number; issue: string; fix: string }
@@ -25,6 +25,8 @@ export function critiquePlan(plan: ReelPlan, spans: readonly Span[], treatment?:
     // RS-1311: the plan carries the treatment's payoff through
     const lost = clipNumber && payoffLost(treatment, plan, clipNumber);
     if (lost) out.push(lost);
+    const unsaid = closingLineLost(treatment, plan);
+    if (unsaid) out.push({ section: n - 1, ...unsaid });
     const clashes = [...new Set(toneClashes(treatment.tone, usedIds(plan)))];
     if (clashes.length) out.push({ issue: `${clashes.join(', ')} fight the ${treatment.tone} tone you chose`, fix: `use ${TONE_KIT[treatment.tone].prefer.slice(0, 8).join(', ')} instead` });
   }
@@ -134,11 +136,14 @@ export function parseDefects(raw: unknown, sections: number, spans: readonly Spa
   const defects: Defect[] = [];
   list.slice(0, 3).forEach((d, i) => {
     const o = (d ?? {}) as Record<string, unknown>;
-    const section = Number(o.section), at = Number(o.at);
+    const section = Number(o.section);
+    let at = Number(o.at);
     const evidence = typeof o.evidence === 'string' ? o.evidence.trim() : '', fix = typeof o.fix === 'string' ? o.fix.trim() : '';
     if (!Number.isInteger(section) || section < 0 || section >= sections) { errors.push(`defects[${i}].section must be a section index 0-${sections - 1}`); return; }
     if (!Number.isFinite(at)) errors.push(`defects[${i}].at: the reel second where it shows`);
-    else { const sp = spans[section]; if (sp && (at < sp.from - 0.5 || at > sp.to + 0.5)) errors.push(`defects[${i}].at ${at} s is outside section ${section} (${sp.from.toFixed(1)}-${sp.to.toFixed(1)} s)`); }
+    // RS-1316: a second outside its section is the agent's slip of the pen (it counts from the plan it is writing, not the
+    // one on screen): the section says what to repair, so the time goes to its nearest edge instead of costing a turn
+    else { const sp = spans[section]; if (sp) at = Math.min(Math.max(at, sp.from), sp.to); }
     if (!evidence) errors.push(`defects[${i}].evidence: the image and what it shows, or the finding`);
     if (!fix) errors.push(`defects[${i}].fix: the local change`);
     defects.push({ section, at, evidence, fix });

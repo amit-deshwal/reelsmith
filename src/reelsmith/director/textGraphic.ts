@@ -103,7 +103,8 @@ export const TEXT_GRAPHIC_CODE = String.raw`const DirectorText = ({ item }) => {
   const fontBase = {
     fontFamily: P.fontFamily, fontWeight: P.fontWeight || 700, fontSize: size, lineHeight: 1.08, color,
     letterSpacing: (P.spacing || 0) + 'em', whiteSpace: 'pre',
-    ...(P.stroke ? { WebkitTextStroke: P.stroke.width + 'px ' + P.stroke.color } : {}),
+    // the outline goes behind the letters: drawn over them it ate half its width out of thin type (Space Mono on a white shirt)
+    ...(P.stroke ? { WebkitTextStroke: P.stroke.width + 'px ' + P.stroke.color, paintOrder: 'stroke fill' } : {}),
     // a tight dark halo under the soft drop shadow: the soft one alone vanished on bright, hazy sky
     ...(P.shadow && !marker ? { textShadow: '0 0 ' + Math.max(2, Math.round(size * 0.06)) + 'px rgba(0,0,0,0.7), 0 ' + Math.round(size * 0.04) + 'px ' + Math.round(size * 0.18) + 'px rgba(0,0,0,0.55)' } : {}),
   };
@@ -240,7 +241,9 @@ export const TEXT_GRAPHIC_CODE = String.raw`const DirectorText = ({ item }) => {
   const pin = preset === 'location' ? React.createElement('svg', { key: 'pin', width: size * 0.7, height: size * 0.95, viewBox: '0 0 24 32', style: { marginRight: size * 0.25, transform: 'translateY(' + ((1 - backOut(clamp(t / 0.35, 0, 1))) * -size * 0.8).toFixed(1) + 'px)', opacity: clamp(t / 0.15, 0, 1), flexShrink: 0 } },
     React.createElement('path', { d: 'M12 0C5.4 0 0 5.2 0 11.6 0 20.3 12 32 12 32s12-11.7 12-20.4C24 5.2 18.6 0 12 0z', fill: P.accent }),
     React.createElement('circle', { cx: 12, cy: 11.5, r: 4.6, fill: '#fff' })) : null;
-  const sub = P.sub ? React.createElement('div', { key: 'sub', style: { fontFamily: P.subFontFamily || P.fontFamily, fontWeight: 500, fontSize: size * 0.36, letterSpacing: '0.18em', color: P.color, opacity: smooth((t - (preset === 'location' ? units.length * stagger + 0.2 : enter * 0.8)) / 0.5), marginTop: size * 0.18, textAlign: P.align || 'center', whiteSpace: 'pre' } }, P.sub) : null;
+  // RS-1316: the small line at a size a phone can read (it was 23 px under a place tag), shrunk only to stay on screen
+  const subSize = P.sub ? Math.min(Math.max(size * 0.36, W * 0.034), (W * 0.84) / (String(P.sub).length * 0.8)) : 0;
+  const sub = P.sub ? React.createElement('div', { key: 'sub', style: { fontFamily: P.subFontFamily || P.fontFamily, fontWeight: 600, fontSize: subSize, textShadow: '0 0 ' + Math.max(3, Math.round(subSize * 0.12)) + 'px rgba(0,0,0,0.85), 0 1px ' + Math.round(subSize * 0.4) + 'px rgba(0,0,0,0.6)', letterSpacing: '0.18em', color: P.color, opacity: smooth((t - (preset === 'location' ? units.length * stagger + 0.2 : enter * 0.8)) / 0.5), marginTop: size * 0.18, textAlign: P.align || 'center', whiteSpace: 'pre' } }, P.sub) : null;
   const ax = P.align === 'left' ? '0%' : P.align === 'right' ? '-100%' : '-50%';
   const block = React.createElement('div', { style: { position: 'absolute', left: (P.x != null ? P.x : 0.5) * W, top: (P.y != null ? P.y : 0.5) * H, transform: 'translate(' + ax + ', -50%)', maxWidth: W * (P.maxWidth || 0.86), opacity: fade * (P.opacity != null ? P.opacity : 1), ...blockSpacing } },
     pin ? React.createElement('div', { style: { display: 'flex', alignItems: 'center' } }, pin, React.createElement('div', null, body)) : body, sub);

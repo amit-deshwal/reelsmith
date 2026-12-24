@@ -232,4 +232,12 @@ assert.ok(variants(only(built('title-shuffle', 'GOA', tall), tall), tall).every(
 }
 // a pushed-in 16:9 clip fills the frame: its scale is in its keyframes (it was taken for a strip across the middle)
 assert.equal(Math.round(drawnRect({ width: 1920, height: 1080, keyframes: { scale: [{ frame: 0, value: 3.2 }, { frame: 60, value: 3.2 }] } } as never, tall)!.h), 1944);
+// RS-1316: a two-line hook that has to give way tries the biggest letters first, not one long small line
+{
+  const line = blocksOf(built('pop-words', '1:57 pm. still presentable.', tall), tall)[0]!;
+  const sizes = variants(line, tall).map((v) => { v.place(v.centre); return Number((line.adds[0]!.item.props as { fontSize: number }).fontSize); });
+  assert.equal(sizes.length, 3);
+  assert.deepEqual(sizes, [...sizes].sort((a, b) => b - a), `biggest first (${sizes.join(', ')})`);
+  assert.ok(sizes[0]! > 60, `${sizes[0]} px`);
+}
 console.log('lineBlocks.verify: ok');

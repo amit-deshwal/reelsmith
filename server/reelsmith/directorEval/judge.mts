@@ -8,8 +8,11 @@ import type { SectionSheet } from './sheet.mts';
 
 export const JUDGE_MODEL = 'claude-sonnet-5-5';
 export const JUDGE_VOTES = 3;
-export const JUDGE_CHECKS = ['mustShow', 'ending', 'textClearOfFaces', 'textReadable', 'hookPicture', 'hookWords', 'variety', 'payoff', 'tone', 'noBadShots'] as const;
+export const JUDGE_CHECKS = ['mustShow', 'ending', 'textClearOfFaces', 'textReadable', 'hookFirstFrame', 'hookChanges', 'hookBestShot', 'hookWords', 'variety', 'payoff', 'tone', 'noBadShots'] as const;
 export type JudgeCheck = (typeof JUDGE_CHECKS)[number];
+// RS-1317: 'hookPicture' was one check with three conditions, and it had never been a yes (0 of 14 reels). One of them,
+// "among the most striking in the whole reel", also fought 'payoff', which wants the strongest moment last. It is three
+// checks now, and hookBestShot leaves the payoff out of the comparison.
 /** 1-5 scores: not pass/fail, but they move before a check flips, so a change to the hook shows up in them first. */
 export const JUDGE_RATINGS = ['stopScroll', 'watchToEnd'] as const;
 export type JudgeRating = (typeof JUDGE_RATINGS)[number];
@@ -40,16 +43,18 @@ Answer each check yes, no or n/a, with one sentence of evidence that names the i
 - ending: the last section shows what "ends on" names. n/a when "ends on" is empty.
 - textClearOfFaces: no on-screen word covers part of a person's face (eyes, nose, mouth, cheeks). Text over hair, forehead edge, body or background is fine. n/a when there is no text.
 - textReadable: answer no only for one of these, and name it: a line is cut off by the frame edge; a line sits in the bottom 20% or top 12% of the frame (where Instagram draws its buttons and caption); a line cannot be made out at a glance because it blends into the picture behind it. A small or thin line that can still be read is a yes. n/a when there is no text.
-- hookPicture: yes only when all hold: frame 0 already shows a striking moment (people mid-action or reacting, motion, a strong view), not black, a fade-in, an empty or establishing landscape, a logo or a blurry frame; the picture changes by 1.5 s (a cut, a fast move, clear motion); and the hook's shots are among the most striking in the whole reel (compare with the section images).
+- hookFirstFrame: frame 0 alone gives a stranger something to look at: a person close enough to read their face or what they are doing, an action, or a view that is striking in itself. no for black, a fade-in, blur, far-off tiny people, an empty or hazy landscape, a logo.
+- hookChanges: the picture clearly changes by 1.5 s: a cut, a fast move, or somebody moving a lot between the frames.
+- hookBestShot: no other shot in the reel would clearly open it better. Leave the last third out of the comparison: the strongest moment belongs there. When you answer no, name the shot that should have opened it.
 - hookWords: the words on screen in the hook make a stranger want to see the rest: specific to these people or this trip, and a tease, contrast, promise or question (like "bro said it'd be a chill trip"), read in one glance. no for a plain title ("GOA TRIP", "GOA 2026", "3 DAYS IN GOA"), a poster line ("making memories", "good vibes only") or a line that just restates the brief. no when there are no words in the hook.
 - variety: the sections show different things (places, actions, people, framing, near and far); no two sections look like the same shot (a rewind or replay that plays the shot just before it again, backwards or slowed, is one moment on purpose, not a repeat); it is not one kind of shot throughout.
 - payoff: the reel builds: its strongest or most emotional moment (the whole group together, the peak of the party, the big jump, the view) comes in the last third, and the last section ends on purpose, not on a weak, random or dark shot.
 - tone: the pace and shots match the tone the brief asks for (calm, hype, funny, emotional). When the brief names no tone, answer yes unless the reel clearly fights its content.
 - noBadShots: no frame is too dark to read, badly blurred, blown out or a black/blank frame (a deliberate fade at a section edge is fine).
 
-Then two scores from 1 to 5, each with one sentence of evidence:
-- stopScroll: from the hook image alone, how likely a stranger stops scrolling. 1 = scrolls past at once, 3 = might watch a second, 5 = certainly stops.
-- watchToEnd: from all the images, how likely a stranger watches to the end. 1 = leaves after the hook, 3 = an ordinary trip reel, 5 = would watch again or send it to a friend.`;
+Then two scores from 1 to 5, each with one sentence of evidence. Use the whole scale; 3 is not a safe answer:
+- stopScroll: from the hook image alone, how likely a stranger stops scrolling. 1 = nothing to see (dark, blurred, empty), 2 = an ordinary clip with nothing going on, 3 = one thing of interest, a face or a line, 4 = a face or action and a line that make you want the next second, 5 = you could not scroll past it.
+- watchToEnd: from all the images, how likely a stranger watches to the end. 1 = random clips, 2 = clips in order with no idea, 3 = an idea you can name but it sags or ends weakly, 4 = an idea that builds and pays off, 5 = you would send it to a friend.`;
 
 export function judgePrompt(c: EvalCase, lines: string[], sheets: SectionSheet[]): string {
   const name = (s: SectionSheet) => (s.section === 0 ? 'hook' : `s${s.section}`);
@@ -95,17 +100,11 @@ export async function judgeReel(c: EvalCase, lines: string[], sheets: SectionShe
   };
 }
 
-/** One judge call. Throws on a CLI failure, an unparseable answer, or a model other than the judge model. */
-export function judgeOnce(c: EvalCase, lines: string[], sheets: SectionSheet[], claudePath = 'claude', timeoutMs = 240_000): Promise<{ answer: JudgeAnswer; model: string; usage: Record<string, number>; prompt: string }> {
-  const prompt = judgePrompt(c, lines, sheets);
-  const content: unknown[] = [{ type: 'text', text: prompt }];
-  for (const s of sheets) {
-    content.push({ type: 'text', text: s.section === 0 ? 'hook' : `s${s.section}` });
-    content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: s.jpeg.toString('base64') } });
-  }
+/** One call of the judge model with images. Throws on a CLI failure, no answer in the schema, or another model. */
+export function askJudge<T>(system: string, schema: object, content: unknown[], claudePath = 'claude', timeoutMs = 240_000): Promise<{ answer: T; model: string; usage: Record<string, number> }> {
   const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--model', JUDGE_MODEL,
     '--tools', '', '--strict-mcp-config', '--no-session-persistence', '--setting-sources', '',
-    '--system-prompt', SYSTEM, '--json-schema', JSON.stringify(SCHEMA)];
+    '--system-prompt', system, '--json-schema', JSON.stringify(schema)];
   return new Promise((resolve, reject) => {
     const child = spawn(claudePath, args, { stdio: ['pipe', 'pipe', 'pipe'] });
     let out = '';
@@ -123,12 +122,24 @@ export function judgeOnce(c: EvalCase, lines: string[], sheets: SectionSheet[], 
         if (!result || result.is_error) throw new Error(`judge failed: ${String(result?.result ?? out).slice(0, 400)}`);
         const models = Object.keys(result.modelUsage ?? {});
         if (models.length && !models.some((m) => m.startsWith(JUDGE_MODEL))) throw Object.assign(new Error(`judge served by ${models.join(', ')}, asked ${JUDGE_MODEL}`), { failure: 'served-model-mismatch' });
-        const answer = (result.structured_output ?? JSON.parse(result.result)) as JudgeAnswer;
-        for (const k of JUDGE_CHECKS) if (!answer[k] || !['yes', 'no', 'n/a'].includes(answer[k].verdict)) throw new Error(`judge answer missing ${k}`);
-        for (const k of JUDGE_RATINGS) if (!answer[k] || ![1, 2, 3, 4, 5].includes(answer[k].score)) throw new Error(`judge answer missing ${k}`);
-        resolve({ answer, model: models[0] ?? JUDGE_MODEL, usage: result.usage ?? {}, prompt });
+        resolve({ answer: (result.structured_output ?? JSON.parse(result.result)) as T, model: models[0] ?? JUDGE_MODEL, usage: result.usage ?? {} });
       } catch (e) { reject(e); }
     });
     child.stdin.end(`${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`);
   });
+}
+
+/** The images of a reel as message content, each under its name. */
+export const sheetContent = (sheets: SectionSheet[], prefix = ''): unknown[] => sheets.flatMap((s) => [
+  { type: 'text', text: `${prefix}${s.section === 0 ? 'hook' : `s${s.section}`}` },
+  { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: s.jpeg.toString('base64') } },
+]);
+
+/** One judge call over a reel. */
+export async function judgeOnce(c: EvalCase, lines: string[], sheets: SectionSheet[], claudePath = 'claude', timeoutMs = 240_000): Promise<{ answer: JudgeAnswer; model: string; usage: Record<string, number>; prompt: string }> {
+  const prompt = judgePrompt(c, lines, sheets);
+  const r = await askJudge<JudgeAnswer>(SYSTEM, SCHEMA, [{ type: 'text', text: prompt }, ...sheetContent(sheets)], claudePath, timeoutMs);
+  for (const k of JUDGE_CHECKS) if (!r.answer[k] || !['yes', 'no', 'n/a'].includes(r.answer[k].verdict)) throw new Error(`judge answer missing ${k}`);
+  for (const k of JUDGE_RATINGS) if (!r.answer[k] || ![1, 2, 3, 4, 5].includes(r.answer[k].score)) throw new Error(`judge answer missing ${k}`);
+  return { ...r, prompt };
 }

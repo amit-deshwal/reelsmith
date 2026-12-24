@@ -52,3 +52,11 @@ await prepareTemplate(PUNCH_CAPS_CODE);
   assert.deepEqual(shown(0, 50), [[1, 1], [1, 1], [1, 1]]);
 }
 console.log('punchCaps.verify: ok');
+// RS-1316: a starred phrase is boxed whole; a lone star marks nothing
+{
+  const hi = (t: string) => punchWords(t).flat().filter((w) => w.hi).map((w) => w.w).join(' ');
+  assert.equal(hi('YOUR TURN. *THIS WEEKEND*.'), 'THIS WEEKEND.');
+  assert.equal(hi('PUSH-UPS AT THE TOP. / *BY CHOICE*'), 'BY CHOICE');
+  assert.equal(hi('*2,300+* strangers. one *gang*'), '2,300+ GANG');
+  assert.equal(hi('5 * 3 days'), '');
+}

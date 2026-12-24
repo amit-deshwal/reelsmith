@@ -82,6 +82,15 @@ const tail = () => [{ move: 'velocity', beats: 8, clips: ['#5@0'] }, { move: 'ho
   const crop = h.violations.find((v) => v.rule === 'crop')!;
   assert.doesNotMatch(crop.fix, /`fit: "whole"`/, 'the hook-fit rule would refuse that');
 }
+// crop: wide group shots in a row become stacked rows, not strips between blurred bands; a line keeps its one shot
+{
+  const wide = clips.map((c) => ([5, 6].includes(c.n) ? { ...c, shape: 'landscape' as const, people: true } : c));
+  const at = (s: object) => run(reel([hook({ text: undefined }), { move: 'flash-cuts', beats: 4, clips: ['#5@0', '#6@0'], ...s }, { move: 'hold', beats: 8, clips: ['#7@0'] }]), { clips: wide }).plan.sections[1];
+  assert.deepEqual([at({}).move, at({}).params, at({}).fit], ['split', { layout: 'split2v' }, undefined]);
+  assert.deepEqual([at({ fit: 'whole' }).move, at({ fit: 'whole' }).fit], ['split', undefined], 'also when the plan asked for the bands');
+  assert.deepEqual([at({ text: 'the gang' }).move, at({ text: 'the gang' }).fit], ['flash-cuts', 'whole']);
+  assert.equal(at({ clips: ['#5@0', '#8@0'] }).move, 'flash-cuts');
+}
 // ends: the shots it offers for the opening are not ones hook-posed refuses
 {
   const e = (doing: number) => emptyEnds({ hook: [1], ending: [2], clips: [{ n: 1, kind: 'video', view: true }, { n: 2, kind: 'image', someone: true }, { n: 3, kind: 'image', someone: true }, { n: 4, kind: 'video', someone: true, doing }] })!.fix;
@@ -169,5 +178,14 @@ const tail = () => [{ move: 'velocity', beats: 8, clips: ['#5@0'] }, { move: 'ho
   const keep = [null, { clips: [], moments: [] }, { clips: [], moments: [] }] as never;
   assert.deepEqual(unsettled([v('still', [1]), v('still', [0, 1]), v('phrase', [2]), v('dark', [0])], keep).map((x) => [x.rule, x.sections]), [['still', [0, 1]], ['phrase', [2]], ['dark', [0]]]);
   assert.equal(unsettled([v('still', [1])], undefined).length, 1);
+}
+// RS-1316: a run of photos shows each once; clips may come round with another moment
+{
+  const photos = clips.map((c, i) => (i >= 5 ? { ...c, kind: 'image' as const, features: null } : c)) as typeof clips;
+  const burst = (refs: string[]) => run(reel([hook(), { move: 'flash-cuts', beats: 4, clips: refs, params: { every: 0.5 } }, { move: 'velocity', beats: 8, clips: ['#5@0'] }]), { clips: photos });
+  const r = burst(['#6', '#7', '#8', '#9']);
+  assert.equal(r.plan.sections[1].params.every, 1);
+  assert.ok(r.repaired.some((n) => /^\[repeat\] section 1: 4 photos/.test(n)));
+  assert.equal(burst(['#2@3', '#7', '#8', '#9']).plan.sections[1].params.every, 0.5);
 }
 console.log('planRepairs.verify: ok');

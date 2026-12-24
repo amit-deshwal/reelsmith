@@ -5865,6 +5865,31 @@
               "idea"
             ]
           },
+          "know": {
+            "type": "array",
+            "description": "What you know about the place, the song, the occasion or the craft that the user did not say (2-5; [] when nothing). Shapes the idea; a sure one may be on screen.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "fact": {
+                  "type": "string",
+                  "description": "Rounded, in a few words."
+                },
+                "about": {
+                  "type": "string"
+                },
+                "sure": {
+                  "type": "boolean",
+                  "description": "True only when it is settled and widely written."
+                }
+              },
+              "required": [
+                "fact",
+                "about",
+                "sure"
+              ]
+            }
+          },
           "tone": {
             "type": "string",
             "enum": [
@@ -6192,7 +6217,7 @@
     },
     {
       "name": "reels_validate_plan",
-      "description": "Check a director plan without building it: the brief (the treatment's, or `brief`) and the plan rules (length and song window, section cuts on whole beats, the shots the user asked for, no shot under 0.5 s outside flash-cuts or zoom-punch, hand-placed lines inside Instagram's safe area, no shot twice, titled sections on a 4-bar phrase or the drop, no long shot of a still moment, no line copied from the brief, not the last reel's moves again, transitions that can play, the treatment's hook) plus the catalogue check. Read-only. reels_director_build runs the same check first and refuses a plan that breaks a rule, so call this only when you are unsure of a plan.",
+      "description": "Check a director plan without building it: the brief (the treatment's, or `brief`) and the plan rules (length and song window, section cuts on whole beats, the shots the user asked for, no shot under 0.5 s outside flash-cuts or zoom-punch, hand-placed lines inside Instagram's safe area, no shot twice, sections with a line starting on a bar or the drop, no long shot of a still moment, no line copied from the brief, not the last reel's moves again, transitions that can play, the treatment's hook) plus the catalogue check. Read-only. reels_director_build runs the same check first and refuses a plan that breaks a rule, so call this only when you are unsure of a plan.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -6445,7 +6470,7 @@
                       "enum": [
                         "whole"
                       ],
-                      "description": "whole shows this section's footage uncropped over a blurred copy of itself. For a landscape shot of people in a tall reel, where filling the frame would keep only a third of the picture. Not for section 0: the hook must fill the frame."
+                      "description": "whole shows this section's footage uncropped over a blurred copy of itself. For a landscape shot of people in a tall reel, where filling the frame would keep only a third of the picture. A wide photo in a hold with no text fills the frame instead and pans across everybody in it (8 beats or more reads best). Not for section 0: the hook must fill the frame."
                     },
                     "order": {
                       "type": "string",
@@ -7870,6 +7895,31 @@
               "idea"
             ]
           },
+          "know": {
+            "type": "array",
+            "description": "What you know about the place, the song, the occasion or the craft that the user did not say (2-5; [] when nothing). Shapes the idea; a sure one may be on screen.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "fact": {
+                  "type": "string",
+                  "description": "Rounded, in a few words."
+                },
+                "about": {
+                  "type": "string"
+                },
+                "sure": {
+                  "type": "boolean",
+                  "description": "True only when it is settled and widely written."
+                }
+              },
+              "required": [
+                "fact",
+                "about",
+                "sure"
+              ]
+            }
+          },
           "tone": {
             "type": "string",
             "enum": [
@@ -8121,7 +8171,7 @@
     },
     {
       "name": "reels_validate_plan",
-      "description": "Check a director plan without building it: the brief (the treatment's, or `brief`) and the plan rules (length and song window, section cuts on whole beats, the shots the user asked for, no shot under 0.5 s outside flash-cuts or zoom-punch, hand-placed lines inside Instagram's safe area, no shot twice, titled sections on a 4-bar phrase or the drop, no long shot of a still moment, no line copied from the brief, not the last reel's moves again, transitions that can play, the treatment's hook) plus the catalogue check. Read-only. reels_director_build runs the same check first and refuses a plan that breaks a rule, so call this only when you are unsure of a plan.",
+      "description": "Check a director plan without building it: the brief (the treatment's, or `brief`) and the plan rules (length and song window, section cuts on whole beats, the shots the user asked for, no shot under 0.5 s outside flash-cuts or zoom-punch, hand-placed lines inside Instagram's safe area, no shot twice, sections with a line starting on a bar or the drop, no long shot of a still moment, no line copied from the brief, not the last reel's moves again, transitions that can play, the treatment's hook) plus the catalogue check. Read-only. reels_director_build runs the same check first and refuses a plan that breaks a rule, so call this only when you are unsure of a plan.",
       "input_schema": {
         "type": "object",
         "properties": {

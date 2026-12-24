@@ -63,6 +63,8 @@ export interface DirectorSession {
    * violations in its notes, so a rule the footage cannot meet never loops the agent.
    */
   refusedRules?: string[];
+  /** RS-1316: how many builds of this plan were refused */
+  refusals?: number;
   /** RS-1270: with more than 60 clips imported, the assetIds of the numbered list stage 1 chose, in its order */
   pool?: string[];
   /** RS-1271 (1): the project's earlier reels, the last one last: each its moves and transitions (moveVariety.ts reelIds) */

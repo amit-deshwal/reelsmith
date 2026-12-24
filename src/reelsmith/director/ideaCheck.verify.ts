@@ -1,6 +1,6 @@
 // RS-1311: the treatment's one idea: not the brief read back, a turn that can be seen, a payoff kept in the reel.
 import assert from 'node:assert/strict';
-import { changesOnScreen, genericIdea, parseSpine, payoffLost, spineFinding } from './ideaCheck';
+import { changesOnScreen, closingLineLost, genericIdea, parseSpine, payoffLost, spineFinding } from './ideaCheck';
 import type { ShotLogClip } from './shotLog';
 
 const goa = 'Goa trip with the boys: the red Thar road trip, beach cafes and the sea, pool jumps, and clubbing all night.';
@@ -48,4 +48,15 @@ assert.equal(payoffLost({ spine, parts }, plan({ clips: ['#1@8'] }), num), undef
 assert.equal(payoffLost({ spine, parts }, plan({ clips: ['#2'], text: 'SAME TIME TOMORROW?' }), num), undefined);
 assert.match(payoffLost({ spine, parts }, plan({ clips: ['#2'] }), num)!.issue, /not in the end of the reel/);
 assert.equal(payoffLost({ parts }, plan({ clips: ['#2'] }), num), undefined);
+// RS-1318: the closing line of the treatment is not dropped in the plan
+{
+  const t = { parts: [{ line: 'hook' }, { line: 'Same gang. Next trek?' }] };
+  const p = (last: object, extra: object = {}) => ({ sections: [{ text: 'hook' }, last], ...extra });
+  assert.match(closingLineLost(t, p({}))!.issue, /Same gang/);
+  assert.equal(closingLineLost(t, p({ text: 'next one?' })), undefined, 'reworded is fine');
+  assert.equal(closingLineLost(t, p({}, { overlays: [{ from: 0, to: 1 }] })), undefined, 'an overlay runs over the end');
+  assert.match(closingLineLost(t, p({}, { overlays: [{ from: 0, to: 0 }] }))!.issue, /without words/);
+  assert.equal(closingLineLost(t, p({}, { graphics: [{ from: 1, text: 'bro: chill' }] })), undefined);
+  assert.equal(closingLineLost({ parts: [{ line: 'hook' }, {}] }, p({})), undefined, 'none was planned');
+}
 console.log('ideaCheck.verify ok');

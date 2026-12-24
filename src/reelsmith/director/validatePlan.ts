@@ -3,6 +3,8 @@
 // render, and spent a fix round on it. These rules are deterministic and need no clip analysis beyond the shot log:
 // the brief's song window and length, cuts on whole beats, the shots the user asked for, no shot under 0.5 s outside
 // a flash run, lines placed inside the safe area, and no shot shown twice (the same moment, or a near-identical clip).
+import { guessedPlaceViolations } from './guessedPlace';
+import type { KnownFact } from './ownKnowledge';
 import { repairHook } from './hookRepair';
 import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
 import { RATIO_SIZES } from '../../../shared/reelsmith/ratios';
@@ -36,7 +38,7 @@ export interface PlanBrief {
   useAll?: boolean;
 }
 
-export const PLAN_RULES = ['length', 'beats', 'must-use', 'short-shot', 'safe-zone', 'duplicate', 'phrase', 'plain', 'dark', 'bar', 'crop', 'still', 'copy', 'repeat', 'transition', 'hook', 'group', 'hook-words', 'bait', 'hook-fit', 'ends', 'hook-behind', 'hook-posed', 'slop'] as const;
+export const PLAN_RULES = ['length', 'beats', 'must-use', 'short-shot', 'safe-zone', 'duplicate', 'phrase', 'plain', 'dark', 'bar', 'crop', 'still', 'copy', 'repeat', 'transition', 'hook', 'group', 'hook-words', 'bait', 'hook-fit', 'ends', 'hook-behind', 'hook-posed', 'slop', 'place'] as const;
 export type PlanRule = (typeof PLAN_RULES)[number];
 
 export interface PlanViolation { rule: PlanRule; sections?: number[]; issue: string; fix: string }
@@ -56,6 +58,8 @@ export interface ValidateInput {
   songGrid?: SongBeatGrid;
   /** RS-1271: the user's story (the treatment's), for the copy rule; quoteUser when they asked for their words as the lines */
   story?: string;
+  /** RS-1316: the treatment's own facts, for the place rule */
+  know?: readonly KnownFact[];
   quoteUser?: boolean;
   /** RS-1271 (1): the moves of the project's earlier reels, the last reel last */
   history?: ReadonlyArray<readonly string[]>;
@@ -81,6 +85,20 @@ export interface SongBeatGrid { beatTimesSec: readonly number[]; downbeatIndex: 
 
 /** Bars in a phrase: big changes (a new title, a new place) land every four bars from the first strong beat. */
 export const PHRASE_BARS = 4;
+
+/**
+ * RS-1318: the reel beats where a line may start: every bar line of the phrase grid. Until 2026-12-24 only the 4-bar
+ * phrases (and the drop) were allowed, two or three places in a 15-20 s reel: over 33 runs the treatments planned 6.7
+ * lines and the plans kept 3.6, and 13 lost their closing line, while reels without a song kept nearly all of theirs.
+ * Empty when no phrase starts inside the reel.
+ */
+export function lineBeats(phrases: readonly number[], total: number, beatsPerBar = 4): number[] {
+  const inside = phrases.filter((b) => b > 0 && b < total);
+  if (!inside.length || !(beatsPerBar > 0)) return [];
+  const out: number[] = [];
+  for (let b = inside[0]! % beatsPerBar || beatsPerBar; b < total; b += beatsPerBar) out.push(b);
+  return out;
+}
 
 /**
  * RS-1268: the reel beats where a 4-bar phrase starts, and the drop's reel beat, counted the way the build counts
@@ -319,11 +337,11 @@ export function validatePlan(input: ValidateInput): PlanViolation[] {
     }
     if (pairs.length) out.push({ rule: 'duplicate', sections: ks.sort((x, y) => x - y), issue: `the same shot twice: ${pairs.slice(0, 3).join('; ')}`, fix: 'cast another clip, or a moment at least 1 s away (@seconds); of two near-identical clips keep the better one' });
   }
-  // phrase: a section that brings a new title (a scene change) starts on a 4-bar phrase or on the drop
+  // phrase: a section that brings a new line starts on a bar line or on the drop (RS-1318; it was a 4-bar phrase)
   if (timed && !plan.shotList && input.songGrid) {
     const total = times.length ? times[times.length - 1]!.endBeat : 0;
     const { phrases, drop } = reelPhraseBeats(input.songGrid, plan.musicStart, total);
-    const inside = phrases.filter((b) => b > 0 && b < total);
+    const inside = lineBeats(phrases, total, input.songGrid.beatsPerBar);
     const ok = (b: number) => [...inside, ...(drop !== undefined ? [drop] : [])].some((x) => Math.abs(x - b) < 0.01);
     const off: number[] = [];
     const hookLine2 = (k: number) => k === 1 && (times[0]?.sec ?? Infinity) <= HOOK_LINE2_BY_SEC; // the hook's 2nd line
@@ -331,7 +349,7 @@ export function validatePlan(input: ValidateInput): PlanViolation[] {
     if (off.length && inside.length) {
       const at = off.slice(0, 4).map((k) => `section ${k} "${plan.sections[k]!.text!.slice(0, 24)}" on beat ${Math.round(times[k - 1]!.endBeat * 100) / 100}`).join(', ');
       const where = `beat${inside.length > 1 ? 's' : ''} ${inside.join(', ')}${drop !== undefined && !inside.includes(drop) ? ` (or the drop, beat ${drop})` : ''}`;
-      out.push({ rule: 'phrase', sections: off, issue: `new titles off a phrase: ${at}; with this song start the 4-bar phrases begin on reel ${where}`, fix: `start each titled section on ${where} by moving beats between the sections around it; when the reel is too short for every title, keep the titles that start a new place and leave the others' text out` });
+      out.push({ rule: 'phrase', sections: off, issue: `new lines off the bar: ${at}; with this song start the bars begin on reel ${where}`, fix: `start each section with a line on ${where} by moving a beat or two between the sections around it; keep the lines, they tell the story` });
     }
   }
   // The rules below were critique findings until 2026-11-10: each was seen only after a full build and cost a fix round
@@ -380,7 +398,7 @@ export function validatePlan(input: ValidateInput): PlanViolation[] {
           if (!ks.includes(k)) ks.push(k);
         }
       });
-      if (bad.length) out.push({ rule: 'crop', sections: ks, issue: `landscape shots of people fill a tall frame: ${bad.slice(0, 5).join(', ')} would show about a third of the picture (heads and faces cut off)`, fix: ks[0] === 0 && ks.length === 1 ? 'open on a portrait clip, or on people doing something: the hook fills the frame, so fit "whole" is not for section 0' : 'cast a portrait clip there, or show the shot whole: `fit: "whole"` on the section (the picture over a blurred copy of itself) or a `split` with layout rows; when the sheet shows the person stays in the middle third, build again as is' });
+      if (bad.length) out.push({ rule: 'crop', sections: ks, issue: `landscape shots of people fill a tall frame: ${bad.slice(0, 5).join(', ')} would show about a third of the picture (heads and faces cut off)`, fix: ks[0] === 0 && ks.length === 1 ? 'open on a portrait clip, or on people doing something: the hook fills the frame, so fit "whole" is not for section 0' : 'cast a portrait clip there, stack two or three of them as a `split` with layout rows (it fills the frame), or show a single one whole: `fit: "whole"` on the section (the picture over a blurred copy of itself; once a reel); when the sheet shows the person stays in the middle third, build again as is' });
     }
   }
   // copy: a line lifted from the brief is a list of what the footage holds, not a line (RS-1271: four of four lines)
@@ -428,6 +446,8 @@ export function validatePlan(input: ValidateInput): PlanViolation[] {
   }
   // RS-1289: the hook's words scored again, and bait in any line (hookCheck.ts)
   out.push(...planHookViolations(plan, times[0]?.sec ?? Infinity, { ...input, ...(typeof kicker === 'string' ? { kicker } : {}) }));
+  // place: a place name the user never gave (guessedPlace.ts)
+  out.push(...guessedPlaceViolations(plan, input));
   // group, ends: the hook or the ending shows the people the reel is about (endsCheck.ts)
   out.push(...planEndsViolations(plan, input));
   // hook-posed, slop: not a posed photo first, not a poster's words or effects everywhere (posedHook.ts, slopCheck.ts)
@@ -459,7 +479,7 @@ export function parseBrief(raw: unknown): PlanBrief | undefined {
 }
 
 /** Rules about one section's own shots and words: moving the sections before it changes nothing in them. */
-const OWN_RULES = new Set<PlanRule>(['still', 'dark', 'crop', 'copy', 'bait', 'safe-zone', 'short-shot', 'transition', 'hook-words', 'hook-fit', 'hook-posed', 'hook-behind']);
+const OWN_RULES = new Set<PlanRule>(['still', 'dark', 'crop', 'copy', 'bait', 'safe-zone', 'short-shot', 'transition', 'hook-words', 'hook-fit', 'hook-posed', 'hook-behind', 'place']);
 /**
  * A fix round's violations without the ones that lie wholly in sections it kept: those were settled when the reel was
  * built, and naming them again sent the agent back to shots it had not touched ("built although it breaks: [still] ..."

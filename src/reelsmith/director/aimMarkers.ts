@@ -36,8 +36,27 @@ export function headOf(p: FoundPerson, shot: Pick<AimShot, 'width' | 'height'>):
   return { x: cx(p) - w / 2, y: p.y, w, h };
 }
 
+const STEP = 0.6;
+/** A marker is up at least this long, or its label cannot be read. */
+const LEAST = 0.8;
+
+/**
+ * RS-1316: how long the marked head stays under a marker that does not move, or undefined when it does for all of it. In
+ * a handheld selfie the camera swung and the "bro" arrow ended on another man's forehead.
+ */
+async function staysFor(aim: AimShot, first: { x: number; y: number; r: number }, W: number, H: number, sec: number, find: PeopleFinder): Promise<number | undefined> {
+  if (aim.kind !== 'video') return undefined;
+  for (let t = STEP; t < Math.min(sec, 4); t += STEP) {
+    const people = await find({ ...aim, sec: aim.sec + t }).catch(() => []);
+    if (!people.length) continue; // nobody found says nothing about where they went
+    const near = people.some((p) => { const f = coverFocus(headOf(p, aim), aim, W, H); return !!f && Math.hypot(f.x - first.x, (f.y - first.y) * (H / W)) < Math.max(0.14, first.r * 1.2); });
+    if (!near) return Math.max(LEAST, t);
+  }
+  return undefined;
+}
+
 /** Sets tx/ty/tr of every marker that recorded its shot (rsAim). Returns notes for the agent, one per marker it could not aim. */
-export async function aimMarkers(actions: AtomicAction[], find: PeopleFinder): Promise<string[]> {
+export async function aimMarkers(actions: AtomicAction[], find: PeopleFinder, fps = 30): Promise<string[]> {
   const notes: string[] = [];
   for (const a of actions) {
     if (a.type !== 'add') continue;
@@ -48,7 +67,14 @@ export async function aimMarkers(actions: AtomicAction[], find: PeopleFinder): P
     const people = await find(aim).catch(() => []);
     const person = pickPerson(people, aim.who, aim.label);
     const focus = person && a.item.width && a.item.height ? coverFocus(headOf(person, aim), aim, a.item.width, a.item.height) : undefined;
-    if (focus) Object.assign(props, { tx: focus.x, ty: focus.y, tr: focus.r });
+    if (focus) {
+      Object.assign(props, { tx: focus.x, ty: focus.y, tr: focus.r });
+      const stays = await staysFor(aim, focus, a.item.width!, a.item.height!, a.item.durationInFrames / fps, find);
+      if (stays !== undefined) {
+        a.item.durationInFrames = Math.max(1, Math.round(stays * fps));
+        notes.push(`the marker "${aim.label}" leaves after ${Math.round(stays * 10) / 10} s: the person moves away from it then.`);
+      }
+    }
     else if (!aim.faced) notes.push(`the marker "${aim.label}" found nobody in its shot and points at the middle; set its x and y, or put it on a shot where the person is clear.`);
     else notes.push(`the marker "${aim.label}" found no person in its shot and kept the face found there; check it in the frame.`);
   }

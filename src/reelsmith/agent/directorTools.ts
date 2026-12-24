@@ -1,6 +1,7 @@
 // Director mode tools (RS-1201): the agent reads the moves catalogue with the project's media in one call, then builds
 // the reel from its own plan (sections of moves, clips, lines) in one more, as one undo step. Stage 1 (watching the
 // footage) is in directorOptions.ts and re-exported here.
+import { endsFindings, refusing } from '../director/refusals';
 import { parsePlan, type ReelPlan } from '../../../shared/reelsmith/directorPlan';
 import type { AgentContext } from '../../agent/context';
 import type { AtomicAction } from '../../editor/reducerActions';
@@ -29,6 +30,7 @@ import type { Defect } from '../director/critique';
 import { songMap } from '../director/songMap';
 import { heroSection, namedSections, reelSections } from '../director/songSections';
 import { songReportLine } from '../exportMusic';
+import { factsReportLine } from '../director/ownKnowledge';
 import { brandAction, brandWords } from '../../../shared/reelsmith/brandKit';
 import { resolveVoiceover } from './directorVoiceover';
 import { resolveLyrics } from './directorLyrics';
@@ -169,13 +171,10 @@ export async function runBuild(args: Record<string, unknown>, ctx: AgentContext,
   // RS-1267: the plan against the brief, before the voiceover, the lyrics and the clip analysis the build waits on
   // RS-1302: mechanical fixes (transition, dark, still) are applied here and reported with the build
   const violations = unsettled(await checkPlan(plan, ctx, deps, assets, session?.treatment?.brief, userFixOf(args) ? undefined : repaired, Array.isArray(args.keep)), plan.keep);
-  // a fix round repairs a reel that was built already: how plain its arc is was settled then (and only what is fresh is asked for)
-  // RS-1273: a fix the user asked for in their own words is their timing: its rule breaks go in the notes, not a refusal
-  // (the session that remembered a refusal is rebuilt from the reel on every fix, so each one paid a refused call)
   const userFix = userFixOf(args);
-  const fresh = userFix ? [] : violations.filter((v) => !(session?.refusedRules ?? []).includes(v.rule) && !(Array.isArray(args.keep) && v.rule === 'plain'));
+  const fresh = refusing(violations, { ...session, userFix: !!userFix, fixRound: Array.isArray(args.keep) });
   if (fresh.length) {
-    updateDirectorSession(id, { refusedRules: [...new Set([...(session?.refusedRules ?? []), ...violations.map((v) => v.rule)])] });
+    updateDirectorSession(id, { refusals: (session?.refusals ?? 0) + 1, refusedRules: [...new Set([...(session?.refusedRules ?? []), ...violations.map((v) => v.rule)])] });
     return { error: `The plan breaks ${fresh.length === 1 ? 'a rule' : `${fresh.length} rules`}; nothing was built. ${fresh.map(violationText).join(' | ')}. Fix them and build again (a rule the footage cannot meet: build again as is and say so in your report).` };
   }
   // RS-1251: the user's narration (an audio file, or a video's sound)
@@ -265,6 +264,7 @@ export async function runBuild(args: Record<string, unknown>, ctx: AgentContext,
     plan, spans, musicStartSec: report.musicStartSec, ...(song ? { song } : {}), ...(map ? { songMap: map } : {}), ...(payoff ? { payoff } : {}),
     ...(report.eyeJumps?.length ? { eyeJumps: report.eyeJumps } : {}), ...(report.flips?.length ? { flips: report.flips } : {}), ...(report.voices?.length ? { voices: report.voices } : {}), ...(report.heard?.length ? { heard: report.heard } : {}), ...(report.musicHeard?.length ? { musicHeard: report.musicHeard } : {}),
   });
+  findings.unshift(...endsFindings(violations, !!userFix));
   // RS-1255: are the picks the best of the footage? Soft or dark stretches, and strong clips left out
   {
     const features = new Map<string, ClipFeatures>();
@@ -341,7 +341,7 @@ async function checkPlan(plan: ReelPlan, ctx: AgentContext, deps: ReelsDeps, ass
   const violations = validatePlan({
     plan, ...(brief ? { brief } : {}), ...(bpm ? { bpm } : {}), clips, clipNumber, fps, ...(songBeats ? { songGrid: songBeats } : {}),
     // RS-1271: the copy rule reads the story; a promo's lines are checked by the treatment against its brand kit
-    ...(t?.story && !session?.brand ? { story: t.story } : {}), ...(t?.quoteUser ? { quoteUser: true } : {}), ...(t ? { tone: t.tone } : {}),
+    ...(t?.story && !session?.brand ? { story: t.story } : {}), ...(t?.know ? { know: t.know } : {}), ...(t?.quoteUser ? { quoteUser: true } : {}), ...(t ? { tone: t.tone } : {}),
     ...(session?.history?.length ? { history: session.history } : {}),
     ...(t?.parts.length ? { treatmentParts: t.parts, ...(t.spine && t.parts[0]!.clips?.length ? { plannedHook: t.parts[0]!.clips } : {}) } : {}),
     // RS-1289: the hook's words are scored again on the plan (a promo's brand counts as someone the hook speaks to)
@@ -405,7 +405,7 @@ export async function directorBuild(args: Record<string, unknown>, ctx: AgentCon
         review: { findings, lint: { errors: lint.errors, warnings: lint.warnings, issues: lint.issues.slice(0, 8).map((x) => x.message) } },
         critique: looked.body,
         next: 'Stage 4 is here: these are the critique frames (no separate reels_director_critique call needed). Judge only the rendered frames and the findings, as a picky creative director seeing the reel cold, then name the three largest defects (section, at, evidence, fix) and call reels_director_fix with them and the changed sections only. If nothing is wrong, finish: review_edit_session if you opened an edit session (nothing reaches the timeline until it returns applied), then report in at most three short lines (under 60 words in all; no list of sections, no times per part).'
-          + songReportLine(ctx.getState()) + ' Do not call view_timeline_frames or reels_lint separately.',
+          + songReportLine(ctx.getState()) + factsReportLine(session?.treatment, plan) + ' Do not call view_timeline_frames or reels_lint separately.',
       };
     }
   }
@@ -433,7 +433,7 @@ export async function directorBuild(args: Record<string, unknown>, ctx: AgentCon
         ? 'Fix the review findings and anything clearly wrong in the frames with ONE rebuild (replaceTimeline true), then finish.'
         : 'Check the frames; if nothing is clearly wrong, finish.')
       + ' To finish: call review_edit_session if you opened an edit session (nothing reaches the timeline until it returns applied), then report in at most three short lines (under 60 words in all; no list of sections, no times per part).'
-      + songReportLine(ctx.getState()) + ' Do not call view_timeline_frames or reels_lint separately.',
+      + songReportLine(ctx.getState()) + factsReportLine(session?.treatment, plan) + ' Do not call view_timeline_frames or reels_lint separately.',
   };
 }
 
@@ -468,7 +468,7 @@ export function directorTreatment(args: Record<string, unknown>, ctx: AgentConte
     ...(session?.fit?.length ? { fit: session.fit } : {}),
   });
   const gated = session?.askFirst === true;
-  updateDirectorSession(id, { treatment: t, lastBuild: undefined, refusedRules: undefined, ...(history?.length ? { history } : {}), ...(gated ? { gate: 'waiting' as const } : {}) });
+  updateDirectorSession(id, { treatment: t, lastBuild: undefined, refusedRules: undefined, refusals: undefined, ...(history?.length ? { history } : {}), ...(gated ? { gate: 'waiting' as const } : {}) });
   const count: Record<string, number> = {};
   const ids = treatmentIds(t).filter((x) => {
     const kind = catalogKind(x);

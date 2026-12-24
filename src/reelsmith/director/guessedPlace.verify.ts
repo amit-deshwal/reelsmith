@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
+import { guessedPlaceFinding, guessedPlaceViolations, unnamedPlaces } from './guessedPlace';
+
+const goa = '20 s Goa reel. No music, I will add it on Instagram later.';
+assert.deepEqual(unnamedPlaces('Anjuna', goa), ['Anjuna']);
+assert.deepEqual(unnamedPlaces('ANJUNA, GOA', goa), ['ANJUNA']);
+assert.deepEqual(unnamedPlaces('Goa · Day 1', goa), []);
+assert.deepEqual(unnamedPlaces('Somewhere in Goa', goa), []);
+assert.deepEqual(unnamedPlaces('Summit', 'our trek'), []);
+assert.deepEqual(unnamedPlaces('GHORADESHWAR CAVES', 'reel of our Ghorawadeshwar trek'), [], 'spelled a little differently');
+const know = [{ fact: 'known for its flea market', about: 'Anjuna', sure: true }];
+assert.match(guessedPlaceFinding(['ANJUNA AFTER DARK'], know, goa)!.issue, /ANJUNA|Anjuna/);
+assert.equal(guessedPlaceFinding(['Goa never sleeps'], know, goa), undefined);
+assert.equal(guessedPlaceFinding(['the song'], [{ fact: 'x', about: 'the song', sure: true }], goa), undefined);
+const plan = { ratio: '9:16', sections: [{ move: 'cut', text: 'Anjuna', textStyle: 'location-tag' }, { move: 'hold', text: 'Never Again', textStyle: 'pop-words' }], graphics: [{ graphic: 'trip-route', from: 1, to: 1, text: 'Goa / Vagator' }] } as unknown as ReelPlan;
+const [v] = guessedPlaceViolations(plan, { story: goa, know });
+assert.deepEqual([v!.rule, v!.sections], ['place', [0, 1]]);
+assert.deepEqual(guessedPlaceViolations(plan, {}), [], 'no brief to hold it to');
+console.log('guessedPlace.verify: ok');

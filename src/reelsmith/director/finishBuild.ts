@@ -52,7 +52,7 @@ export async function attachDepthMaps(actions: AtomicAction[], fps: number, onPr
 export async function finishDirectorActions(actions: AtomicAction[], assets: readonly MediaAsset[], api: Pick<AnalyzeApi, 'reverseClip' | 'smoothSlow' | 'motionBlur' | 'stabilize' | 'voiceSplit' | 'songMuffle'>, fps: number, onProgress?: (text: string) => void): Promise<string[]> {
   const notes: string[] = [];
   if (actions.some((a) => a.type === 'add' && (a.item as { props?: { rsAim?: unknown } }).props?.rsAim)) onProgress?.('Finding who the markers point at');
-  notes.push(...await aimMarkers(actions, findPeople));
+  notes.push(...await aimMarkers(actions, findPeople, fps));
   // RS-1286: shaky clips from other phones steadied first, so rewinds and slow motion are made from the steady picture
   notes.push(...await steadyClips(actions, api, fps, onProgress));
   // RS-1293: talking over a clip's own music: the voice-only copy (of the steadied file, when it was steadied)

@@ -82,3 +82,25 @@ const h = historyReduce({ past: [], present: doc, future: [] }, bindTracks(res.a
 const placed = (h.present.timelines[0] as any).transitions as Array<{ type: string; direction?: string }>;
 assert.deepEqual(placed.map((t) => [t.type, t.direction ?? null]), [['whip-blur', 'up'], ['stretch', null], ['lens-cover', null]]);
 console.log('moves: speed curves and the swipe, stretch and lens-cover transitions ok');
+
+// RS-1318: landscape prints in a photo stack take the width; with a line in the section the top quarter stays free for it
+{
+  const W = 1080, H = 1920;
+  const photos: AssemblyClip[] = ['p1', 'p2', 'p3', 'p4'].map((id) => ({ ...clip(id, 5), kind: 'image', width: 4000, height: 3000 }));
+  const prints = (cast: AssemblyClip[], lined: boolean, seed: number) => {
+    const out: any[] = [];
+    moveById('photo-stack')!.build({ W, H, fps, start: 0, end: 120, beats: 8, beatFrame: (b) => b * 15, clips: cast, params: { every: 2 }, seed, id: (...x) => x.join('-'), layer: (n) => `V${n}`, moment: () => ({ inFrame: 0, loop: false }), emit: (a) => out.push(a), warn: () => {}, ...(lined ? { lined } : {}) });
+    return out.map((a) => a.item).filter((i) => i?.id?.startsWith('print')).map((i) => i.transform);
+  };
+  for (let seed = 0; seed < 40; seed++) {
+    for (const lined of [true, false]) {
+      const t = prints(photos, lined, seed);
+      assert.equal(t.length, 4);
+      assert.ok(t.every((p) => p.scaleX > 0.9), 'a landscape print is as wide as the frame, near enough');
+      const top = Math.min(...t.map((p) => 0.5 + p.y / 100 - p.scaleY / 2)), bottom = Math.max(...t.map((p) => 0.5 + p.y / 100 + p.scaleY / 2));
+      assert.ok(top > (lined ? 0.24 : 0.05) && bottom < 0.95, `seed ${seed}${lined ? ' with a line' : ''}: prints from ${top.toFixed(2)} to ${bottom.toFixed(2)}`);
+    }
+    assert.ok(prints(photos.map((p) => ({ ...p, width: 3000, height: 4000 })), false, seed).every((p) => p.scaleX < 0.75), 'portrait prints keep their size');
+  }
+  console.log('photo stack prints: ok');
+}

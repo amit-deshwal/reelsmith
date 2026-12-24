@@ -83,6 +83,10 @@ export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
           },
           required: ['idea'],
         },
+        know: {
+          type: 'array', description: 'What you know about the place, the song, the occasion or the craft that the user did not say (2-5; [] when nothing). Shapes the idea; a sure one may be on screen.',
+          items: { type: 'object', properties: { fact: { type: 'string', description: 'Rounded, in a few words.' }, about: { type: 'string' }, sure: { type: 'boolean', description: 'True only when it is settled and widely written.' } }, required: ['fact', 'about', 'sure'] },
+        },
         tone: { type: 'string', enum: ['epic', 'royal', 'hype', 'playful', 'funny', 'emotional', 'calm', 'nostalgic', 'romantic', 'moody'] },
         heroes: { type: 'array', items: { type: 'string' }, description: 'The 3-6 best shots from the shot log and sheets ("#5@12").' },
         parts: {
@@ -207,7 +211,7 @@ export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
     description: [
       'Check a director plan without building it: the brief (the treatment\'s, or `brief`) and the plan rules (length and song window,',
       'section cuts on whole beats, the shots the user asked for, no shot under 0.5 s outside flash-cuts or zoom-punch, hand-placed lines',
-      'inside Instagram\'s safe area, no shot twice, titled sections on a 4-bar phrase or the drop, no long shot of a still moment, no line copied',
+      'inside Instagram\'s safe area, no shot twice, sections with a line starting on a bar or the drop, no long shot of a still moment, no line copied',
       'from the brief, not the last reel\'s moves again, transitions that can play, the treatment\'s hook) plus the catalogue check. Read-only. reels_director_build runs the same check first and',
       'refuses a plan that breaks a rule, so call this only when you are unsure of a plan.',
     ].join(' '),
@@ -294,7 +298,7 @@ export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
                   },
                   look: { type: 'string', description: 'A look for this section only.' },
                   textBehind: { type: 'boolean', description: 'Draw this section\'s line behind the person in the shot (they are cut out on top). Needs one clear person in video footage.' },
-                  fit: { type: 'string', enum: ['whole'], description: 'whole shows this section\'s footage uncropped over a blurred copy of itself. For a landscape shot of people in a tall reel, where filling the frame would keep only a third of the picture. Not for section 0: the hook must fill the frame.' },
+                  fit: { type: 'string', enum: ['whole'], description: 'whole shows this section\'s footage uncropped over a blurred copy of itself. For a landscape shot of people in a tall reel, where filling the frame would keep only a third of the picture. A wide photo in a hold with no text fills the frame instead and pans across everybody in it (8 beats or more reads best). Not for section 0: the hook must fill the frame.' },
                   order: { type: 'string', enum: ['flow', 'as-listed'], description: 'Who orders the clips of a cut, flash-cuts, zoom-punch, postcard-band or match-cut section. The build already orders fast cuts (shots under a second) and cast sections so each subject sits where the last one was and the movement keeps one way; as-listed keeps your order there; flow lets it reorder your clips on slower cuts too.' },
                   speed: { type: 'number', description: 'Playback speed of this section\'s footage, 0.25-2: 0.5 is the user\'s "slow motion 50%". Slowed footage is silent.' },
                   naturalSound: { type: 'string', enum: ['under', 'solo'], description: 'The clips\' own sound plays here (a shout, a splash, laughter, a line someone says): under dips the song about 12 dB; solo stops it for the section and brings it back on the next section\'s first beat. Video only.' },

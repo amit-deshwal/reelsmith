@@ -10,12 +10,12 @@ import { motionAt, type ShotLogClip } from './shotLog';
 import { PERSON } from './review';
 import { missingThingQuestion, missingThings } from './storyThings';
 import type { ReferenceProfile } from './reference';
-import { PLAIN_MOVES, parseBrief, type PlanBrief } from './validatePlan';
+import { PHRASE_BARS, PLAIN_MOVES, lineBeats, parseBrief, type PlanBrief } from './validatePlan';
 import { COPY_FIX, copiedRun } from './copyLines';
 import { varietyFinding } from './moveVariety';
 import { baitFinding, HOOK_LINE2_BY_SEC, hookFinding } from './hookCheck';
 import { hookSpanFinding } from './hookSpan';
-import { showsSomeone, treatmentEnds } from './endsCheck';
+import { darkEnding, showsSomeone, treatmentEnds } from './endsCheck';
 import { doingScore, posedHook } from './posedHook';
 import { quietOpening } from './openers';
 import { STILL_TONES } from './stillShots';
@@ -30,6 +30,8 @@ import { kitFindings } from './kitFindings';
 import { parseSpine, spineFinding, type Spine } from './ideaCheck';
 import { opensOnSound, reactionFinding } from './reactionCheck';
 import { TONE_KIT, toneClashes } from './toneKit';
+import { guessedPlaceFinding } from './guessedPlace';
+import { knowledgeFindings, knownNumbers, parseKnow, type KnownFact } from './ownKnowledge';
 
 export { kitFindings, payoffOffSong };
 
@@ -56,6 +58,8 @@ export interface Treatment {
   signature: string;
   /** RS-1311: the reel's one idea, the part where it turns and the part that answers the hook */
   spine?: Spine;
+  /** RS-1315: what the director knows about the subject that the user did not say */
+  know?: KnownFact[];
   textStyles: string[];
   transitions: string[];
   effects: string[];
@@ -116,10 +120,11 @@ export function parseTreatment(raw: unknown): { ok: true; treatment: Treatment }
   } : undefined;
   if (styleGuide && (!styleGuide.pacing || !styleGuide.palette || !styleGuide.motion || !styleGuide.doNotCopy)) errors.push('styleGuide: pacing, palette, motion and doNotCopy, each in concrete words');
   if (errors.length) return { ok: false, errors };
+  const know = parseKnow(r.know);
   return {
     ok: true,
     treatment: {
-      story: str(r.story), concepts, chosen, tone, heroes: strs(r.heroes), parts, signature: str(r.signature), ...(parseSpine(r.spine) ? { spine: parseSpine(r.spine)! } : {}),
+      story: str(r.story), concepts, chosen, tone, heroes: strs(r.heroes), parts, signature: str(r.signature), ...(parseSpine(r.spine) ? { spine: parseSpine(r.spine)! } : {}), ...(know ? { know } : {}),
       textStyles: strs(r.textStyles), transitions: strs(r.transitions), effects: strs(r.effects), graphics: strs(r.graphics),
       ...(str(r.look) ? { look: str(r.look) } : {}), ...(r.quoteUser === true ? { quoteUser: true } : {}), ...(styleGuide ? { styleGuide } : {}),
       ...(shotList ? { shotList: true } : {}), ...(parseBrief(r.brief) ? { brief: parseBrief(r.brief)! } : {}),
@@ -208,26 +213,26 @@ export function isShotList(story: string): boolean {
 /** What still matters in a shot list: catalogue mistakes, unreadable lines, too many typefaces and what no clip shows. */
 const SHOT_LIST_KEEPS = [/^not in the catalogue/, /text styles$/, /^part \d+: ".*" is \d+ words in/, /^the story names ".*" and no clip seems to show it/];
 
-/** Titled parts (after the hook) that would start off a 4-bar phrase or the drop, with where titles can go instead. */
+/** Parts with a line (after the hook) that would start off a bar line or the drop, with where lines can go instead. */
 export function phraseTitles(t: Pick<Treatment, 'parts'>, song: TreatmentContext['song']): TreatmentFinding | undefined {
   // the hook's second line (part 1 within HOOK_LINE2_BY_SEC) is part of the hook, as the plan's phrase rule counts it
   const beatSec = song?.bpm ? 60 / song.bpm : 0.5;
   const hookLine2 = (i: number) => i === 1 && (t.parts[0]?.beats ?? Infinity) * beatSec <= HOOK_LINE2_BY_SEC;
   const total = t.parts.reduce((s, p) => s + p.beats, 0);
-  const inside = (song?.phraseBeats ?? []).filter((b) => b > 0 && b < total);
+  const grid = song?.phraseBeats ?? [];
+  // four bars apart, so a bar is a quarter of that (a 3/4 song has 3-beat bars)
+  const inside = lineBeats(grid, total, grid.length > 1 ? (grid[1]! - grid[0]!) / PHRASE_BARS : 4);
   if (!inside.length) return undefined;
   const allowed = [...new Set([...inside, ...(song?.dropAtBeat !== undefined && song.dropAtBeat > 0 && song.dropAtBeat < total ? [song.dropAtBeat] : [])])].sort((a, b) => a - b);
   const off: string[] = [];
-  let titled = 0;
   let at = 0;
   t.parts.forEach((p, i) => {
-    if (i > 0 && p.line?.trim() && !hookLine2(i)) { titled += 1; if (!allowed.includes(at)) off.push(`part ${i} "${p.line.trim().slice(0, 24)}" on beat ${at}`); }
+    if (i > 0 && p.line?.trim() && !hookLine2(i)) { if (!allowed.includes(at)) off.push(`part ${i} "${p.line.trim().slice(0, 24)}" on beat ${at}`); }
     at += p.beats;
   });
   if (!off.length) return undefined;
   const where = `beat${allowed.length > 1 ? 's' : ''} ${allowed.join(', ')}`;
-  const fit = titled > allowed.length ? `; only ${allowed.length} line${allowed.length > 1 ? 's' : ''} after the hook fit${allowed.length > 1 ? '' : 's'}, so keep the ones that start a new place and give the others no line` : '';
-  return { issue: `the build refuses a new line off a 4-bar phrase: ${off.slice(0, 4).join(', ')}`, fix: `start each part with a line on ${where} (the hook's line starts at 0) by moving beats between parts${fit}` };
+  return { issue: `the build refuses a new line off the bar: ${off.slice(0, 4).join(', ')}`, fix: `start each part with a line on ${where} (the hook's line starts at 0) by moving a beat or two between parts; keep the lines` };
 }
 
 export function checkTreatment(t: Treatment, ctx: TreatmentContext): TreatmentFinding[] {
@@ -364,9 +369,9 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
   // RS-1279: the payoff on the song's chorus or drop (when the drop check above did not already say it)
   const payoffFinding = payoffOffSong(t, ctx.song);
   if (payoffFinding) out.push(payoffFinding);
-  // RS-1267/1268: the build refuses a new title off a 4-bar phrase (validatePlan's `phrase` rule), which cost every
+  // RS-1267/1268, RS-1318: the build refuses a new line off the bar (validatePlan's `phrase` rule), which cost every
   // trek run a turn (2026-11-07/08: "early start" on beat 4 with phrases on 12 and 28). Said here, the plan is written
-  // right the first time: where the titles may start, and how many of them fit.
+  // right the first time: where the lines may start.
   const phraseFinding = phraseTitles(t, ctx.song);
   if (phraseFinding) out.push(phraseFinding);
   // reading speed
@@ -396,8 +401,12 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
     const copied = t.parts.flatMap((p, i) => { const run = p.line ? copiedRun(p.line, t.story) : undefined; return run ? [`part ${i} "${p.line}" copies "${run}"`] : []; });
     if (copied.length) out.push({ issue: `lines copied from the brief: ${copied.slice(0, 4).join('; ')}`, fix: COPY_FIX });
     // names and numbers stay the user's: a line may not invent a fact
-    const numbers = t.parts.flatMap((p) => (p.line ?? '').match(/\d[\d,.]*\+?%?/g) ?? []).filter((n) => !t.story.includes(n.replace(/[+%]$/, '')) && !(ctx.clock && /^\d{1,2}[:.]\d{2}$/.test(n)));
-    if (numbers.length) out.push({ issue: `numbers the user never gave: ${[...new Set(numbers)].join(', ')}`, fix: 'write the line without them, or use only the user\'s numbers (clock times only from the log\'s "filmed" times)' });
+    const settled = knownNumbers(t.know);
+    const numbers = t.parts.flatMap((p) => (p.line ?? '').match(/\d[\d,.]*\+?%?/g) ?? []).filter((n) => !t.story.includes(n.replace(/[+%]$/, '')) && !settled.has(n.replace(/[+%.,]+$/, '').replace(/,/g, '')) && !(ctx.clock && /^\d{1,2}[:.]\d{2}$/.test(n)));
+    if (numbers.length) out.push({ issue: `numbers the user never gave: ${[...new Set(numbers)].join(', ')}`, fix: 'write the line without them, or use only the user\'s numbers and the facts you are sure of in `know` (clock times only from the log\'s "filmed" times)' });
+    out.push(...knowledgeFindings(t));
+    const guessed = guessedPlaceFinding(t.parts.map((p) => p.line ?? ''), t.know, t.story);
+    if (guessed) out.push(guessed);
   }
   // RS-1218: every part earns its place; a part that only repeats the one before is filler
   const aimless = t.parts.map((p, i) => (p.purpose ? -1 : i)).filter((i) => i >= 0);
@@ -419,9 +428,13 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
   // RS-1271 (5), RS-1296: the people the reel is about, in the hook or the ending
   const endsFinding = treatmentEnds(t, ctx.clips, (ref) => clipOf(ref, ctx.clips)?.clip.n);
   if (endsFinding) out.push(endsFinding);
+  else {
+    const dim = darkEnding(t.parts.at(-1)?.clips ?? [], t.story, ctx.clips, (ref) => { const m = clipOf(ref, ctx.clips); return m && { n: m.clip.n, ...(/@([\d.]+)/.test(ref) ? { at: Number(/@([\d.]+)/.exec(ref)![1]) } : {}) }; }, ctx.fps);
+    if (dim) out.push(dim);
+  }
   // RS-1298: not a posed photo first, when a clip shows people doing something
   const firstRef = t.parts[0]?.clips?.[0];
-  const posed = posedHook(firstRef === undefined ? undefined : clipOf(firstRef, ctx.clips)?.clip.n, ctx.clips.map((c) => ({ n: c.n, kind: c.kind, seconds: c.seconds, someone: showsSomeone(c), doing: doingScore(c), features: c.features })), { story: t.story, tone: t.tone });
+  const posed = posedHook(firstRef === undefined ? undefined : clipOf(firstRef, ctx.clips)?.clip.n, ctx.clips.map((c) => ({ n: c.n, kind: c.kind, seconds: c.seconds, ...(c.enlarged ? { soft: true } : {}), someone: showsSomeone(c), doing: doingScore(c), features: c.features })), { story: t.story, tone: t.tone });
   if (posed) out.push(posed);
   // RS-1313: nor a quiet picture, when the footage has a face shouting or laughing
   if (!posed && !STILL_TONES.has(t.tone)) {
@@ -463,7 +476,7 @@ export const PLAN_BRIEF = [
   'Stage 3: the plan. Turn each part into one or two sections ({ move, beats, clips, text, textStyle, params, transition, effects }); keep the beats of the arc, and the spine: the turn can be seen, the payoff answers the hook near the end.',
   'A plan is refused once when it breaks a rule: most sections plain cuts or holds, a moment the log marks dark, a reel that ends mid-bar, a landscape shot of people filling a tall frame (give that section fit "whole", or a split in rows), a hold or long cut on a moment where nothing moves (it looks frozen), a line copied from the brief.',
   'Casting: name clips by number in the order the move uses them; start each at its best moment from the shot log ("#5@12"); the hook and the drop get the moving, sharp moments, the ending the people together, or the best view when the reel is about a place; neighbouring shots relate and change size; leave a shot\'s length after its start.',
-  'Words: your own lines in the voice of the tone; never three words of the brief in a row unless quoteUser or quoted; names, places and numbers only as they gave them; one line per section at most, 3 words a second at most; keep to the kit styles (a place, a number or a punchline may take its own); style params go in the section\'s params.',
+  'Words: read alone, top to bottom, the lines retell the reel to a stranger (what was expected, what happened, how it ended), each understood at once without the song or an explanation; your own lines in the voice of the tone; never three words of the brief in a row unless quoteUser or quoted; names and numbers as they gave them, or a fact you marked sure in `know` (never a price, a timing or a phone number from memory); one line per section at most, 3 words a second at most; keep to the kit styles (a place, a number or a punchline may take its own); style params go in the section\'s params.',
   'The drop gets everything at once: the peak move, a drop-timed effect and its hit; the section before it may build. Transitions only at a change of place or where footageFit names a cut; the drop can stay a hard cut.',
   'Effects move with the song: timing beat/drop/build/fade at strength 0.5-0.8, region background to keep a person natural.',
   'Graphics from the treatment on calm shots: annotate on a hold or slow cut where the person is clear (who: front/back/left/right/middle as seen on the sheet).',

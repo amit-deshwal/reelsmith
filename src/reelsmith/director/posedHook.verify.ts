@@ -34,6 +34,7 @@ assert.deepEqual(posedViolations(plan('#9@2'), input), []);
 {
   const soft = clips.map((c) => (c.doing ? { ...c, soft: true } : c));
   const sharp = { n: 20, kind: 'video' as const, someone: true, doing: 0.4, seconds: 6 };
+  assert.equal(posedHook(1, soft), undefined, 'RS-1316: nothing sharp to open on instead: the photo may open');
   const f = posedHook(1, [...soft, sharp])!;
   assert.match(f.fix, /\(#20[^,]*, #\d+[^)]*\(small: as a split with layout rows/);
 }

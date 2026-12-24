@@ -76,9 +76,11 @@ const photo3d: MoveDef = {
   clipCount: (beats) => Math.min(6, Math.max(1, Math.round(beats / 4))),
   build: (ctx) => {
     const depth = num(ctx.params.depth, 0.14);
-    const n = ctx.clips.length;
+    // RS-1316: two photos on 12 beats are two long shots, not the first one again
+    const photos = ctx.clips.filter((c, i) => c.kind !== 'image' || ctx.clips.findIndex((x) => x.assetId === c.assetId) === i);
+    const n = photos.length;
     const per = ctx.beats / n;
-    ctx.clips.forEach((clip, i) => {
+    photos.forEach((clip, i) => {
       const from = ctx.beatFrame(i * per);
       const to = i === n - 1 ? ctx.end : ctx.beatFrame((i + 1) * per);
       if (to - from < 2) return;

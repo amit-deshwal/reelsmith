@@ -15,10 +15,15 @@ export interface PunchWord { w: string; hi: boolean }
 
 /** "STOP WASTING YOUR *WEEKENDS* IN PUNE." → words with the starred ones marked; "/" forces a line break. */
 export function punchWords(text: string): PunchWord[][] {
+  // RS-1316: a phrase can be starred too ("YOUR TURN. *THIS WEEKEND*."): only single starred words were boxed, so the
+  // end line of a trek reel lost its accent. A star with no partner marks nothing.
+  let left = Math.floor((text.match(/\*/g) ?? []).length / 2) * 2;
+  let open = false;
   return text.split('/').map((line) => line.trim().split(/\s+/).filter(Boolean).map((raw) => {
-    const hi = /^\*.*\*[.,!?:;]*$/.test(raw) || /^\*[^*]+\*/.test(raw);
+    let hi = open;
+    for (const ch of raw) if (ch === '*' && left > 0) { left -= 1; open = !open; if (open) hi = true; }
     return { w: raw.replace(/\*/g, '').toUpperCase(), hi };
-  })).filter((l) => l.length);
+  }).filter((x) => x.w)).filter((l) => l.length);
 }
 
 /** Anton capitals run about 0.55 em a letter; a space about 0.25 em. */

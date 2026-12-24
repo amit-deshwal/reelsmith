@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { emptyEnds, isEmptyView, planEndsViolations, showsSomeone, treatmentEnds } from './endsCheck';
+import { darkEnding, emptyEnds, isEmptyView, planEndsViolations, showsSomeone, treatmentEnds } from './endsCheck';
 import type { ShotLogClip } from './shotLog';
 
 // the tags the visual model gives the Ghoradeshwar clips (2026-12-10) and three of the Goa ones
@@ -47,4 +47,14 @@ const grouped = { ...input, story: 'trek with the boys', clips: marks.map((c) =>
 assert.deepEqual(planEndsViolations(plan(['#11'], ['#10']), grouped).map((x) => x.rule), ['group']);
 
 assert.match(treatmentEnds({ story: input.story, tone: 'playful', parts: [{ clips: ['#11@2'] }, { clips: ['#1'] }] }, clips, input.clipNumber)!.issue, /first picture is a view with nobody in it \(#11\)/);
+// RS-1316: a dim last shot is named when people in daylight are there to end on
+{
+  const lit = (n: number, luma: number) => ({ n, kind: 'video', seconds: 4, tags: { scores: { people: 0.9 } }, features: { windows: [{ startFrame: 0, endFrame: 120, exposure: 0.5, color: { r: luma, g: luma, b: luma, luma } }] } }) as unknown as Parameters<typeof darkEnding>[2][number];
+  const clips = [lit(1, 0.24), lit(2, 0.62)];
+  const at = (r: string) => ({ n: Number(r.slice(1)) });
+  assert.match(darkEnding(['#1'], 'goa with the boys', clips, at, 30)!.fix, /#2/);
+  assert.equal(darkEnding(['#2'], 'goa with the boys', clips, at, 30), undefined);
+  assert.equal(darkEnding(['#1'], 'end it in the club', clips, at, 30), undefined, 'asked for');
+  assert.equal(darkEnding(['#1'], 'goa', [lit(1, 0.24)], at, 30), undefined, 'nothing brighter to end on');
+}
 console.log('endsCheck: ok');

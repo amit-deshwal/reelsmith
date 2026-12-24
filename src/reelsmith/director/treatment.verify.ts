@@ -284,19 +284,20 @@ PART 1 – HOOK + BUILD-UP (0–8s, slow and cinematic)
 {
   const trek = { bpm: 107, beatsFor18s: 32, phraseBeats: [12, 28, 44] };
   const parts = (beats: number[], lines: (string | undefined)[]) => beats.map((b, i) => ({ role: 'journey', beats: b, move: 'cut', ...(lines[i] ? { line: lines[i] } : {}) }));
-  const four = parts([4, 8, 8, 8, 4], ['weekend trek', 'early start', 'the climb', undefined, 'the view from the top']);
+  // RS-1318: any bar of the grid takes a line; the finding used to say "only 2 lines fit, give the others no line"
+  const lines = ['weekend trek', 'early start', 'the climb', undefined, 'the view from the top'];
+  assert.equal(phraseTitles({ parts: parts([4, 8, 8, 8, 4], lines) }, trek), undefined, 'lines on beats 4, 12 and 28');
+  const four = parts([5, 7, 8, 8, 4], lines);
   const f = phraseTitles({ parts: four }, trek)!;
-  assert.match(f.issue, /part 1 "early start" on beat 4/);
+  assert.match(f.issue, /part 1 "early start" on beat 5/);
   assert.doesNotMatch(f.issue, /the climb|the view/, 'lines on 12 and 28 are fine');
-  assert.match(f.fix, /beats 12, 28/);
-  assert.match(f.fix, /only 2 lines after the hook fit/, 'three lines after the hook, two places');
+  assert.match(f.fix, /beats 4, 8, 12/);
+  assert.doesNotMatch(f.fix, /no line/, 'it never asks for a line to go');
   assert.ok(checkTreatment({ ...ex, parts: four }, { clips, fps, song: trek }).some((x) => x.issue === f.issue), 'checkTreatment reports it');
-  // the plan the agent built after the refusal: no line on beat 4
-  assert.equal(phraseTitles({ parts: parts([4, 8, 8, 8, 4], ['weekend trek', undefined, 'the climb', undefined, 'the view from the top']) }, trek), undefined);
   // the drop counts as a place for a line; the hook's line is always fine; no phrases, no finding
-  assert.equal(phraseTitles({ parts: parts([4, 6, 6, 16], ['hook', 'a', undefined, 'b']) }, { ...trek, phraseBeats: [16], dropAtBeat: 4 }), undefined);
+  assert.equal(phraseTitles({ parts: parts([6, 6, 4, 16], ['hook', 'a', undefined, 'b']) }, { ...trek, phraseBeats: [16], dropAtBeat: 6 }), undefined);
   assert.equal(phraseTitles({ parts: four }, { bpm: 107 }), undefined);
-  assert.equal(phraseTitles({ parts: four }, { ...trek, phraseBeats: [32, 40] }), undefined, 'no phrase inside the reel');
+  assert.equal(phraseTitles({ parts: four }, { ...trek, phraseBeats: [32, 48] }), undefined, 'no phrase inside the reel');
   // a shot list is built as written
   assert.ok(!checkTreatment({ ...ex, parts: four, shotList: true }, { clips, fps, song: trek }).some((x) => x.issue === f.issue));
   console.log('treatment phrase titles: ok');

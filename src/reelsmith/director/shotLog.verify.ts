@@ -53,6 +53,7 @@ assert.doesNotMatch(lines[0]!, /wind/);
 assert.match(lines[0]!, /face/);
 assert.match(lines[1]!, /still throughout/);
 assert.equal(lines[2], '#3 3s photo');
+assert.match(shotLogLines([{ ...photo, enlarged: 2.7 }], fps, 3).lines[0]!, /low resolution \(2\.7x/);
 assert.match(lines[3]!, /not analysed/);
 assert.deepEqual(moments.get(3), [0]);
 assert.equal(moments.get(1)!.length, 3);

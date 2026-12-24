@@ -12,6 +12,7 @@ import { checkAgainstReference } from '../director/reference';
 import type { Treatment } from '../director/treatment';
 import { directorVisuals, runBuild } from './directorTools';
 import { tasteForCritique } from './tasteTool';
+import { factsReportLine } from '../director/ownKnowledge';
 import { songReportLine } from '../exportMusic';
 import { projectId, type ReelsDeps } from './reelsTools';
 
@@ -93,9 +94,12 @@ export async function directorCritique(ctx: AgentContext): Promise<unknown> {
   return {
     ...(images.length ? { __images: images } : {}),
     ...body,
-    next: `Name the three largest defects (section, at, evidence, fix) and call reels_director_fix with them and the changed sections only; every other section comes back exactly as it is. If nothing is wrong, ${FINISH}` + songReportLine(ctx.getState()),
+    next: `Name the three largest defects (section, at, evidence, fix) and call reels_director_fix with them and the changed sections only; every other section comes back exactly as it is. If nothing is wrong, ${FINISH}` + songReportLine(ctx.getState()) + factsLine(projectId(ctx)),
   };
 }
+
+/** RS-1315: what the agent put on screen from its own knowledge, for the report. */
+const factsLine = (id: string) => factsReportLine(directorSession(id)?.treatment, directorSession(id)?.lastBuild?.plan);
 
 /** How every director stage that can end the run says to end it (RS-1258: the report was 1-4k characters, 7-20 s). */
 export const FINISH = 'finish: review_edit_session if you opened an edit session (nothing reaches the timeline until it returns applied), then report in at most three short lines (under 60 words in all: the concept and structure in one sentence, the length and song, two things they could ask next). No list of sections, no times per part, no "how it plays".';
@@ -238,6 +242,6 @@ export async function directorFix(args: Record<string, unknown>, ctx: AgentConte
     next: (last1
       ? 'That was the last fix round: finish, and say in one line what still looks off, if anything.'
       : 'Judge only these frames: is each defect gone, and is nothing new broken? If so, finish. If not, name what remains (up to three, worst first) and call reels_director_fix again.')
-      + ` To ${FINISH}` + songReportLine(ctx.getState()),
+      + ` To ${FINISH}` + songReportLine(ctx.getState()) + factsLine(id),
   };
 }

@@ -77,6 +77,7 @@ export function repairPlan(plan: ReelPlan, input: ValidateInput, clock: RepairCl
   const notes: string[] = [];
   placeInside(plan, notes);
   wholePicture(plan, input, notes);
+  photosOnce(plan, input, clock, notes);
   if (clock.timed && !plan.voiceover) {
     wholeBeats(plan, input, clock, notes);
     wholeBar(plan, input, clock, notes);
@@ -85,6 +86,26 @@ export function repairPlan(plan: ReelPlan, input: ValidateInput, clock: RepairCl
   hookFlash(plan, input, notes);
   shortTransitions(plan, clock, notes);
   return notes;
+}
+
+const PHOTO_RUNS = new Set(['cut', 'flash-cuts', 'zoom-punch', 'photo-drift', 'photo-parallax']);
+
+/**
+ * RS-1316: a run of photos shows each one once. Four photos in a flash-cuts of eight slots came round twice, 0.8 s apart
+ * (Ghoradeshwar, 2026-12-24): a clip can show another moment the second time, a photo cannot.
+ */
+function photosOnce(plan: ReelPlan, input: ValidateInput, clock: RepairClock, notes: string[]): void {
+  const times = clock.times(plan);
+  plan.sections.forEach((s, k) => {
+    const named = (s.clips ?? []).map((r) => input.clipNumber(r));
+    if (kept(plan, k) || !PHOTO_RUNS.has(s.move) || named.length < 2 || !named.every((n) => input.clips.find((c) => c.n === n)?.kind === 'image')) return;
+    const len = times[k]?.beats, every = clock.beatsPerShot(s);
+    if (!len || !every || shotsIn(len, every) <= named.length) return;
+    // the shortest half beat that uses the section up with these photos
+    const to = Math.ceil((len / named.length) * 2 - 1e-6) / 2;
+    s.params = { ...s.params, every: to };
+    notes.push(`[repeat] section ${k}: ${named.length} photos, one every ${to} beats, so none comes round again`);
+  });
 }
 
 /** safe-zone: a hand-placed line just under Instagram's UI goes to the nearest clear place. */
@@ -108,7 +129,11 @@ function placeInside(plan: ReelPlan, notes: string[]): void {
 }
 
 /** Moves whose shots can be shown whole over a blurred copy of themselves (the ones the runs used it on). */
-const WHOLE_MOVES = new Set(['cut', 'hold', 'zoom-punch', 'photo-drift']);
+const WHOLE_MOVES = new Set(['cut', 'hold', 'zoom-punch', 'photo-drift', 'flash-cuts', 'velocity', 'speed-ramp']);
+/** Runs of shots that can become stacked rows (RS-1316). */
+const ROW_MOVES = new Set(['cut', 'zoom-punch', 'photo-drift', 'flash-cuts']);
+const ROWS: Record<number, string> = { 2: 'split2v', 3: 'split3v' };
+const ROWS_MIN_BEATS = 4;
 
 /**
  * crop and hook-fit, by the fix each names: a landscape shot of people after the hook is shown whole, and the hook fills
@@ -121,6 +146,17 @@ function wholePicture(plan: ReelPlan, input: ValidateInput, notes: string[]): vo
   plan.sections.forEach((s, k) => {
     if (kept(plan, k)) return;
     const cut = cropped(s);
+    // RS-1316: two or three wide group shots in a row fill a tall frame as stacked rows; one by one, each is a strip
+    // between two blurred bands (the trek reel of 2026-12-24 had five such shots)
+    const clips = s.clips ?? [];
+    const beside = [plan.sections[k - 1], plan.sections[k + 1]].some((x) => x?.move === 'split');
+    if (k > 0 && ROWS[clips.length] && cut.length === clips.length && ROW_MOVES.has(s.move) && !s.text && !beside && (s.beats ?? 0) >= ROWS_MIN_BEATS && new Set(clips.map((r) => input.clipNumber(r))).size === clips.length) {
+      notes.push(`[crop] section ${k}: ${s.move} of ${cut.join(', ')} is now a split in rows: wide group shots stacked fill the frame, one by one they are strips between blurred bands`);
+      s.move = 'split';
+      s.params = { layout: ROWS[clips.length]! };
+      delete s.fit;
+      return;
+    }
     if (k === 0 && s.fit === 'whole' && !cut.length) {
       delete s.fit;
       notes.push('[hook-fit] the hook fills the frame (fit "whole" dropped there: a small picture between blurred bands stops no one)');

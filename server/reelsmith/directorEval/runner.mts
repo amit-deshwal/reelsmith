@@ -243,7 +243,7 @@ try {
           perf: { run_seconds: Math.round(runSeconds), import_seconds: Math.round(importSeconds), turns: usage?.turns ?? -1, fix_rounds: score?.stages.fix ?? -1, refusals: score?.refusals.length ?? -1 },
           meta: { project: project.id, refused: score?.refusals ?? [], defects: score?.defects.map((d) => d.evidence.slice(0, 120)) ?? [], log_found: !!log },
         });
-        console.log(`${c.id} r${rep}: ${row ? `pass ${row.grade.pass}, share ${row.grade.share.toFixed(2)}, stop ${(row.grade as any).stopScroll ?? '-'}` : 'grader error (errors.jsonl)'} · run ${Math.round(runSeconds)} s`);
+        console.log(`${c.id} r${rep}: ${row ? `pass ${row.grade.pass}, quality ${row.grade.hookPayoff.toFixed(2)} (share ${row.grade.share.toFixed(2)}), stop ${(row.grade as any).stopScroll ?? '-'}` : 'grader error (errors.jsonl)'} · run ${Math.round(runSeconds)} s`);
       } catch (e: any) {
         const { appendFileSync } = await import('node:fs');
         mkdirSync(join(flow, variant), { recursive: true });
