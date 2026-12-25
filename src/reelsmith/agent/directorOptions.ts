@@ -11,7 +11,7 @@ import { projectId, type ReelsDeps } from './reelsTools';
 import type { ClipFeatures } from '../assembler/scoring';
 import type { ClipShotTags } from '../shotTags';
 import { openerMoments, openersText } from '../director/openers';
-import { groupEndings, groupMoments, meanOf } from '../shots/shotEnding';
+import { faceMoments, groupEndings, groupMoments, meanOf } from '../shots/shotEnding';
 import { showsSomeone } from '../director/endsCheck';
 import { filmedLabels, shotLogLines, type ShotLogClip } from '../director/shotLog';
 import { clipPeopleText, peopleSummary, type PeopleOf } from '../director/people';
@@ -386,9 +386,11 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   const reference = refAsset ? await watchReference(refAsset, fps, assetFps, logClips, sug?.bpm, ctx, deps) : undefined;
   const brandResult = await brandWork;
   const brand = brandResult && !('error' in brandResult) ? brandResult : undefined;
-  const endings = groupEndings(groupMoments(found?.together, (assetId, from, to) => meanOf(features.get(assetId)?.lightCurve, from, to)));
+  const lightOf = (assetId: string, from: number, to: number) => meanOf(features.get(assetId)?.lightCurve, from, to);
+  const endings = groupEndings(groupMoments(found?.together, lightOf));
+  const faceAt = faceMoments(found?.together, lightOf, (assetId, from, to) => meanOf(features.get(assetId)?.motionCurve, from, to)).filter((m) => m.clip !== endings[0]?.clip);
   updateDirectorSession(projectId(ctx), {
-    brand, timelineFps, people: found ?? undefined, groups: found?.together ? { together: found.together, endings } : undefined, fit,
+    brand, timelineFps, people: found ?? undefined, groups: found?.together ? { together: found.together, endings, faces: faceAt } : undefined, fit,
     fps, clips: logClips, treatment: undefined, lastBuild: undefined, history, askFirst: args.askFirst === true, gate: undefined, reference: reference ? { assetId: refAsset!.id, profile: reference.profile } : undefined,
     ...(firstSong ? { song: { assetId: firstSong.id, ...(sug?.bpm ? { bpm: sug.bpm } : {}), ...(sug?.suggest ? { musicStart: sug.suggest.musicStart, beatsFor18s: sug.suggest.beatsFor18s, ...(sug.suggest.dropAtBeat !== undefined ? { dropAtBeat: sug.suggest.dropAtBeat } : {}), ...(sug.suggest.payoffAtBeat !== undefined ? { payoffAtBeat: sug.suggest.payoffAtBeat, ...(sug.suggest.reelSections ? { reelSections: sug.suggest.reelSections } : {}) } : {}), ...(sug.suggest.phrases?.fourBar?.length ? { phraseBeats: sug.suggest.phrases.fourBar.map((p) => p.reelBeat) } : {}) } : {}) } } : {}),
   });
@@ -406,6 +408,7 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
     shotLogNote: '"best @t" = its strongest moments (sharp, lit, a subject, some life), best first; "moving" = where it moves most; "talking" = speech; "soft/dark" = avoid those seconds; "filmed" = the clock time it was shot (true, so a time label may use it). Cast from these with "#n@t".',
     ...(openers ? { openers: `${openers}: a face reacting on that very frame, lit; the strongest first pictures of this footage (after "faces to" the camera has left them)` } : {}),
     ...(groups.length ? { together: `${groups.join(', ')}: the most friends in one lit picture. Keep the first for the last shot; a reel about people ends on all of them` } : {}),
+    ...(faceAt.length ? { faces: `${faceAt.slice(0, 12).flatMap((m) => { const n = visual.findIndex((a) => a.id === m.clip) + 1; return n ? [`#${n}@${Math.round(m.at * 10) / 10}`] : []; }).join(' ')}: lit seconds with a face in them, the liveliest first: fill the fast run before the end from these` } : {}),
     clipRefs: 'In the plan, name a clip by its number: "#7", or "#7@4.5" to start it at 4.5 s of the source.',
     ...(leftOut ? { leftOut } : {}),
     ...(tags.size ? {} : { tagsNote: 'What each clip shows is not in the log (the visual model is not installed, or is still reading): judge the subjects from the contact sheets.' }),

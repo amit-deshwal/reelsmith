@@ -185,7 +185,7 @@ const KNOWN_QUALITY = 0.15;
 
 /**
  * How many people are in the picture at each look. A face hidden for one look (a phone, a raised hand) still counts when
- * it is there in the looks on both sides. Undefined when the clip never has two.
+ * it is there in the looks on both sides. Undefined when the clip never shows one.
  */
 export function facesTogether(c: ClipFaces): FacesTogether[string] | undefined {
   const count = new Map<number, number>();
@@ -196,7 +196,7 @@ export function facesTogether(c: ClipFaces): FacesTogether[string] | undefined {
     count.set(k, (count.get(k) ?? 0) + 1);
   }
   const at = (k: number) => count.get(k) ?? 0;
-  if (![...count.values()].some((n) => n >= 2)) return undefined;
+  if (!count.size) return undefined;
   const looks = Array.from({ length: Math.max(...count.keys()) + 2 }, (_, k): [number, number] => [Math.round(k * c.step * 10) / 10, Math.max(at(k), Math.min(at(k - 1), at(k + 1)))]);
   return { step: c.step, looks };
 }

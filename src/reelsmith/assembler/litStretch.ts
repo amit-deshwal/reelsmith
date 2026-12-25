@@ -27,6 +27,12 @@ export function blackShare(curve: LightCurve | undefined, fromSec: number, toSec
   return dark / (b - a);
 }
 
+/** Mean of a curve over a stretch of the clip; undefined where it was not read. */
+export const meanLight = (c: LightCurve | undefined, from: number, to: number): number | undefined => {
+  const v = c?.values.slice(Math.floor(from * c.hz), Math.max(Math.floor(from * c.hz) + 1, Math.ceil(to * c.hz))) ?? [];
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : undefined;
+};
+
 export interface LitInput {
   fps: number;
   /** the start the shot has (source frames) and the source frames it plays */
@@ -36,6 +42,24 @@ export interface LitInput {
   taken: ReadonlyArray<readonly [number, number]>;
   /** how far the start may move (s); anywhere in the clip without one */
   within?: number;
+}
+
+/**
+ * RS-1329: two lit pieces of a strobing clip for a shot it has no lit stretch for (one Goa club clip has no lit half
+ * second, and dozens of lit quarters), in the clip's order; null when the shot is lit, or the clip has no such pieces.
+ */
+export function litPieces(clip: Pick<AssemblyClip, 'kind' | 'durationInFrames' | 'sourceAnalysis'>, i: LitInput): [number, number] | null {
+  const curve = clip.sourceAnalysis?.lightCurve;
+  const share = (s: number, n: number) => blackShare(curve, s / i.fps, (s + n) / i.fps) ?? 0;
+  if (clip.kind === 'image' || share(i.start, i.frames) <= FEW_BLACK) return null;
+  const half = Math.ceil(i.frames / 2);
+  const a = litStart(clip, { ...i, frames: half });
+  if (share(a, half) > FEW_BLACK) return null;
+  const shown: Array<readonly [number, number]> = [...i.taken, [a - half, a + 2 * half]];
+  // the light changes from piece to piece; start the search where the first one ends
+  const b = litStart(clip, { ...i, frames: half, taken: shown, start: Math.min(clip.durationInFrames - half, a + 2 * half) });
+  if (share(b, half) > FEW_BLACK || Math.abs(b - a) < half) return null;
+  return a < b ? [a, b] : [b, a];
 }
 
 /**

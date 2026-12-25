@@ -3,7 +3,7 @@ import { facesTogether, type ClipFaces, type FaceSeen } from '../../../shared/re
 import type { Shot, ShotPlan } from '../../../shared/reelsmith/shotPlan';
 import type { AssemblyClip } from '../assembler/types';
 import { layoutShots, sourceSec, speedParts } from './layoutShots';
-import { endingNotes, groupEndings, groupMoments, withBurstHits } from './shotEnding';
+import { endingNotes, faceMoments, groupEndings, groupMoments, withBurstHits } from './shotEnding';
 
 const fps = 30;
 const face = (t: number, x: number, more: Partial<FaceSeen> = {}): FaceSeen => ({ t, box: [x, 0.3, 0.1, 0.12], q: 0.5, emb: [], ...more });
@@ -11,8 +11,8 @@ const faces = (clip: string, counts: number[]): ClipFaces => ({ clip, seconds: c
 
 // counting: a one-look gap is filled; small, blurred, sideways and cut-off faces are nobody
 assert.deepEqual(facesTogether(faces('a', [2, 1, 2]))!.looks, [[0, 2], [1, 2], [2, 2], [3, 0]]);
-assert.equal(facesTogether(faces('a', [1, 1, 1])), undefined);
-assert.equal(facesTogether({ clip: 'a', seconds: 1, step: 1, faces: [face(0, 0.1), face(0, 0.3, { q: 0.05 }), face(0, 0.5, { roll: 85 }), face(0, 0), face(0, 0.7, { box: [0.7, 0.3, 0.02, 0.02] })] }), undefined);
+assert.equal(facesTogether(faces('a', [0, 0, 0])), undefined);
+assert.deepEqual(facesTogether({ clip: 'a', seconds: 1, step: 1, faces: [face(0, 0.1), face(0, 0.3, { q: 0.05 }), face(0, 0.5, { roll: 85 }), face(0, 0), face(0, 0.7, { box: [0.7, 0.3, 0.02, 0.02] })] })!.looks, [[0, 1], [1, 0]]);
 
 // the mirror of the Goa footage, a pair in a car, a dark club selfie and a glimpse of five
 const together = Object.fromEntries([['mirror', [2, 2, 3, 3, 4, 2, 2]], ['car', [2, 2, 2, 0, 0]], ['club', [5, 5, 5, 5]], ['glimpse', [0, 5, 0, 0]], ['walk', [0, 0, 2, 1, 1, 1]]].map(([c, n]) => [c, facesTogether(faces(c as string, n as number[]))!]));
@@ -30,13 +30,23 @@ assert.equal(p.shots[1]!.accents, undefined, 'the plan the agent gets back is it
 
 // the ending: fewer friends than the footage has is named, with where the moment was spent
 const clips = ['mirror', 'car', 'walk'].map((id) => ({ assetId: id, name: id, src: `/m/${id}`, kind: 'video', width: 1080, height: 1920, durationInFrames: 600, score: 1 }) as AssemblyClip);
-const notes = (x: ShotPlan) => endingNotes(layoutShots(x, clips, (b) => b * 0.5, fps), { together, endings: groupEndings(groupMoments(together, lit)) }, fps);
+const notes = (x: ShotPlan) => endingNotes(x, layoutShots(x, clips, (b) => b * 0.5, fps), { together, endings: groupEndings(groupMoments(together, lit)) }, fps);
 const weak = notes({ ...p, layers: [{ clip: 'mirror@3', as: 'card', beat: 0, beats: 2 }] });
 assert.match(weak[0]!, /left with 1 face, but mirror has 4 together at 2-5 s: end on "mirror@3" and take it out of layers\[0\]/);
 assert.equal(weak.length, 1);
 assert.doesNotMatch(notes({ ...p, shots: [{ clip: 'mirror@1', beats: 4 }, ...p.shots.slice(1)] })[0]!, /take it out/, 'the clip may open the reel at another second');
 assert.deepEqual(notes(plan([{ clip: 'walk', beats: 2 }, { clip: 'mirror@3', beats: 4, part: 'end', ramp: 'slow' }, { clip: 'black', beats: 1 }])), []);
-assert.deepEqual(endingNotes(layoutShots(p, clips, (b) => b * 0.5, fps), undefined, fps), [], 'faces not read: nothing said about them');
+assert.deepEqual(endingNotes(p, layoutShots(p, clips, (b) => b * 0.5, fps), undefined, fps), [], 'faces not read: nothing said about them');
+
+// faces for the burst: lit, the liveliest of each clip first; a burst of views is named, one with people is not
+const alive = faceMoments(together, lit, (_c, t) => (t === 1 ? 0.9 : 0.1));
+assert.ok(alive.every((m) => m.clip !== 'club')); assert.equal(alive.find((m) => m.clip === 'car')!.at, 1);
+assert.ok(alive.every((m) => m.clip !== 'glimpse'), 'a face seen once in a clip is nobody');
+assert.equal(new Set(alive.slice(0, 3).map((m) => m.clip)).size, 3, 'every clip once before any twice');
+const burstOf = (a: string, b: string) => plan([{ clip: 'mirror@3', beats: 2 }, { clip: a, beats: 0.5, part: 'burst' }, { clip: b, beats: 0.5 }, { clip: 'mirror@3', beats: 4, part: 'end' }]);
+const seen = (x: ShotPlan) => endingNotes(x, layoutShots(x, clips, (b) => b * 0.5, fps), { together, endings: groupEndings(groupMoments(together, lit)), faces: alive }, fps).filter((n) => /burst/.test(n));
+assert.match(seen(burstOf('car@10', 'walk@12'))[0]!, /no face in shots\[1\], shots\[2\].*"(car|walk)@/);
+assert.deepEqual(seen(burstOf('car@1', 'walk@12')), []);
 
 // the last picture settles: it does not race out, any other slow shot does
 assert.equal(speedParts('slow', 1, 60, 15, true).at(-1)!.rate, 0.5);

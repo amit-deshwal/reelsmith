@@ -33,6 +33,18 @@ const filled = (r: ReturnType<typeof build>) => { for (let k = 0; k < r.laid.tot
   assert.match(lay([{ clip: 'zz', beats: 1 }, { clip: 'a', beats: 1 }]).warnings[0]!, /no clip zz/);
   assert.match(lay([{ clip: 'c@0', beats: 8 }]).warnings[0]!, /too short/);
 }
+// RS-1329: a strobe with no lit second plays two lit halves; outline on a dark picture becomes a negative
+{
+  // black one sample in eight or so: any half second has some, a quarter often none
+  const club = { ...clip('club'), sourceAnalysis: { minShotFrames: 1, windows: [], shotBoundariesFrame: [], lightCurve: { hz: 15, values: Array.from({ length: 300 }, (_, i) => (i % 6 < 2 ? 0.01 : 0.2)) } } } as AssemblyClip;
+  const l = layoutShots(plan([{ clip: 'club@4', beats: 1, accents: [{ type: 'outline', beat: 0 }] }, { clip: 'a', beats: 1 }]), [club, ...clips], (b) => b * 0.5, fps), s = l.shots[0]!;
+  assert.equal(s.parts.length, 2); assert.match(l.warnings[0]!, /flashes black at 4.0 s/);
+  const black = Array.from({ length: s.end - s.start }, (_, k) => club.sourceAnalysis!.lightCurve!.values[Math.floor((sourceFrame(s, s.start + k) / fps) * 15)]!).filter((v) => v < 0.1).length;
+  assert.ok(black <= 2, `${black} black frames`);
+  assert.equal(s.shot.accents![0]!.type, 'negative');
+  const both = layoutShots(plan([{ clip: 'club@4', beats: 1 }, { clip: 'club@4', beats: 1 }]), [club, ...clips], (b) => b * 0.5, fps).shots.flatMap((x) => x.parts.map((y) => y.src)).sort((x, y) => x - y);
+  assert.equal(both.length, 4); assert.ok(both.slice(1).every((x, k) => x - both[k]! >= 7), `no piece twice: ${both.join(' ')}`);
+}
 // match zoom: both shots on the cut, blurred, no extra lanes
 {
   const r = build([{ clip: 'a@2', beats: 2 }, { clip: 'b@2', beats: 2, join: { type: 'match-zoom', from: 'sign', to: 'mirror' } }]);

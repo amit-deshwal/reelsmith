@@ -27,7 +27,7 @@ import { buildShots } from '../../src/reelsmith/shots/buildShots.ts';
 import { objectTracks } from './objectTrack.ts';
 import { clipFaces } from './facePeople.ts';
 import { facesTogether, type FacesTogether } from '../../shared/reelsmith/facePeople.ts';
-import { groupEndings, groupMoments, meanOf } from '../../src/reelsmith/shots/shotEnding.ts';
+import { faceMoments, groupEndings, groupMoments, meanOf } from '../../src/reelsmith/shots/shotEnding.ts';
 
 const FPS = 30;
 const [folderArg, songArg, planArg, outArg] = process.argv.slice(2);
@@ -65,9 +65,10 @@ lap(`${assets.length} clips read`);
 // RS-1328: the friends in each clip; the light of the ones whose features an earlier run kept
 const together: FacesTogether = {};
 for (const a of assets) if (a.kind === 'video') { const t = facesTogether(await clipFaces(fileOf(a.src), a.id)); if (t) together[a.id] = t; }
-const light = (id: string) => { const a = assets.find((x) => x.id === id)!, kept = `${fileOf(a.src)}.features-${FPS}.json`; return existsSync(kept) ? JSON.parse(readFileSync(kept, 'utf8')).lightCurve : undefined; };
-const groups = { together, endings: groupEndings(groupMoments(together, (id, from, to) => meanOf(light(id), from, to))) };
-lap(`the group is together in ${groups.endings.map((g) => `${g.clip}@${g.start} (${g.faces})`).join(', ') || 'no clip'}`);
+const read = (id: string) => { const a = assets.find((x) => x.id === id)!, kept = `${fileOf(a.src)}.features-${FPS}.json`; return existsSync(kept) ? JSON.parse(readFileSync(kept, 'utf8')) : undefined; };
+const lightOf = (id: string, from: number, to: number) => meanOf(read(id)?.lightCurve, from, to);
+const groups = { together, endings: groupEndings(groupMoments(together, lightOf)), faces: faceMoments(together, lightOf, (id, from, to) => meanOf(read(id)?.motionCurve, from, to)) };
+lap(`the group is together in ${groups.endings.map((g) => `${g.clip}@${g.start} (${g.faces})`).join(', ') || 'no clip'}; faces ${groups.faces.slice(0, 12).map((m) => `${m.clip}@${m.at}`).join(' ')}`);
 const built = await buildShots({
   // read once per clip and kept with the masks: it was 47 s of every run
   clipFeatures: async (a, fps) => {

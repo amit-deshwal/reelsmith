@@ -3,7 +3,11 @@
 import type { ObjectBox, ObjectTrack } from '../../../shared/reelsmith/objectTrack';
 import { BLACK, LONG_ACCENTS, type ClipLayer, type JoinType, type RampType, type Shot, type ShotPlan, type WordLayer } from '../../../shared/reelsmith/shotPlan';
 import type { AssemblyClip } from '../assembler/types';
-import { litStart } from '../assembler/litStretch';
+import { litPieces, litStart, meanLight } from '../assembler/litStretch';
+
+/** Accents that draw a dark picture as black, and the mean light under which they do. */
+const NEEDS_LIGHT: ReadonlySet<string> = new Set(['outline', 'ink']);
+const DIM = 0.25;
 
 /** Default beats of each join's moving side. A match zoom is about 0.8 s over both its sides at 120 bpm (RS-1324). */
 export const JOIN_BEATS: Record<JoinType, number> = { cut: 0, 'match-zoom': 0.85, 'pop-in': 1, 'out-of': 1.5, into: 1.5, card: 3, whip: 0.3 };
@@ -131,15 +135,30 @@ export function layoutShots(plan: ShotPlan, clips: readonly AssemblyClip[], cloc
     return to;
   };
   const span = (p: Playing): [number, number] => [sourceFrame(p, p.start), Math.max(...Array.from({ length: p.end - p.start }, (_, k) => sourceFrame(p, p.start + k)))];
+  // where the halves of a shot in two pieces start, so no other shot of the clip plays them again
+  const pieces = new Map<LaidShot, [number, number]>();
   for (const s of shots) {
     if (s.clip.kind === 'image') continue;
     // RS-1327: out of the strobe's black, unless a join hangs on a thing at this very second
     const held = s.shot.join?.to || shots[s.index + 1]?.shot.join?.from || s.shot.text?.behind || s.shot.accents?.some((a) => a.on ?? a.around) || plan.words?.some((w) => w.beat < s.beat + s.shot.beats && w.beat + w.beats > s.beat && behindIn(w, s.index));
     if (!held) {
-      const len = s.end - s.start, lit = litStart(s.clip, { fps, start: s.inFrame, frames: len, taken: shots.filter((x) => x !== s && x.clip === s.clip).map((x) => [x.inFrame, x.inFrame + x.end - x.start] as const) });
-      if (Math.abs(lit - s.inFrame) > 2) { warnings.push(`shots[${s.index}]: "${s.clip.name}" was dark at ${(s.inFrame / fps).toFixed(1)} s, so it starts at ${(lit / fps).toFixed(1)} s, where it is lit.`); s.inFrame = lit; }
+      const len = s.end - s.start, taken = shots.filter((x) => x !== s && x.clip === s.clip).flatMap((x) => (pieces.get(x) ?? [x.inFrame]).map((from, _k, all) => [from, from + Math.ceil((x.end - x.start) / all.length)] as const));
+      const lit = litStart(s.clip, { fps, start: s.inFrame, frames: len, taken }), was = (s.inFrame / fps).toFixed(1);
+      const two = s.parts.length === 1 && s.parts[0]!.rate === 1 && !s.lead && !s.tail ? litPieces(s.clip, { fps, start: lit, frames: len, taken }) : null;
+      if (two) {
+        warnings.push(`shots[${s.index}]: "${s.clip.name}" flashes black at ${was} s and has no lit stretch this long, so it plays ${two.map((x) => (x / fps).toFixed(1)).join(' s and ')} s, half each.`);
+        s.inFrame = two[0];
+        pieces.set(s, two);
+        s.parts = [{ at: 0, src: 0, rate: 1 }, { at: Math.ceil(len / 2), src: two[1] - two[0], rate: 1 }];
+      } else if (Math.abs(lit - s.inFrame) > 2) { warnings.push(`shots[${s.index}]: "${s.clip.name}" was dark at ${was} s, so it starts at ${(lit / fps).toFixed(1)} s, where it is lit.`); s.inFrame = lit; }
     }
     s.inFrame = place(s, s.inFrame, s.lead, s.tail, `shots[${s.index}]`);
+    // RS-1329: edges and ink of a dark picture are a black frame
+    const light = meanLight(s.clip.sourceAnalysis?.lightCurve, s.inFrame / fps, (s.inFrame + s.end - s.start) / fps);
+    if (light !== undefined && light < DIM && s.shot.accents?.some((x) => NEEDS_LIGHT.has(x.type) && !x.on && !x.around)) {
+      s.shot = { ...s.shot, accents: s.shot.accents.map((x) => (NEEDS_LIGHT.has(x.type) && !x.on && !x.around ? { ...x, type: 'negative' as const } : x)) };
+      warnings.push(`shots[${s.index}]: outline and ink turn a dark shot black, so it flashes to its negative instead.`);
+    }
   }
   const layers: LaidLayer[] = [];
   (plan.layers ?? []).forEach((layer, index) => {

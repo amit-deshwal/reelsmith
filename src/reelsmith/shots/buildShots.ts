@@ -64,7 +64,7 @@ export async function buildShots(api: AnalyzeApi, trackObjects: TrackObjects, o:
     found.forEach((t, i) => { if ('error' in t) messages.push(`${laid.needs[i]!.phrase}: ${t.error}`); else tracks.set(laid.needs[i]!.key, t); });
   }
   const { actions, sfx, warnings, joins, lines } = compileShots(laid, tracks, frame, fps, seed);
-  messages.push(...laid.warnings, ...warnings, ...endingNotes(laid, o.groups, fps), ...shapeNotes(plan));
+  messages.push(...laid.warnings, ...warnings, ...endingNotes(plan, laid, o.groups, fps), ...shapeNotes(plan));
   const id = (...p: Array<string | number>) => stableId('rs-shots', seed, ...p);
   const all: AtomicAction[] = [
     { type: 'add', startFrame: 0, item: { id: id('bg'), track: 'V1', kind: 'solid', name: 'Black canvas', durationInFrames: Math.max(1, laid.total), width: frame.W, height: frame.H, props: { color: '#000000', rsSection: 'canvas', rsShotPlan: plan } } as never },
