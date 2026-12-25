@@ -22,14 +22,26 @@ export function wordSize(text: string, em: number, share: number, f: Frame): num
   return Math.min(f.H * 0.3, (f.W * share) / Math.max(1, ...text.split('\n').map((l) => letters(l) * (hasDevanagari(l) ? 0.56 : em))));
 }
 
+/** Captions stay readable on a phone: letters at least this share of the frame's height, on two lines when one is too long for them. */
+export const SMALL_MIN = 0.03;
+export function captionLines(text: string, em: number, f: Frame): string {
+  const at = f.H * SMALL_MIN, wide = (l: string) => letters(l) * (hasDevanagari(l) ? 0.56 : em) * at;
+  if (text.includes('\n') || wide(text) <= f.W * 0.86) return text;
+  const words = text.trim().split(/\s+/), cuts = words.slice(1).map((_, k) => [words.slice(0, k + 1).join(' '), words.slice(k + 1).join(' ')]);
+  const best = cuts.sort((a, b) => Math.max(...a.map(wide)) - Math.max(...b.map(wide)))[0];
+  return best ? best.join('\n') : text;
+}
+
 /** One text item for each state of the words (a part landing is a new state), and one for the second line. */
 export function wordItems(w: LaidWords, o: { f: Frame; fps: number; frame: (beat: number) => number; id: (...p: Array<string | number>) => string; lane: (from: number, to: number) => string }): AtomicAction[] {
   const { f, fps } = o, plan = w.words, st = STYLES[plan.look ?? 'white'];
   const cased = (t: string, s: Style) => (s.caps ? t.toUpperCase() : t);
-  const pieces = w.pieces.map((p) => cased(p, st)), swap = plan.parts === 'swap';
+  const small = plan.look === 'small', whole = (t: string) => (small && w.pieces.length === 1 ? captionLines(t, st.em, f) : t);
+  const pieces = w.pieces.map((p) => whole(cased(p, st))), swap = plan.parts === 'swap';
   // built lines keep one size, so the first part does not shrink when the next lands
   const share = plan.size ?? st.size, all = swap ? pieces : [pieces.join('')];
-  const px = Math.min(...all.map((t) => wordSize(t.trim(), st.em, share, f)));
+  const fit = (k: number) => Math.min(...all.map((t) => wordSize(t.trim(), st.em, k, f)));
+  const px = small ? Math.max(fit(share), Math.min(f.H * SMALL_MIN, fit(0.9))) : fit(share);
   const first: Place = { x: plan.at?.[0] ?? 0.5, y: plan.at?.[1] ?? st.y, size: 1, turn: plan.turn ?? 0 };
   const moves = (plan.moves ?? []).map((m) => ({ frame: o.frame(plan.beat + m.beat), to: { ...(m.at ? { x: m.at[0], y: m.at[1] } : {}), ...(m.size ? { size: m.size / share } : {}), ...(m.turn !== undefined ? { turn: m.turn } : {}) } }));
   const quick = Math.max(3, Math.round(fps * 0.16)), slam = Math.max(3, Math.round(fps * 0.13));

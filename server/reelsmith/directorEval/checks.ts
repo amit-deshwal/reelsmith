@@ -2,6 +2,7 @@
 // from. Pure: reads the saved project document. The judge checks (faces, readability, hook, tone, must-show) are in
 // judge.mts; a run passes only when every check that applies to it holds.
 import { copiedRun } from '../../../src/reelsmith/director/copyLines.ts';
+import { BLACK, type ShotPlan } from '../../../shared/reelsmith/shotPlan.ts';
 
 export interface EvalCase {
   id: string;
@@ -29,6 +30,31 @@ export interface DirectedReel {
   lines: string[];
   /** section spans in seconds, from the run */
   spans: Array<{ from: number; to: number }>;
+  /** a reel built from a shot plan (RS-1320): when its first shot ends, and whether it has title cards on black */
+  shotPlan?: { firstCut: number; blackCards: boolean; wordsBehind: boolean };
+}
+
+/** Sections of a shot plan for the judge: its parts, and a long part in pieces of about this many beats. */
+const SECTION_BEATS = 6;
+
+/** What the grader reads off a shot plan. The song keeps one tempo, so a beat is the reel's length over the plan's beats. */
+function shotPlanReel(plan: ShotPlan, seconds: number): Pick<DirectedReel, 'spans' | 'lines'> & { shotPlan: NonNullable<DirectedReel['shotPlan']> } {
+  const beat = seconds / plan.shots.reduce((n, s) => n + s.beats, 0);
+  const starts: number[] = [];
+  let at = 0, part: string | undefined;
+  for (const s of plan.shots) {
+    if (!starts.length || (s.part && s.part !== part) || (part !== 'burst' && at - starts.at(-1)! >= SECTION_BEATS)) starts.push(at);
+    part = s.part ?? part;
+    at += s.beats;
+  }
+  const lines = [
+    ...plan.shots.flatMap((s) => (s.text ? [s.text.text] : [])),
+    ...[...(plan.words ?? [])].sort((a, b) => a.beat - b.beat).flatMap((w) => [w.parts === 'swap' ? w.text.split('|').filter((t, k, all) => !all.slice(k + 1).some((l) => l.includes(t.trim()))).join(' / ') : w.text.replace(/\|/g, ''), ...(w.sub ? [w.sub.text] : [])]),
+  ];
+  return {
+    spans: starts.map((b, i) => ({ from: b * beat, to: (starts[i + 1] ?? at) * beat })), lines,
+    shotPlan: { firstCut: plan.shots[0]!.beats * beat, blackCards: plan.shots.some((s) => s.clip === BLACK), wordsBehind: !!plan.words?.some((w) => w.behind) },
+  };
 }
 
 export function directedReel(project: Project): DirectedReel | undefined {
@@ -36,6 +62,8 @@ export function directedReel(project: Project): DirectedReel | undefined {
   if (!timeline) return undefined;
   const run = timeline.items.find((i) => i.props?.rsDirector)?.props?.rsDirector;
   const end = Math.max(0, ...timeline.items.filter((i) => i.kind !== 'audio').map((i) => i.startFrame + i.durationInFrames));
+  const plan = timeline.items.find((i) => i.props?.rsShotPlan)?.props?.rsShotPlan as ShotPlan | undefined;
+  if (plan?.shots.length && end > 0) return { timeline, run: { rsShotPlan: plan }, seconds: end / timeline.fps, ...shotPlanReel(plan, end / timeline.fps) };
   // lines are text items and the text engine's motion graphics (word slam, rising lines, ...); a graphic's kicker counts too
   const lines = timeline.items.filter((i) => (i.kind === 'text' || i.kind === 'motion-graphic') && (typeof i.props?.text === 'string' || typeof i.props?.rsLineText === 'string'))
     .sort((a, b) => a.startFrame - b.startFrame)
@@ -84,7 +112,7 @@ export function codeChecks(project: Project, c: EvalCase): Record<CodeCheck, Ver
     ? { pass: null, evidence: 'no on-screen lines' }
     : { pass: copied.length === 0, evidence: copied.length ? copied.map(([l, r]) => `"${l}" copies "${r}"`).join('; ') : `${lines.length} lines, none copied` };
 
-  return { applied, length, ratio, sound, ownLines, ...hookAndVariety(timeline, reel.spans, c) };
+  return { applied, length, ratio, sound, ownLines, ...hookAndVariety(timeline, reel, c) };
 }
 
 /** A line read at frame 0 stops the scroll; the hook's first picture has to give way to the next by this. */
@@ -95,7 +123,7 @@ const isLine = (i: Item) => (i.kind === 'text' || i.kind === 'motion-graphic') &
 const isShot = (i: Item) => (i.kind === 'video' || i.kind === 'image') && !!i.sourceAssetId;
 
 /** The hook (a line on screen at once, a first cut by 2 s; a calm brief may hold) and the same shot shown twice. */
-function hookAndVariety(timeline: Timeline, spans: DirectedReel['spans'], c: EvalCase): { lineAtStart: Verdict; quickFirstCut: Verdict; noRepeatShots: Verdict } {
+function hookAndVariety(timeline: Timeline, { spans, shotPlan }: DirectedReel, c: EvalCase): { lineAtStart: Verdict; quickFirstCut: Verdict; noRepeatShots: Verdict } {
   const { fps } = timeline;
   const first = timeline.items.filter(isLine).sort((a, b) => a.startFrame - b.startFrame)[0];
   const lineAtStart = !first
@@ -103,7 +131,8 @@ function hookAndVariety(timeline: Timeline, spans: DirectedReel['spans'], c: Eva
     : { pass: first.startFrame / fps <= LINE_BY_SEC, evidence: `first line at ${(first.startFrame / fps).toFixed(2)} s` };
   // the first picture change: the end of the earliest shot that starts at 0 (a shot under it, a split grid, still counts)
   const opening = timeline.items.filter((i) => isShot(i) && i.startFrame === 0);
-  const firstCut = opening.length ? Math.min(...opening.map((i) => i.durationInFrames)) / fps : 0;
+  // (a shot plan's shots are cut in pieces where their speed changes, so its first cut is read off the plan)
+  const firstCut = shotPlan ? shotPlan.firstCut : opening.length ? Math.min(...opening.map((i) => i.durationInFrames)) / fps : 0;
   const quickFirstCut = c.checks.calm
     ? { pass: null, evidence: `first cut at ${firstCut.toFixed(1)} s (calm brief: a hold is fine)` }
     : { pass: firstCut > 0 && firstCut <= FIRST_CUT_BY_SEC, evidence: opening.length ? `first cut at ${firstCut.toFixed(1)} s` : 'no shot at 0 s' };

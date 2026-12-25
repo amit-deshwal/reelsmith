@@ -78,4 +78,14 @@ assert.equal(repeatShots({ fps, width: 1080, height: 1920, items: [
   { kind: 'video', startFrame: 15, durationInFrames: 60, sourceAssetId: 'b', srcInFrame: 0 },
   { kind: 'video', startFrame: 75, durationInFrames: 45, sourceAssetId: 'a', srcInFrame: 90 },
 ] }, 1.5).pass, true);
+// a reel built from a shot plan (RS-1320): sections, lines and the first cut come from its plan
+const shots = [{ clip: 'v1@1', beats: 3, part: 'intro' }, { clip: 'v1@4', beats: 4 }, { clip: 'v1@8', beats: 5 }, { clip: 'black', beats: 4, part: 'title' }, { clip: 'v1@12', beats: 2, part: 'burst' }, { clip: 'v1@14', beats: 2 }];
+const planned = project({ audio: [{ asset: 'song1' }] });
+(planned.timelines[0]!.items as any[])[0].props = { rsShotPlan: { version: 2, ratio: '9:16', shots, words: [{ text: 'GO|A', beat: 5, beats: 2 }, { text: 'NO|NO PLAN', parts: 'swap', beat: 0, beats: 2, sub: { text: 'bilkul' } }] } };
+const pr = directedReel(planned)!;
+assert.deepEqual(pr.spans, [{ from: 0, to: 3.5 }, { from: 3.5, to: 6 }, { from: 6, to: 8 }, { from: 8, to: 10 }]);
+assert.deepEqual(pr.lines, ['NO PLAN', 'bilkul', 'GOA']);
+r = codeChecks(planned, c({}));
+assert.equal(r.applied.pass, true);
+assert.match(r.quickFirstCut.evidence, /1\.5 s/);
 console.log('directorEval checks: ok');

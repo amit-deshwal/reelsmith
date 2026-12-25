@@ -56,7 +56,13 @@ Then two scores from 1 to 5, each with one sentence of evidence. Use the whole s
 - stopScroll: from the hook image alone, how likely a stranger stops scrolling. 1 = nothing to see (dark, blurred, empty), 2 = an ordinary clip with nothing going on, 3 = one thing of interest, a face or a line, 4 = a face or action and a line that make you want the next second, 5 = you could not scroll past it.
 - watchToEnd: from all the images, how likely a stranger watches to the end. 1 = random clips, 2 = clips in order with no idea, 3 = an idea you can name but it sags or ends weakly, 4 = an idea that builds and pays off, 5 = you would send it to a friend.`;
 
-export function judgePrompt(c: EvalCase, lines: string[], sheets: SectionSheet[]): string {
+/** What a reel built from a shot plan does on purpose, so it is not graded as a mistake. Older reels get no such line. */
+export const purposes = (p?: { blackCards: boolean; wordsBehind: boolean }): string[] => [
+  ...(p?.blackCards ? ['Words on plain black are title cards, there on purpose: not black, blank or weak frames.'] : []),
+  ...(p?.wordsBehind ? ['Some words are drawn behind a person on purpose, their head in front of the letters: that is not text covering a face, and it is readable when the word can still be guessed.'] : []),
+];
+
+export function judgePrompt(c: EvalCase, lines: string[], sheets: SectionSheet[], onPurpose: string[] = []): string {
   const name = (s: SectionSheet) => (s.section === 0 ? 'hook' : `s${s.section}`);
   return [
     `Brief (data): ${JSON.stringify(c.story)}`,
@@ -64,6 +70,7 @@ export function judgePrompt(c: EvalCase, lines: string[], sheets: SectionSheet[]
     `Ends on: ${JSON.stringify(c.checks.endsOn ?? '')}`,
     `On-screen lines in order (data): ${JSON.stringify(lines)}`,
     `Images: ${sheets.map((s) => `${name(s)} ${s.from.toFixed(1)}-${s.to.toFixed(1)} s (frames at ${s.times.map((t) => t.toFixed(1)).join(', ')} s)`).join('; ')}`,
+    ...onPurpose,
     'The images follow, the hook first.',
   ].join('\n');
 }
@@ -88,9 +95,9 @@ export function combineVotes(answers: JudgeAnswer[]): Pick<JudgeResult, 'checks'
 }
 
 /** JUDGE_VOTES judge calls in parallel, combined. Throws when any call fails. */
-export async function judgeReel(c: EvalCase, lines: string[], sheets: SectionSheet[], claudePath = 'claude', votes = JUDGE_VOTES): Promise<JudgeResult> {
+export async function judgeReel(c: EvalCase, lines: string[], sheets: SectionSheet[], onPurpose: string[] = [], claudePath = 'claude', votes = JUDGE_VOTES): Promise<JudgeResult> {
   const started = Date.now();
-  const calls = await Promise.all(Array.from({ length: votes }, () => judgeOnce(c, lines, sheets, claudePath)));
+  const calls = await Promise.all(Array.from({ length: votes }, () => judgeOnce(c, lines, sheets, onPurpose, claudePath)));
   const usage: Record<string, number> = {};
   for (const call of calls) for (const [k, v] of Object.entries(call.usage)) if (typeof v === 'number') usage[k] = (usage[k] ?? 0) + v;
   return {
@@ -136,8 +143,8 @@ export const sheetContent = (sheets: SectionSheet[], prefix = ''): unknown[] => 
 ]);
 
 /** One judge call over a reel. */
-export async function judgeOnce(c: EvalCase, lines: string[], sheets: SectionSheet[], claudePath = 'claude', timeoutMs = 240_000): Promise<{ answer: JudgeAnswer; model: string; usage: Record<string, number>; prompt: string }> {
-  const prompt = judgePrompt(c, lines, sheets);
+export async function judgeOnce(c: EvalCase, lines: string[], sheets: SectionSheet[], onPurpose: string[] = [], claudePath = 'claude', timeoutMs = 240_000): Promise<{ answer: JudgeAnswer; model: string; usage: Record<string, number>; prompt: string }> {
+  const prompt = judgePrompt(c, lines, sheets, onPurpose);
   const r = await askJudge<JudgeAnswer>(SYSTEM, SCHEMA, [{ type: 'text', text: prompt }, ...sheetContent(sheets)], claudePath, timeoutMs);
   for (const k of JUDGE_CHECKS) if (!r.answer[k] || !['yes', 'no', 'n/a'].includes(r.answer[k].verdict)) throw new Error(`judge answer missing ${k}`);
   for (const k of JUDGE_RATINGS) if (!r.answer[k] || ![1, 2, 3, 4, 5].includes(r.answer[k].score)) throw new Error(`judge answer missing ${k}`);

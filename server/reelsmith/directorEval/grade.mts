@@ -3,7 +3,7 @@
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CODE_CHECKS, codeChecks, directedReel, type EvalCase } from './checks.ts';
-import { JUDGE_CHECKS, JUDGE_MODEL, JUDGE_RATINGS, judgeReel, SYSTEM } from './judge.mts';
+import { JUDGE_CHECKS, JUDGE_MODEL, JUDGE_RATINGS, judgeReel, purposes, SYSTEM } from './judge.mts';
 import { sectionSheets } from './sheet.mts';
 
 export interface RunInfo { model?: string; usage?: Record<string, number>; perf?: Record<string, number | string>; meta?: Record<string, unknown> }
@@ -31,7 +31,7 @@ export async function gradeAndWrite(flowDir: string, variant: string, c: EvalCas
         writeFileSync(join(vdir, ref), s.jpeg);
         attachments.push({ kind: 'image', ref: rel(ref), alt: `${name} ${s.from.toFixed(1)}-${s.to.toFixed(1)} s` });
       }
-      judge = await judgeReel(c, reel!.lines, sheets);
+      judge = await judgeReel(c, reel!.lines, sheets, purposes(reel!.shotPlan));
     } catch (e: any) {
       appendFileSync(join(vdir, 'errors.jsonl'), `${JSON.stringify({ prompt_id: c.id, rep, failure: e.failure ?? 'grader-error', error: String(e.message ?? e).slice(0, 500), model: info.model, usage: info.usage })}\n`);
       return undefined;

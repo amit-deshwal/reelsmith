@@ -3,6 +3,7 @@ import type { ObjectTrack } from '../../../shared/reelsmith/objectTrack';
 import type { Shot, ShotPlan } from '../../../shared/reelsmith/shotPlan';
 import type { AssemblyClip } from '../assembler/types';
 import { objectMatteSrcOf } from '../personMattes';
+import { captionLines, SMALL_MIN, wordItems } from './wordItems';
 import { compileShots, withShotCutouts } from './compileShots';
 import { layoutShots, needKey, sourceFrame, type Tracks } from './layoutShots';
 
@@ -113,5 +114,14 @@ for (const type of ['out-of', 'into'] as const) {
 {
   const r = build([{ clip: 'a@2', beats: 2 }, { clip: 'black', beats: 2 }, { clip: 'a@2.2', beats: 2 }]);
   assert.equal(r.items.length, 2); assert.equal(r.laid.total, 90); assert.match(r.warnings.concat(r.laid.warnings).join(), /same moment/);
+}
+// a long caption keeps letters a phone can show, on two lines when it must
+{
+  const f = { W: 1080, H: 1920 } as never;
+  assert.ok(!captionLines('JUST A CHILL GOA TRIP, THEY SAID', 0.45, f).includes('\n'));
+  assert.equal(captionLines('IT WAS SUPPOSED TO BE A CHILL TRIP WITH THE BOYS', 0.45, f).split('\n').length, 2);
+  const size = (text: string) => { const laid = { index: 0, start: 0, end: 60, hits: [0], pieces: [text], words: { text, look: 'small', beat: 0, beats: 4 } } as never; return (wordItems(laid, { f, fps: 30, frame: (b) => b * 15, id: (...p) => p.join('-'), lane: () => 'T5' })[0] as any).item.props.fontSize / 3; };
+  assert.ok(size('just a chill Goa trip, they said') >= 1920 * SMALL_MIN - 1);
+  assert.ok(size('it was supposed to be a chill trip with the boys') >= 1920 * SMALL_MIN - 1);
 }
 console.log('compileShots: ok');
