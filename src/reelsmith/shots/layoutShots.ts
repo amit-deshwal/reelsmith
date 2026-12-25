@@ -49,8 +49,11 @@ const RAMP_PARTS: Record<Exclude<RampType, 'stutter'>, Array<[number, number]>> 
   slow: [[0.14, 3.2], [0.1, 1.6], [0.52, 0.5], [0.1, 1.6], [0.14, 3.2]],
 };
 
-/** The shot's stretches with the source counted from 0. */
-export function speedParts(ramp: RampType | undefined, speed: number, len: number, halfBeat: number): SpeedPart[] {
+/** RS-1328: the last picture settles in slow motion: racing out of it swung the camera off the people it ends on. */
+const LAND: Array<[number, number]> = [[0.14, 3.2], [0.1, 1.6], [0.76, 0.5]];
+
+/** The shot's stretches with the source counted from 0. `last`: the reel's last picture. */
+export function speedParts(ramp: RampType | undefined, speed: number, len: number, halfBeat: number, last = false): SpeedPart[] {
   if (!ramp) return [{ at: 0, src: 0, rate: speed }];
   if (ramp === 'stutter') {
     const step = Math.max(3, Math.min(Math.round(halfBeat), Math.floor(len / 4)));
@@ -58,7 +61,7 @@ export function speedParts(ramp: RampType | undefined, speed: number, len: numbe
   }
   const out: SpeedPart[] = [];
   let at = 0, src = 0, share = 0;
-  for (const [s, r] of RAMP_PARTS[ramp]) {
+  for (const [s, r] of last && ramp === 'slow' ? LAND : RAMP_PARTS[ramp]) {
     const rate = Math.round(Math.min(4, r * speed) * 1000) / 1000;
     out.push({ at, src: Math.round(src), rate });
     share += s;
@@ -83,6 +86,7 @@ export function layoutShots(plan: ShotPlan, clips: readonly AssemblyClip[], cloc
   };
   const shots: LaidShot[] = [];
   let beat = 0;
+  const lastPicture = plan.shots.findLastIndex((s) => s.clip !== BLACK);
   plan.shots.forEach((shot, index) => {
     const b0 = beat, black = shot.clip === BLACK;
     beat += shot.beats;
@@ -100,7 +104,7 @@ export function layoutShots(plan: ShotPlan, clips: readonly AssemblyClip[], cloc
     const joinFrames = type === 'cut' || !prev ? 0 : Math.max(4, Math.min(Math.round(clock(b0 + jb) * fps) - start, Math.floor(room)));
     if (prev && (type === 'out-of' || type === 'card' || type === 'whip')) prev.tail = joinFrames;
     const still = clip.kind === 'image';
-    const parts = still ? [{ at: 0, src: 0, rate: 0 }] : speedParts(shot.ramp, shot.speed ?? 1, end - start, (clock(b0 + 0.5) - clock(b0)) * fps);
+    const parts = still ? [{ at: 0, src: 0, rate: 0 }] : speedParts(shot.ramp, shot.speed ?? 1, end - start, (clock(b0 + 0.5) - clock(b0)) * fps, index === lastPicture);
     shots.push({ shot, index, beat: b0, black: black || !found, clip, start, end, parts, lead: type === 'pop-in' || type === 'into' || type === 'whip' ? joinFrames : 0, tail: 0, inFrame, joinFrames });
   });
   const total = frame(beat);

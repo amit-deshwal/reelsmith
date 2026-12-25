@@ -11,6 +11,7 @@ import { projectId, type ReelsDeps } from './reelsTools';
 import type { ClipFeatures } from '../assembler/scoring';
 import type { ClipShotTags } from '../shotTags';
 import { openerMoments, openersText } from '../director/openers';
+import { groupEndings, groupMoments, meanOf } from '../shots/shotEnding';
 import { showsSomeone } from '../director/endsCheck';
 import { filmedLabels, shotLogLines, type ShotLogClip } from '../director/shotLog';
 import { clipPeopleText, peopleSummary, type PeopleOf } from '../director/people';
@@ -385,8 +386,9 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   const reference = refAsset ? await watchReference(refAsset, fps, assetFps, logClips, sug?.bpm, ctx, deps) : undefined;
   const brandResult = await brandWork;
   const brand = brandResult && !('error' in brandResult) ? brandResult : undefined;
+  const endings = groupEndings(groupMoments(found?.together, (assetId, from, to) => meanOf(features.get(assetId)?.lightCurve, from, to)));
   updateDirectorSession(projectId(ctx), {
-    brand, timelineFps, people: found ?? undefined, fit,
+    brand, timelineFps, people: found ?? undefined, groups: found?.together ? { together: found.together, endings } : undefined, fit,
     fps, clips: logClips, treatment: undefined, lastBuild: undefined, history, askFirst: args.askFirst === true, gate: undefined, reference: reference ? { assetId: refAsset!.id, profile: reference.profile } : undefined,
     ...(firstSong ? { song: { assetId: firstSong.id, ...(sug?.bpm ? { bpm: sug.bpm } : {}), ...(sug?.suggest ? { musicStart: sug.suggest.musicStart, beatsFor18s: sug.suggest.beatsFor18s, ...(sug.suggest.dropAtBeat !== undefined ? { dropAtBeat: sug.suggest.dropAtBeat } : {}), ...(sug.suggest.payoffAtBeat !== undefined ? { payoffAtBeat: sug.suggest.payoffAtBeat, ...(sug.suggest.reelSections ? { reelSections: sug.suggest.reelSections } : {}) } : {}), ...(sug.suggest.phrases?.fourBar?.length ? { phraseBeats: sug.suggest.phrases.fourBar.map((p) => p.reelBeat) } : {}) } : {}) } } : {}),
   });
@@ -396,12 +398,14 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   // RS-1210: only what is particular to this project. The catalogue (moves, styles, effects, transitions, looks, sounds)
   // is in the reels-director skill; a result over 16k characters would reach an external agent only as an artifact.
   const openers = openersText(openerMoments(logClips.map((c) => ({ n: c.n, seconds: c.seconds, kind: c.kind, features: c.features, someone: showsSomeone(c) })), fps));
+  const groups = endings.flatMap((g) => { const n = visual.findIndex((a) => a.id === g.clip) + 1; return n ? [`#${n}@${Math.round(g.start * 10) / 10} (${g.faces} faces, to ${Math.round(g.to * 10) / 10} s)`] : []; });
   const images = [...(sheets?.images ?? []), ...(reference?.image ? [{ ...reference.image, frame: sheets?.images.length ?? 0 }] : [])];
   return {
     ...(images.length ? { __images: images } : {}),
     clips: log.lines.map((line, i) => line.replace(/^#\d+ /, `#${i + 1} ${visual[i]!.name} `)),
     shotLogNote: '"best @t" = its strongest moments (sharp, lit, a subject, some life), best first; "moving" = where it moves most; "talking" = speech; "soft/dark" = avoid those seconds; "filmed" = the clock time it was shot (true, so a time label may use it). Cast from these with "#n@t".',
     ...(openers ? { openers: `${openers}: a face reacting on that very frame, lit; the strongest first pictures of this footage (after "faces to" the camera has left them)` } : {}),
+    ...(groups.length ? { together: `${groups.join(', ')}: the most friends in one lit picture. Keep the first for the last shot; a reel about people ends on all of them` } : {}),
     clipRefs: 'In the plan, name a clip by its number: "#7", or "#7@4.5" to start it at 4.5 s of the source.',
     ...(leftOut ? { leftOut } : {}),
     ...(tags.size ? {} : { tagsNote: 'What each clip shows is not in the log (the visual model is not installed, or is still reading): judge the subjects from the contact sheets.' }),

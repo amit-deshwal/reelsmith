@@ -138,7 +138,7 @@ export interface ClipPerson {
   spans: Array<[number, number]>;
 }
 
-export interface PeopleResult { people: Person[]; byClip: Record<string, ClipPerson[]>; /** RS-1319: the seconds each clip was filmed with the phone turned */ sideways?: Record<string, Array<[number, number]>> }
+export interface PeopleResult { people: Person[]; byClip: Record<string, ClipPerson[]>; /** RS-1319: the seconds each clip was filmed with the phone turned */ sideways?: Record<string, Array<[number, number]>>; /** RS-1328: how many faces each clip shows, look by look */ together?: FacesTogether }
 
 /** RS-1319: the lean of a head from its five points (left eye, right eye, nose, mouth corners), degrees. */
 export function headRoll(pts: ReadonlyArray<readonly [number, number]>): number | undefined {
@@ -176,6 +176,29 @@ export function sidewaysSpans(c: ClipFaces): Array<[number, number]> {
   }
   const r1 = (v: number) => Math.round(v * 10) / 10;
   return out.filter((s) => s.looks >= 2).map((s) => [r1(Math.max(0, s.from - SIDE_ROOM * c.step, s.after === undefined ? 0 : (s.after + s.from) / 2)), r1(Math.min(c.seconds, s.to + SIDE_ROOM * c.step, s.next === undefined ? Infinity : (s.to + s.next) / 2))]);
+}
+
+/** RS-1328: by clip, seconds between looks and [second, faces big enough to know and not cut by the frame's side]. */
+export type FacesTogether = Record<string, { step: number; looks: Array<[number, number]> }>;
+/** Vision's quality of a face somebody can be known by; a group's faces are smaller and softer than one print needs. */
+const KNOWN_QUALITY = 0.15;
+
+/**
+ * How many people are in the picture at each look. A face hidden for one look (a phone, a raised hand) still counts when
+ * it is there in the looks on both sides. Undefined when the clip never has two.
+ */
+export function facesTogether(c: ClipFaces): FacesTogether[string] | undefined {
+  const count = new Map<number, number>();
+  for (const f of c.faces) {
+    if (f.box[3] < MIN_FACE || (f.q >= 0 && f.q < KNOWN_QUALITY) || Math.abs(f.roll ?? 0) >= SIDE_FROM) continue;
+    if (f.box[0] < 0.005 || f.box[0] + f.box[2] > 0.995) continue;
+    const k = Math.round(f.t / c.step);
+    count.set(k, (count.get(k) ?? 0) + 1);
+  }
+  const at = (k: number) => count.get(k) ?? 0;
+  if (![...count.values()].some((n) => n >= 2)) return undefined;
+  const looks = Array.from({ length: Math.max(...count.keys()) + 2 }, (_, k): [number, number] => [Math.round(k * c.step * 10) / 10, Math.max(at(k), Math.min(at(k - 1), at(k + 1)))]);
+  return { step: c.step, looks };
 }
 
 /** Same person: average print similarity at least this (ArcFace-R34 on Vision-aligned crops; measured on the Goa clips). */
@@ -258,7 +281,9 @@ export function findPeople(clips: readonly ClipFaces[], named: ReadonlyArray<{ n
     byClip[c.clip] = list.sort((a, b) => b.share - a.share);
   }
   const sideways = Object.fromEntries(clips.map((c) => [c.clip, sidewaysSpans(c)] as const).filter(([, s]) => s.length));
-  return { people, byClip, ...(Object.keys(sideways).length ? { sideways } : {}) };
+  const together: FacesTogether = {};
+  for (const c of clips) { const t = facesTogether(c); if (t) together[c.clip] = t; }
+  return { people, byClip, ...(Object.keys(sideways).length ? { sideways } : {}), ...(Object.keys(together).length ? { together } : {}) };
 }
 
 /** How big a face reads in a shot: a close-up, a medium shot, or someone small in the frame. */

@@ -2,7 +2,7 @@
 // facePeople.ts); here they become words the agent plans from ("with Rohan (close), P2 (small)"), a preference when
 // the build casts open sections (the plan's `people`), and the review's check that everyone the plan wanted is seen.
 import type { PlanPeople } from '../../../shared/reelsmith/directorPlan';
-import { personLabel, sizeWord, type ClipPerson } from '../../../shared/reelsmith/facePeople';
+import { personLabel, sizeWord, type ClipPerson, type FacesTogether } from '../../../shared/reelsmith/facePeople';
 import type { ReviewFinding } from './review';
 import type { AssemblyClip } from '../assembler/types';
 
@@ -13,6 +13,8 @@ export interface PeopleOf {
   byClip: Record<string, ClipPerson[]>;
   /** RS-1319: by assetId, the seconds filmed with the phone turned */
   sideways?: Record<string, Array<[number, number]>>;
+  /** RS-1328: by assetId, how many faces are in the picture at each look */
+  together?: FacesTogether;
 }
 
 /** The shot log's words for one clip's people: "with Rohan (close, most of it), P2 (small)". */

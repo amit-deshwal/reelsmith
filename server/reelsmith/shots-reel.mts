@@ -25,6 +25,9 @@ import { withPersonMattes } from '../../src/reelsmith/personMattes.ts';
 import { personMatteFor } from './personMatte.ts';
 import { buildShots } from '../../src/reelsmith/shots/buildShots.ts';
 import { objectTracks } from './objectTrack.ts';
+import { clipFaces } from './facePeople.ts';
+import { facesTogether, type FacesTogether } from '../../shared/reelsmith/facePeople.ts';
+import { groupEndings, groupMoments, meanOf } from '../../src/reelsmith/shots/shotEnding.ts';
 
 const FPS = 30;
 const [folderArg, songArg, planArg, outArg] = process.argv.slice(2);
@@ -59,6 +62,12 @@ for (const s of [...raw.shots, ...(raw.layers ?? [])]) s.clip = s.clip.replace(/
 const parsed = parseShotPlan({ ...raw, music: 'song' });
 if (!parsed.ok) throw new Error(parsed.errors.join('; '));
 lap(`${assets.length} clips read`);
+// RS-1328: the friends in each clip; the light of the ones whose features an earlier run kept
+const together: FacesTogether = {};
+for (const a of assets) if (a.kind === 'video') { const t = facesTogether(await clipFaces(fileOf(a.src), a.id)); if (t) together[a.id] = t; }
+const light = (id: string) => { const a = assets.find((x) => x.id === id)!, kept = `${fileOf(a.src)}.features-${FPS}.json`; return existsSync(kept) ? JSON.parse(readFileSync(kept, 'utf8')).lightCurve : undefined; };
+const groups = { together, endings: groupEndings(groupMoments(together, (id, from, to) => meanOf(light(id), from, to))) };
+lap(`the group is together in ${groups.endings.map((g) => `${g.clip}@${g.start} (${g.faces})`).join(', ') || 'no clip'}`);
 const built = await buildShots({
   // read once per clip and kept with the masks: it was 47 s of every run
   clipFeatures: async (a, fps) => {
@@ -79,7 +88,7 @@ const built = await buildShots({
   const got = await objectTracks(requests, (src) => ({ file: fileOf(src) }), upload);
   got.forEach((t, i) => console.log(`  "${requests[i]!.phrase}": ${'error' in t ? t.error : `sure ${t.score}, box ${t.boxes.find(Boolean)!.map((v) => v.toFixed(2)).join(' ')}, fill ${t.fill}`}`));
   return got;
-}, { plan: parsed.plan, assets: [...assets, song], fps: FPS, seed: 7 });
+}, { plan: parsed.plan, assets: [...assets, song], fps: FPS, seed: 7, groups });
 for (const m of built.messages) console.log(`note: ${m}`);
 lap(`built ${built.report.seconds.toFixed(1)} s from song second ${built.report.musicStartSec.toFixed(2)}: ${built.report.joins.map((j) => `${j.shot} ${j.type}`).join(', ')}`);
 let h: History = { past: [], present: emptyProjectDoc(), future: [] };

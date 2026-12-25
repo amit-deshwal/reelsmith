@@ -10,6 +10,7 @@ import type { Defect } from './critique';
 import type { ReferenceProfile } from './reference';
 import type { ShotLogClip } from './shotLog';
 import type { PeopleOf } from './people';
+import type { GroupsSeen } from '../shots/shotEnding';
 import type { SoundFinding } from './soundCheck';
 import type { Treatment } from './treatment';
 import { withReel } from './moveVariety';
@@ -73,6 +74,8 @@ export interface DirectorSession {
   taste?: TasteRule[];
   /** RS-1282: the people across the clips (stage 1), for the build's review */
   people?: PeopleOf;
+  /** RS-1328: where the most friends are together (stage 1), for the shot plan's ending */
+  groups?: GroupsSeen;
   /** 2026-12-08: what the footage can carry (stage 1's footageFit), for the treatment's kit findings */
   fit?: FitLine[];
 }

@@ -30,8 +30,8 @@ A person who stays in one place for four beats is for words behind them and effe
 2. `title`: `{ "clip": "black", "beats": 4 }`: who, then where. The last line holds over the first shot of the drop.
 3. `drop`: the place, the vehicle, the biggest picture. Leave `musicStart` out: the song is started so its lift falls here.
 4. `body`, 16-20 beats: a join every second or third shot, one card that stays over three shots, one thing cut out over another scene.
-5. `burst`: 6-8 shots of 0.5 beat, the brightest pictures, no words, no layers.
-6. The last shot: people, lit, 4 beats, `ramp: "slow"`. Then `end`: `black`, 3 beats, one line.
+5. `burst`, straight after the loudest part, and it has to top it: 4 shots of 0.5 beat, then 4 of 0.25, bright pictures with people or things **moving** (a jump, a splash, a laugh, a whip of the camera), never empty views or people sitting. No words, no layers. Each cut gets a hit by itself.
+6. The last shot: **everybody**, lit, 4-5 beats, `ramp: "slow"`, `part: "end"`. Take the first of stage 1's `together` and keep that moment out of the rest of the reel (its clip may open the reel at another second: it then ends where it began). The closing line lands on this shot from its second beat, big, on two lines (`|\n` between them), written for this story: it answers the first line of the reel, `yellow` on light shirts, under the faces at y 0.62-0.7, and stays over `black` of 1-2 beats. No long black: the reel is over when the faces go.
 
 **Something new every beat or two.** Never three beats without a cut, a word, a layer, a move or an accent; the build names the gaps.
 
@@ -54,7 +54,7 @@ A person who stays in one place for four beats is for words behind them and effe
 
 **Speed**: `ramp` `in` after a whip or cut, `out` before one, `slow` on the best action, `stutter` on a gesture. Cameras move by themselves; set `camera` only to go against the last shot.
 
-**Do not**: show a moment twice, use a clip more than twice, put club shots over a beat long, flash the last faces, flip readable text. `look` stays out unless the user asks: the default is one contrast on every shot. `sfx` stays `auto`.
+**Do not**: show a moment twice, use a clip more than twice, put club shots over a beat long, put a flash on the last shot, end on one or two people when the footage has them all together, flip readable text. `look` stays out unless the user asks: the default is one contrast on every shot. `sfx` stays `auto`.
 
 ```json
 { "ratio": "9:16", "music": "<assetId>", "shots": [

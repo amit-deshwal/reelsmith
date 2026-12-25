@@ -81,7 +81,7 @@ export async function shotsBuildTool(args: Record<string, unknown>, ctx: AgentCo
   const key = JSON.stringify([id, fps, plan]);
   let job = running.get(key);
   if (!job) {
-    job = buildShots(deps.api, deps.api.trackObjects ?? (async (r) => r.map(() => ({ error: NO_MODEL }))), { plan, assets, fps, onProgress: ctx.onToolProgress, findPeople })
+    job = buildShots(deps.api, deps.api.trackObjects ?? (async (r) => r.map(() => ({ error: NO_MODEL }))), { plan, assets, fps, onProgress: ctx.onToolProgress, findPeople, ...(session?.groups ? { groups: session.groups } : {}) })
       .catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
     running.set(key, job);
   }
@@ -111,7 +111,7 @@ export async function shotsBuildTool(args: Record<string, unknown>, ctx: AgentCo
   return {
     ...(looked.images.length ? { __images: looked.images } : {}),
     ok: true, seconds: Math.round(seconds * 10) / 10, shots: shots.length, joins: joins.map((j) => `shot ${j.shot}: ${j.type}${j.asked ? ` (${j.asked})` : ''}`),
-    notes: built.messages.slice(0, 16), frames: looked.sheets, ...(looked.error ? { framesError: looked.error } : {}),
+    notes: built.messages.slice(0, 16).map((m) => visual.reduce((t, a, i) => t.replaceAll(a.id, `#${i + 1}`), m)), frames: looked.sheets, ...(looked.error ? { framesError: looked.error } : {}),
     lint: { errors: lint.errors, issues: lint.issues.slice(0, 6).map((x) => x.message) },
     next: 'Look at each join: is the right thing cut out, do the two things meet? At each line and layer: can the words be read, is a face covered? Follow the notes. Fix what fails by sending the whole plan again (two more rounds at most). When nothing is wrong, call review_edit_session if you opened an edit session (nothing reaches the timeline until it returns applied), then report in at most three short lines.' + songReportLine(ctx.getState()),
   };
