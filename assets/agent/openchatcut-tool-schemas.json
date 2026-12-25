@@ -5697,7 +5697,7 @@
     },
     {
       "name": "reels_shots_build",
-      "description": "Build a reel from a shot plan as one undo step: shots back to back on the beat, each with how it joins the one before. Joins: cut = A hard cut on the beat. match-zoom = Dives into a thing in the last shot and comes out of a like thing in this one, at the same place and size (toy plane to real plane, sign to mirror). Needs `from` and `to`. pop-in = This shot's subject pops into the last shot first, as a white silhouette then in colour, and on the beat its own scene fills in behind it. Needs `to`. out-of = The last shot turns out to be playing inside a thing in this one (a sign, a mirror, a screen) as the camera pulls back. Needs `to`. into = This shot is already playing inside a thing in the last one (a phone, a car screen, a window) and the camera dives into it. Needs `from`. card = The last shot shrinks to a small card that stays on this one for a moment, then drops away. Accents land on a beat: negative = the picture flips to its negative for three frames; red = a red and black print for three frames; outline = glowing white outlines on black for four frames; glitch = torn slices and split colours for a quarter second; punch = the frame jumps closer and settles; shake = the frame shakes with the hit. Returns frames of every join and shot. It may answer `building` while it follows the things named: call it again at once with the same plan. To change the reel, send the whole plan again with the change (finished work is kept). With no plan it returns the plan of the reel on the timeline.",
+      "description": "Build a reel from a shot plan as one undo step: shots back to back on the beat, each with how it joins the one before; words and layers on their own beats over them (references/shots.md first). Joins: cut = A hard cut on the beat. match-zoom = Dives into a thing in the last shot and comes out of a like thing in this one, at the same place and size (toy plane to real plane, sign to mirror). Needs `from` and `to`. pop-in = This shot's subject pops into the last shot first, as a white silhouette then in colour, and on the beat its own scene fills in behind it. Needs `to`. out-of = The last shot turns out to be playing inside a thing in this one (a sign, a mirror, a screen) as the camera pulls back. Needs `to`. into = This shot is already playing inside a thing in the last one (a phone, a car screen, a window) and the camera dives into it. Needs `from`. card = The last shot shrinks to a small card that stays, over this shot and over later ones when `beats` is longer than it, then drops away. `at`, `size` and `moves` place it. whip = A whip pan: the last shot is thrown off one side, blurred, and this one lands from the other. Accents land on a beat, on the whole picture, `on` one thing or `around` it: negative = the picture flips to its negative for three frames; red = a red and black print for three frames; outline = glowing white outlines on black for four frames; glitch = torn slices and split colours for a quarter second; punch = the frame jumps closer and settles; shake = the frame shakes with the hit; ink = a hard black and white print; paint = a red and teal painting, moving; grey = black and white; print = black and white halftone dots; liquid = oily colours swirl and move; recolour = the colours change to blue, orange and pink in turn; blur = out of focus; spin = the thing alone turns round once (needs `on`; made for round signs, wheels, plates). Ramps: in = arrives racing and settles to normal speed; out = normal, then races away into the next shot; slow = races, slow motion for the middle, races on; stutter = the same moment starts again on each half beat, three times, then plays on. Returns frames of every join and shot. It may answer `building` while it follows the things named: call it again at once with the same plan. To change the reel, send the whole plan again with the change (finished work is kept). With no plan it returns the plan of the reel on the timeline.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -5717,11 +5717,11 @@
                 "description": "Song assetId."
               },
               "musicStart": {
-                "description": "A second of the song, 'firstDownbeat' or 'fromStart'."
+                "description": "Leave out: with a shot of part drop, the song is started so its lift falls there. Else a second of the song, 'firstDownbeat' or 'fromStart'."
               },
               "look": {
                 "type": "string",
-                "description": "A look id, only when the user asks for one."
+                "description": "A look id, only when the user asks for one (default: one contrast and vignette on every shot)."
               },
               "sfx": {
                 "type": "string",
@@ -5738,19 +5738,43 @@
                   "properties": {
                     "clip": {
                       "type": "string",
-                      "description": "\"#5@0.5\": the clip and the source second shown on the shot's first beat."
+                      "description": "\"#5@0.5\": the clip and the source second shown on the shot's first beat; \"black\" for a title pause or end card."
                     },
                     "beats": {
                       "type": "number"
                     },
+                    "part": {
+                      "type": "string",
+                      "enum": [
+                        "intro",
+                        "title",
+                        "drop",
+                        "body",
+                        "burst",
+                        "end"
+                      ]
+                    },
                     "speed": {
                       "type": "number"
+                    },
+                    "ramp": {
+                      "type": "string",
+                      "enum": [
+                        "in",
+                        "out",
+                        "slow",
+                        "stutter"
+                      ]
                     },
                     "camera": {
                       "type": "string",
                       "enum": [
                         "push",
                         "pull",
+                        "left",
+                        "right",
+                        "up",
+                        "down",
                         "still"
                       ]
                     },
@@ -5769,7 +5793,8 @@
                             "pop-in",
                             "out-of",
                             "into",
-                            "card"
+                            "card",
+                            "whip"
                           ]
                         },
                         "from": {
@@ -5796,7 +5821,46 @@
                         },
                         "beats": {
                           "type": "number",
-                          "description": "Beats it takes (defaults: match-zoom 0.75, pop-in 1, out-of and into 1.5, card 3)."
+                          "description": "Beats it takes (defaults: match-zoom 0.85, pop-in 1, out-of and into 1.5, card 3; a card may outlast its shot)."
+                        },
+                        "at": {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "description": "[x, y] of its middle, shares of the frame from the top left."
+                        },
+                        "size": {
+                          "type": "number",
+                          "description": "card: its width, share of the frame."
+                        },
+                        "moves": {
+                          "type": "array",
+                          "description": "Later places, each reached in a quick move on its beat (from the layer's start).",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "beat": {
+                                "type": "number"
+                              },
+                              "at": {
+                                "type": "array",
+                                "items": {
+                                  "type": "number"
+                                },
+                                "description": "[x, y] of its middle, shares of the frame from the top left."
+                              },
+                              "size": {
+                                "type": "number"
+                              },
+                              "turn": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "beat"
+                            ]
+                          }
                         }
                       },
                       "required": [
@@ -5816,11 +5880,32 @@
                               "outline",
                               "glitch",
                               "punch",
-                              "shake"
+                              "shake",
+                              "ink",
+                              "paint",
+                              "grey",
+                              "print",
+                              "liquid",
+                              "recolour",
+                              "blur",
+                              "spin"
                             ]
                           },
                           "beat": {
-                            "type": "number"
+                            "type": "number",
+                            "description": "From the shot's start."
+                          },
+                          "beats": {
+                            "type": "number",
+                            "description": "How long it lasts."
+                          },
+                          "on": {
+                            "type": "string",
+                            "description": "Only on this thing of the shot."
+                          },
+                          "around": {
+                            "type": "string",
+                            "description": "On everything but this thing."
                           }
                         },
                         "required": [
@@ -5831,6 +5916,7 @@
                     },
                     "text": {
                       "type": "object",
+                      "description": "A line in one of the caption styles, tied to this shot; prefer `words`.",
                       "properties": {
                         "text": {
                           "type": "string"
@@ -5856,6 +5942,240 @@
                   },
                   "required": [
                     "clip",
+                    "beats"
+                  ]
+                }
+              },
+              "words": {
+                "type": "array",
+                "description": "Words on their own layer, free of the shots.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string",
+                      "description": "\"|\" splits it into parts that land one after another: \"PAR|TY\"."
+                    },
+                    "beat": {
+                      "type": "number",
+                      "description": "Beat of the reel it starts on."
+                    },
+                    "beats": {
+                      "type": "number",
+                      "description": "How long it stays, over as many shots as that takes."
+                    },
+                    "hits": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "description": "Beat of each part from the words' start."
+                    },
+                    "parts": {
+                      "type": "string",
+                      "enum": [
+                        "build",
+                        "swap"
+                      ]
+                    },
+                    "look": {
+                      "type": "string",
+                      "enum": [
+                        "white",
+                        "yellow",
+                        "small",
+                        "name"
+                      ],
+                      "description": "white = heavy condensed white capitals with a hard red edge; yellow = the same in yellow; small = a small yellow caption; name = a handwritten orange name, for a place"
+                    },
+                    "color": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "description": "[x, y] of its middle, shares of the frame from the top left."
+                    },
+                    "size": {
+                      "type": "number",
+                      "description": "Width of the widest line, share of the frame."
+                    },
+                    "turn": {
+                      "type": "number",
+                      "description": "Degrees; -90 runs up the side."
+                    },
+                    "sub": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string"
+                        },
+                        "look": {
+                          "type": "string",
+                          "enum": [
+                            "white",
+                            "yellow",
+                            "small",
+                            "name"
+                          ]
+                        },
+                        "beat": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "text"
+                      ],
+                      "description": "A second line under it, often another language."
+                    },
+                    "behind": {
+                      "description": "The thing the words go behind in every shot they cross, or [{ \"shot\": 2, \"thing\": \"man\" }] (shots count from 0)."
+                    },
+                    "moves": {
+                      "type": "array",
+                      "description": "Later places, each reached in a quick move on its beat (from the layer's start).",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "beat": {
+                            "type": "number"
+                          },
+                          "at": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            },
+                            "description": "[x, y] of its middle, shares of the frame from the top left."
+                          },
+                          "size": {
+                            "type": "number"
+                          },
+                          "turn": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "beat"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "beat",
+                    "beats"
+                  ]
+                }
+              },
+              "layers": {
+                "type": "array",
+                "description": "Clips over the shots, on their own time; two or three may be up at once.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "clip": {
+                      "type": "string"
+                    },
+                    "as": {
+                      "type": "string",
+                      "enum": [
+                        "card",
+                        "circle",
+                        "cutout"
+                      ],
+                      "description": "card = a clip in a small frame; circle = a clip in a round frame; cutout = one thing of a clip, cut out of its scene (needs `thing`)"
+                    },
+                    "thing": {
+                      "type": "string"
+                    },
+                    "box": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "description": "[x, y, w, h] in shares of the picture, from reels_find_objects, when the words alone could mean two things."
+                    },
+                    "beat": {
+                      "type": "number",
+                      "description": "Beat of the reel it starts on."
+                    },
+                    "beats": {
+                      "type": "number",
+                      "description": "How long it stays, over as many shots as that takes."
+                    },
+                    "at": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "description": "[x, y] of its middle, shares of the frame from the top left."
+                    },
+                    "size": {
+                      "type": "number",
+                      "description": "Its width, share of the frame."
+                    },
+                    "turn": {
+                      "type": "number"
+                    },
+                    "speed": {
+                      "type": "number"
+                    },
+                    "enter": {
+                      "type": "string",
+                      "enum": [
+                        "pop",
+                        "white",
+                        "slide",
+                        "cut"
+                      ]
+                    },
+                    "leave": {
+                      "type": "string",
+                      "enum": [
+                        "drop",
+                        "pop",
+                        "cut"
+                      ]
+                    },
+                    "front": {
+                      "type": "boolean",
+                      "description": "Over the words."
+                    },
+                    "moves": {
+                      "type": "array",
+                      "description": "Later places, each reached in a quick move on its beat (from the layer's start).",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "beat": {
+                            "type": "number"
+                          },
+                          "at": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            },
+                            "description": "[x, y] of its middle, shares of the frame from the top left."
+                          },
+                          "size": {
+                            "type": "number"
+                          },
+                          "turn": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "beat"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "clip",
+                    "as",
+                    "beat",
                     "beats"
                   ]
                 }

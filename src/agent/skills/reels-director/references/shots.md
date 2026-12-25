@@ -1,56 +1,89 @@
 # The shot plan (`reels_shots_build`)
 
-The edit people replay: one shot *becomes* the next. A café sign turns into a mirror, a friend pops into the shot before his own, the beach plays on the car's screen and the camera dives in. The joins are the reel; the shots exist to feed them.
+The edit people replay. Two things carry it: one shot *becomes* the next, and **the time between joins is full**: words that land on beats behind somebody's head, a card that stays while the scenes change behind it, an effect on one person only. A plan of shots and joins alone looks half made.
 
 ## 1. Watch
 
 `reels_director_options` as always (with `find` and `seconds`). Skip the treatment and `reels_director_build`: this path has its own plan.
 
-## 2. Hunt for joins
+## 2. Hunt for things
 
-Go through the sheets and list the **things**, not the scenes: signs, mirrors, plates, wheels, screens, windows, doors, boards, lamps, vehicles, towers, people whole from head to foot. Then pair them:
+List the **things** in the sheets, not the scenes: signs, mirrors, plates, wheels, gauges, screens, windows, boards, vehicles, towers, people whole from head to foot. Then decide what each is for:
 
 | Join | What the footage must have |
 |---|---|
-| `match-zoom` | two things of one shape or kind in two shots: sign → mirror, plate → wheel, toy → the real one, face → face. The strongest join: hook with it |
-| `pop-in` | one whole thing in the next shot, clear of others: a person walking, a car, a statue |
-| `out-of` | a flat face in the next shot (sign, mirror, phone, car screen, window): the shot before turns out to play inside it |
-| `into` | a flat face in the shot before: the next shot already plays there and the camera dives in |
-| `card` | a next shot with an empty upper corner (sky, wall): the card sits there for its beats, never over a face. A rest between two big joins |
-| `cut` | anything; carries the fast runs |
+| `match-zoom` | two things of one shape **seen from the same side**: round sign → round mirror, toy → the real one. A wheel from the front and one from the side do not match. Hook with it |
+| `pop-in` | one whole thing in the next shot, clear of the picture's sides: a person walking, a car. It comes in over the words |
+| `out-of` | a flat face in the next shot (sign, mirror, screen, window): the shot before turns out to play inside it |
+| `into` | a flat face in the shot before: the camera dives through it |
+| `card` | the last shot stays as a small card, over later shots too when `beats` is longer than this one |
+| `whip` | anything; best out of a moving shot, with `ramp: "in"` on this one |
+| `cut` | anything; carries the fast runs. After a `black` shot only `cut` or `pop-in` work |
 
-Check every candidate with one `reels_find_objects` call (up to 24 moments), at the second where the thing is biggest and stillest. Name it as anyone would, with what sets it apart: "round sign", "man in blue shirt". Drop what is not found, cut by the frame edge, or half hidden: a cut-out of half a person looks like a mistake.
+A person who stays in one place for four beats is for words behind them and effects on or round them. Check every thing with one `reels_find_objects` call (up to 24 moments), at the second where it is biggest and stillest. Say what sets it apart ("man in plaid shirt", not "man" when there are three). Drop what is not found, or cut by the left or right edge.
 
 ## 3. Plan
 
-- **Length**: 12-20 s, 9-16 shots. Beats are the song's; most shots 1-3 beats, one or two of 4-5 where a join needs room or a face deserves it.
-- **Two shots out of three arrive with a join that is not a cut**, and never the same kind twice running. Runs of 1-beat cuts go between the big ones, so they land.
-- **First second**: movement or a flash on beat 0, then the best join by second 2.
-- **Drop**: the biggest join ends on it.
-- **End** on people, lit, 3-5 beats, arriving with a pop-in. Never a dark or empty shot.
-- **Accents** land on beats, on about half the shots, one or two each: `negative`, `red` and `outline` on beat 0 hide a hard cut; `punch` and `shake` mark a snare in the middle; `glitch` once or twice. Do not flash faces in the last shot after its start.
-- **Words**: one to three in the whole reel, one to three words each. `poster` with `behind` puts one huge word behind a person or a tower: at `params.y` 0.25-0.35 the head overlaps the letters' feet and the word still reads. No captions over the joins.
-- **Dark club shots**: 1-2 beats each, at a lit second from the log, at most three in a row: a strobe leaves a longer one black half the time.
-- `flip` turns a shot so two matched things face one way (never with readable text in it). `look` only if asked. `sfx` stays `auto`.
+**The shape** (24-32 s with a song; for a shorter reel cut the body, keep the rest):
+
+1. `intro`, about 20 beats: the best match zoom by second 2, a pop-in, words from beat 5 on, one held shot (4 beats) with words behind the person, grey on them and `liquid` round them, `paint` for its last half beat.
+2. `title`: `{ "clip": "black", "beats": 4 }`: who, then where. The last line holds over the first shot of the drop.
+3. `drop`: the place, the vehicle, the biggest picture. Leave `musicStart` out: the song is started so its lift falls here.
+4. `body`, 16-20 beats: a join every second or third shot, one card that stays over three shots, one thing cut out over another scene.
+5. `burst`: 6-8 shots of 0.5 beat, the brightest pictures, no words, no layers.
+6. The last shot: people, lit, 4 beats, `ramp: "slow"`. Then `end`: `black`, 3 beats, one line.
+
+**Something new every beat or two.** Never three beats without a cut, a word, a layer, a move or an accent; the build names the gaps.
+
+**Words** (`words`: 8-13 lines, on beats of the reel, free of the shots)
+- One to three words each, written for these people and this trip. Facts only from the user's story or the picture.
+- `|` splits a line into parts that land on `hits`: `"PAR|TY"`, `"READY |FOR THIS"` (keep the space). `parts: "swap"` replaces instead of adding.
+- `look`: `white` (the shout), `yellow` (the second voice: Hindi if the user or the song speaks it), `small` (a caption at y 0.84), `name` (the place). `sub` puts a second language under the line.
+- `behind` a thing: put the line where the head covers its lower half (the head's top edge, `at` y a little above it). A word nobody's head touches is simply in the sky: still good.
+- Hold one word over two or three shots and `moves` it to a free place on each cut.
+- **Big.** A shout is 0.85-0.95 of the frame wide (`size`), a second voice 0.7-0.8, only `small` lines less. Instagram's buttons sit at the right side below y 0.55: a line that touches them moves up, it does not shrink.
+- White is lost on a white wall or a bright sky: use `yellow` there, or land it on the dark part.
+- Never over a face: place it with `at` in the sky, a wall, the road.
+
+**Layers** (`layers`: 2-4)
+- `card`: friends' faces, `size` 0.5-0.65, over 2-3 calm shots (palms, pool, sea), with a small move on each cut.
+- `circle`: 0.35-0.45, in a corner. `cutout`: a whole person over another scene, `enter: "white"`.
+- Keep a layer off the subject of the shot under it, and off the burst.
+
+**Accents**: a hit on beat 0 hides a hard cut (`negative`, `outline`, `ink`, `paint`); `shake` and `punch` mark a snare; `glitch` with `on` tears one person only. States last: `grey` for 1-2 beats at a start then colour; `grey` `on` with `liquid` `around` the same thing; `spin` and `recolour` `on` a round sign or gauge. One shot can aim at one thing.
+
+**Speed**: `ramp` `in` after a whip or cut, `out` before one, `slow` on the best action, `stutter` on a gesture. Cameras move by themselves; set `camera` only to go against the last shot.
+
+**Do not**: show a moment twice, use a clip more than twice, put club shots over a beat long, flash the last faces, flip readable text. `look` stays out unless the user asks: the default is one contrast on every shot. `sfx` stays `auto`.
 
 ```json
 { "ratio": "9:16", "music": "<assetId>", "shots": [
-  { "clip": "#5@0.1", "beats": 2, "accents": [{ "type": "negative", "beat": 0 }, { "type": "punch", "beat": 1 }] },
-  { "clip": "#12@0.1", "beats": 3, "join": { "type": "match-zoom", "from": "round sign", "to": "round mirror" } },
-  { "clip": "#3@3", "beats": 4, "join": { "type": "pop-in", "to": "man", "beats": 1.5 }, "text": { "text": "GOA", "style": "poster", "params": { "y": 0.3 }, "behind": "man" } },
-  { "clip": "#11@8", "beats": 5, "join": { "type": "out-of", "to": "car touchscreen display", "beats": 2 } },
-  { "clip": "#7@4", "beats": 2, "join": { "type": "into", "from": "car touchscreen display", "beats": 2 }, "accents": [{ "type": "shake", "beat": 0 }] }
+  { "clip": "#5@0.1", "beats": 3, "part": "intro", "accents": [{ "type": "grey", "beat": 0, "beats": 1.2 }] },
+  { "clip": "#12@0.1", "beats": 4, "join": { "type": "match-zoom", "from": "round sign", "to": "round mirror" }, "accents": [{ "type": "ink", "beat": 2 }, { "type": "grey", "beat": 2, "beats": 2 }] },
+  { "clip": "#3@3", "beats": 4, "join": { "type": "pop-in", "to": "man" }, "accents": [{ "type": "glitch", "beat": 2, "beats": 1.5, "on": "man" }] },
+  { "clip": "#24@18", "beats": 4, "join": { "type": "whip" }, "accents": [{ "type": "grey", "beat": 0, "beats": 3.4, "on": "man in plaid shirt" }, { "type": "liquid", "beat": 1, "beats": 2.4, "around": "man in plaid shirt" }, { "type": "paint", "beat": 3.4, "beats": 0.6 }] },
+  { "clip": "black", "beats": 4, "part": "title" },
+  { "clip": "#26@13.6", "beats": 2, "part": "drop", "accents": [{ "type": "shake", "beat": 0 }] }
+], "words": [
+  { "text": "READY |FOR THIS", "beat": 5, "beats": 2.5, "hits": [0, 0.5], "at": [0.5, 0.66], "sub": { "text": "तैयार हो?", "beat": 1 } },
+  { "text": "गोवा", "look": "yellow", "beat": 7.5, "beats": 3.5, "at": [0.5, 0.29], "behind": "man" },
+  { "text": "PAR|TY", "beat": 11.5, "beats": 3, "at": [0.5, 0.24], "behind": "man in plaid shirt" },
+  { "text": "WELCOME TO", "beat": 15, "beats": 4, "at": [0.5, 0.42], "sub": { "text": "Goa", "look": "name", "beat": 1 } }
+], "layers": [
+  { "clip": "#12@4.5", "as": "card", "beat": 25, "beats": 5, "at": [0.5, 0.42], "size": 0.6, "leave": "drop", "moves": [{ "beat": 2, "at": [0.42, 0.38] }] }
 ] }
 ```
 
-The seconds in `clip` are what shows on the shot's first beat; a pop-in also uses the second before it, `out-of` and `card` the seconds after the last shot's end, so leave footage on both sides.
+Beats in `words` and `layers` count from the reel's start: add up the shots before writing them. Beats in `accents` count from their shot's start, in `moves` from their layer's.
+
+The seconds in `clip` are what shows on the shot's first beat; a pop-in, a whip and `into` also use the footage before it, `out-of`, `card` and a whip the seconds after the last shot's end, so leave footage on both sides.
 
 ## 4. Build, look, fix
 
-`reels_shots_build` returns frames round every join. When it answers `building`, call it again at once with the same plan. Look for: the wrong thing cut out (name it better, or pass its `box`), two things that do not meet, a word nobody can read, a black frame, the same moment twice, a note that a join became a hard cut (choose another thing or another join). Send the whole plan back with the fixes, at most twice.
+`reels_shots_build` returns frames of every shot, join, line and layer. When it answers `building`, call it again at once with the same plan. Read the notes first: each names what to change. Then look for the wrong thing cut out (name it better, or pass its `box`), words over a face or not readable, a layer over the subject, a dark frame. Send the whole plan back with the fixes, at most twice.
 
 Later changes: call `reels_shots_build` with no plan to get the reel's plan, change it, send it back. The `reels_director_*` tools do not know these reels.
 
 ## 5. Report
 
-The reel in one line, its length and song. If the footage was short of joins, name one or two shots to film next time ("something round close up, then the wheel"; "hold the phone still while a friend walks through the whole frame").
+The reel in one line, its length and song. If the footage was short of joins, name one or two shots to film next time ("something round close up, then the wheel from the same side"; "hold the phone still while a friend walks through the whole frame").

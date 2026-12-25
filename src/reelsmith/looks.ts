@@ -31,6 +31,18 @@ export const REEL_LOOKS: ReelLook[] = [
     ],
   },
   {
+    // RS-1326: the default of a shot plan: hard joins between a white wall, a club and a beach need one contrast more than a tint
+    id: 'travel-punch', name: 'Travel punch', mood: 'fast edits, trips, friends, city', keepsColour: true,
+    description: 'Deep blacks, crisp detail, full colours with a little teal in the shadows, and a strong vignette on every shot.',
+    steps: [
+      // gentle blacks: 0.05 with a darker middle lost the club shots and every shirt in shadow (Goa, 2026-12-26)
+      { assetId: 'builtin:look-teal-orange', overrides: { intensity: 0.2, contrast: 1.05, keep: 1 } },
+      { assetId: 'builtin:fx-levels', overrides: { inBlack: 0.02, inWhite: 0.95, gamma: 1.08 } },
+      { assetId: 'builtin:fx-clarity', overrides: { amount: 0.2 } },
+      { assetId: 'builtin:fx-soft-vignette', overrides: { strength: 0.5, size: 0.45 } },
+    ],
+  },
+  {
     id: 'golden-hour', name: 'Golden hour', mood: 'warm, sunset, calm, couples',
     description: 'Warm sunset grade with a soft pro-mist glow, drifting light leaks and a light vignette.',
     avoid: 'Blue-sky daylight and green landscapes (they go muddy orange); suits footage already warm or at sunset.',

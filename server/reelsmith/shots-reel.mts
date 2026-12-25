@@ -1,8 +1,10 @@
 // RS-1320: a shot plan (shared/reelsmith/shotPlan.ts) built and exported headlessly, through the app's own steps.
 //   node --import tsx server/reelsmith/shots-reel.mts <clips folder> <song file> <plan.json> <out.mp4>
 // Clips are "#n@seconds", numbered in the folder's sorted order (videos and photos). RS_WORK keeps the masks between runs.
+import { encodeForInstagram } from './instagramEncode.ts';
+import { REEL_PRESETS } from '../../shared/reelsmith/instagramPreset.ts';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, extname, join, resolve } from 'node:path';
 import { ffprobeBin } from '../media-binaries.ts';
@@ -52,13 +54,20 @@ const song = { id: 'song', name: basename(songFile), kind: 'audio', src: `/media
 const fileOf = (src: string) => join(media, decodeURIComponent(src.replace('/media/uploads/', '')));
 const upload = (name: string) => `/media/uploads/${encodeURIComponent(name)}`;
 
-const raw = JSON.parse(readFileSync(resolve(planArg), 'utf8')) as { shots: Array<{ clip: string }> };
-for (const s of raw.shots) s.clip = s.clip.replace(/^#(\d+)/, 'clip$1');
+const raw = JSON.parse(readFileSync(resolve(planArg), 'utf8')) as { shots: Array<{ clip: string }>; layers?: Array<{ clip: string }> };
+for (const s of [...raw.shots, ...(raw.layers ?? [])]) s.clip = s.clip.replace(/^#(\d+)/, 'clip$1');
 const parsed = parseShotPlan({ ...raw, music: 'song' });
 if (!parsed.ok) throw new Error(parsed.errors.join('; '));
 lap(`${assets.length} clips read`);
 const built = await buildShots({
-  clipFeatures: (a, fps) => extractClipFeatures(fileOf(a.src), a.id, fps, { maxSec: 90 }),
+  // read once per clip and kept with the masks: it was 47 s of every run
+  clipFeatures: async (a, fps) => {
+    const kept = `${fileOf(a.src)}.features-${fps}.json`;
+    if (existsSync(kept)) return JSON.parse(readFileSync(kept, 'utf8'));
+    const got = await extractClipFeatures(fileOf(a.src), a.id, fps, { maxSec: 90 });
+    writeFileSync(kept, JSON.stringify(got));
+    return got;
+  },
   musicGrid: async (a) => {
     const pcm = await decodeMono(fileOf(a.src));
     const structure = cachedStructure(fileOf(a.src));
@@ -83,10 +92,14 @@ const matte = async (_url: string, init: RequestInit) => {
   return { ok: true, json: async () => ('error' in r ? { available: false } : { available: true, src: upload(r.name) }) };
 };
 const state = await withPersonMattes({ ...tl, assets: doc.assets }, matte), project = await withPersonMattes(doc, matte);
+const unlevelled = `${resolve(outArg)}.raw.mp4`;
 const submission = await acceptExportSubmission({ state, project, timelineId: tl.id, format: 'video', codec: 'h264', resolution: process.env.RS_RES ?? '1080p' } as never);
 try {
   const p = submission.plan;
-  await withExportPermit(async () => renderTimeline({ state: p.state, project: p.project, timelineId: p.timelineId, outputLocation: resolve(outArg), codec: p.media.codec, frameRange: p.frameRange, scale: p.scale, videoBitrate: p.videoBitrate, ...(await h264RenderOptions(p.media.codec, { preferSpeed: true })) }));
+  await withExportPermit(async () => renderTimeline({ state: p.state, project: p.project, timelineId: p.timelineId, outputLocation: unlevelled, codec: p.media.codec, frameRange: p.frameRange, scale: p.scale, videoBitrate: p.videoBitrate, ...(await h264RenderOptions(p.media.codec, { preferSpeed: true })) }));
+  // the app's Instagram export levels the sound the same way (a mastered song alone is ~4 dB over Instagram's -14 LUFS)
+  await encodeForInstagram(unlevelled, resolve(outArg), Object.values(REEL_PRESETS)[0]!, { copyVideo: true });
+  rmSync(unlevelled, { force: true });
 } finally { await submission.cleanup(); }
 lap(`exported ${resolve(outArg)}`);
 process.exit(0);

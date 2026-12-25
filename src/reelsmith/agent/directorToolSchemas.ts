@@ -1,9 +1,13 @@
 // Director tool schemas (RS-1201 and on), spread into REELS_TOOL_SCHEMAS at their old position. Executors: ./reelsTools.ts.
 import type { AgentToolSchema } from '../../agent/tool-schema';
-import { ACCENT_TYPES, ACCENTS, CAMERAS, JOIN_TYPES, JOINS } from '../../../shared/reelsmith/shotPlan';
+import { ACCENT_TYPES, ACCENTS, CAMERAS, ENTERS, JOIN_TYPES, JOINS, LAYER_KINDS, LEAVES, PARTS, RAMP_TYPES, RAMPS, WORD_LOOKS } from '../../../shared/reelsmith/shotPlan';
 import { VOICES } from '../../../shared/reelsmith/voiceScript';
 
 const box = { type: 'array', items: { type: 'number' }, description: '[x, y, w, h] in shares of the picture, from reels_find_objects, when the words alone could mean two things.' };
+const list = (o: Record<string, string>) => Object.entries(o).map(([k, v]) => `${k} = ${v}`).join('; ');
+const spot = { type: 'array', items: { type: 'number' }, description: '[x, y] of its middle, shares of the frame from the top left.' };
+const moves = { type: 'array', description: 'Later places, each reached in a quick move on its beat (from the layer\'s start).', items: { type: 'object', properties: { beat: { type: 'number' }, at: spot, size: { type: 'number' }, turn: { type: 'number' } }, required: ['beat'] } };
+const reelTime = { beat: { type: 'number', description: 'Beat of the reel it starts on.' }, beats: { type: 'number', description: 'How long it stays, over as many shots as that takes.' } };
 
 export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
   {
@@ -18,8 +22,8 @@ export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
   {
     name: 'reels_shots_build',
     description: [
-      'Build a reel from a shot plan as one undo step: shots back to back on the beat, each with how it joins the one before.',
-      `Joins: ${Object.entries(JOINS).map(([k, v]) => `${k} = ${v}`).join(' ')} Accents land on a beat: ${Object.entries(ACCENTS).map(([k, v]) => `${k} = ${v}`).join('; ')}.`,
+      'Build a reel from a shot plan as one undo step: shots back to back on the beat, each with how it joins the one before; words and layers on their own beats over them (references/shots.md first).',
+      `Joins: ${Object.entries(JOINS).map(([k, v]) => `${k} = ${v}`).join(' ')} Accents land on a beat, on the whole picture, \`on\` one thing or \`around\` it: ${list(ACCENTS)}. Ramps: ${list(RAMPS)}.`,
       'Returns frames of every join and shot. It may answer `building` while it follows the things named: call it again at once with the same plan.',
       'To change the reel, send the whole plan again with the change (finished work is kept). With no plan it returns the plan of the reel on the timeline.',
     ].join(' '),
@@ -27,14 +31,25 @@ export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
       replaceTimeline: { type: 'boolean', description: 'True once the user has agreed to replace a timeline that is not one of these reels.' },
       plan: { type: 'object', properties: {
         ratio: { type: 'string', description: '9:16 (default), 4:5, 1:1 or 16:9.' }, music: { type: 'string', description: 'Song assetId.' },
-        musicStart: { description: "A second of the song, 'firstDownbeat' or 'fromStart'." }, look: { type: 'string', description: 'A look id, only when the user asks for one.' }, sfx: { type: 'string', enum: ['auto', 'subtle', 'off'] },
+        musicStart: { description: "Leave out: with a shot of part drop, the song is started so its lift falls there. Else a second of the song, 'firstDownbeat' or 'fromStart'." }, look: { type: 'string', description: 'A look id, only when the user asks for one (default: one contrast and vignette on every shot).' }, sfx: { type: 'string', enum: ['auto', 'subtle', 'off'] },
         shots: { type: 'array', items: { type: 'object', properties: {
-          clip: { type: 'string', description: '"#5@0.5": the clip and the source second shown on the shot\'s first beat.' }, beats: { type: 'number' }, speed: { type: 'number' }, camera: { type: 'string', enum: [...CAMERAS] },
+          clip: { type: 'string', description: '"#5@0.5": the clip and the source second shown on the shot\'s first beat; "black" for a title pause or end card.' }, beats: { type: 'number' }, part: { type: 'string', enum: [...PARTS] }, speed: { type: 'number' }, ramp: { type: 'string', enum: [...RAMP_TYPES] }, camera: { type: 'string', enum: [...CAMERAS] },
           flip: { type: 'boolean', description: 'Mirror the shot, so two matched things face the same way (never with readable text in it).' },
-          join: { type: 'object', properties: { type: { type: 'string', enum: [...JOIN_TYPES] }, from: { type: 'string', description: 'The thing in the shot before.' }, to: { type: 'string', description: 'The thing in this shot.' }, fromBox: box, toBox: box, beats: { type: 'number', description: 'Beats it takes (defaults: match-zoom 0.75, pop-in 1, out-of and into 1.5, card 3).' } }, required: ['type'] },
-          accents: { type: 'array', items: { type: 'object', properties: { type: { type: 'string', enum: [...ACCENT_TYPES] }, beat: { type: 'number' } }, required: ['type', 'beat'] } },
-          text: { type: 'object', properties: { text: { type: 'string' }, style: { type: 'string', description: 'poster (one huge word across the frame) or a text style id: slam, punch-caps, big-title, pop-words...' }, params: { type: 'object', additionalProperties: {} }, behind: { type: 'string', description: 'A thing of this shot the words go behind.' } }, required: ['text', 'style'] },
+          join: { type: 'object', properties: { type: { type: 'string', enum: [...JOIN_TYPES] }, from: { type: 'string', description: 'The thing in the shot before.' }, to: { type: 'string', description: 'The thing in this shot.' }, fromBox: box, toBox: box, beats: { type: 'number', description: 'Beats it takes (defaults: match-zoom 0.85, pop-in 1, out-of and into 1.5, card 3; a card may outlast its shot).' }, at: spot, size: { type: 'number', description: 'card: its width, share of the frame.' }, moves }, required: ['type'] },
+          accents: { type: 'array', items: { type: 'object', properties: { type: { type: 'string', enum: [...ACCENT_TYPES] }, beat: { type: 'number', description: 'From the shot\'s start.' }, beats: { type: 'number', description: 'How long it lasts.' }, on: { type: 'string', description: 'Only on this thing of the shot.' }, around: { type: 'string', description: 'On everything but this thing.' } }, required: ['type', 'beat'] } },
+          text: { type: 'object', description: 'A line in one of the caption styles, tied to this shot; prefer `words`.', properties: { text: { type: 'string' }, style: { type: 'string', description: 'poster (one huge word across the frame) or a text style id: slam, punch-caps, big-title, pop-words...' }, params: { type: 'object', additionalProperties: {} }, behind: { type: 'string', description: 'A thing of this shot the words go behind.' } }, required: ['text', 'style'] },
         }, required: ['clip', 'beats'] } },
+        words: { type: 'array', description: 'Words on their own layer, free of the shots.', items: { type: 'object', properties: {
+          text: { type: 'string', description: '"|" splits it into parts that land one after another: "PAR|TY".' }, ...reelTime,
+          hits: { type: 'array', items: { type: 'number' }, description: 'Beat of each part from the words\' start.' }, parts: { type: 'string', enum: ['build', 'swap'] },
+          look: { type: 'string', enum: Object.keys(WORD_LOOKS), description: list(WORD_LOOKS) }, color: { type: 'string' }, at: spot, size: { type: 'number', description: 'Width of the widest line, share of the frame.' }, turn: { type: 'number', description: 'Degrees; -90 runs up the side.' },
+          sub: { type: 'object', properties: { text: { type: 'string' }, look: { type: 'string', enum: Object.keys(WORD_LOOKS) }, beat: { type: 'number' } }, required: ['text'], description: 'A second line under it, often another language.' },
+          behind: { description: 'The thing the words go behind in every shot they cross, or [{ "shot": 2, "thing": "man" }] (shots count from 0).' }, moves,
+        }, required: ['text', 'beat', 'beats'] } },
+        layers: { type: 'array', description: 'Clips over the shots, on their own time; two or three may be up at once.', items: { type: 'object', properties: {
+          clip: { type: 'string' }, as: { type: 'string', enum: Object.keys(LAYER_KINDS), description: list(LAYER_KINDS) }, thing: { type: 'string' }, box, ...reelTime, at: spot, size: { type: 'number', description: 'Its width, share of the frame.' }, turn: { type: 'number' }, speed: { type: 'number' },
+          enter: { type: 'string', enum: [...ENTERS] }, leave: { type: 'string', enum: [...LEAVES] }, front: { type: 'boolean', description: 'Over the words.' }, moves,
+        }, required: ['clip', 'as', 'beat', 'beats'] } },
       }, required: ['shots'] },
     } },
   },

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { ffmpegBin } from '../media-binaries.ts';
 import { HDR_TO_SDR_FILTERS, probeVideo } from '../media-normalization.ts';
 import { CHUNK, CHUNK_COLS, CHUNK_ROWS, matteChunkName, matteFrameCount, matteIndexName, matteRate, matteTileSize, MATTE_RULE, type PersonMatteMeta } from '../../shared/reelsmith/personMatte.ts';
-import type { ObjectBox, ObjectModelStatus, ObjectTrack, ObjectTrackRequest } from '../../shared/reelsmith/objectTrack.ts';
+import { outlineOf, type ObjectBox, type ObjectModelStatus, type ObjectTrack, type ObjectTrackRequest } from '../../shared/reelsmith/objectTrack.ts';
 import { loadSharp } from './depthMap.ts';
 import { runModel, withModelLock } from './modelRun.ts';
 import { chunkAtlas } from './personMatte.ts';
@@ -20,7 +20,7 @@ import { findUv } from './songStructure.ts';
 export const OBJECT_PACKAGES = ['torch==2.16.0', 'torchvision==0.29.2', 'transformers==5.27.1', 'pillow', 'numpy', 'scipy'];
 const MODEL = 'grounding-dino-base + sam2.1-hiera-base-plus';
 /** Bumped when the way masks are made changes, so saved ones are made again. */
-const RULE = 3;
+const RULE = 4;
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'objectMatte.py');
 /** A join needs a second or two of an object, never a whole clip. */
 export const MAX_TRACK_SEC = 8;
@@ -69,7 +69,7 @@ export function installObjectModel(d = objectModelDirs()): Promise<void> {
 }
 
 export interface TrackAsk { phrase: string; fromSec: number; toSec: number; rate: number; box?: ObjectBox; atSec?: number }
-interface Raw { missing?: boolean; score: number; fill?: number; boxes?: Array<ObjectBox | null>; error?: string }
+interface Raw { seed?: number; missing?: boolean; score: number; fill?: number; boxes?: Array<ObjectBox | null>; error?: string }
 interface Saved { track: Omit<ObjectTrack, 'src'>; sourceSize: number; sourceMtimeMs: number }
 
 type Infer = (requests: object[]) => Promise<Raw[]>;
@@ -148,7 +148,8 @@ export async function objectTracksFor(file: string, asks: TrackAsk[], outputDir 
         await rename(temp, to);
       }));
       const meta: PersonMatteMeta = { version: 1, rule: MATTE_RULE, rate: j.rate, frames: j.frames, tileWidth, tileHeight, cols: CHUNK_COLS, rows: CHUNK_ROWS, chunks, sourceSize: source.size, sourceMtimeMs: Math.round(source.mtimeMs) };
-      const track = { phrase: j.phrase, rate: j.rate, fromFrame: j.first, boxes: r.boxes, score: r.score, fill: r.fill ?? 0.78 };
+      const shown = r.boxes[r.seed ?? 0] ? r.seed ?? 0 : r.boxes.findIndex(Boolean);
+      const track = { phrase: j.phrase, rate: j.rate, fromFrame: j.first, boxes: r.boxes, score: r.score, fill: r.fill ?? 0.78, outline: outlineOf(mask(j.first + shown), tileWidth, tileHeight, r.boxes[shown]!) };
       await writeFile(j.track, JSON.stringify({ track, sourceSize: source.size, sourceMtimeMs: Math.round(source.mtimeMs) } satisfies Saved));
       await writeFile(j.index, JSON.stringify(meta));
       out[i] = { ...track, name: j.name, cached: false };

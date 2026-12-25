@@ -3,7 +3,7 @@
 import type { ObjectBox } from '../../../shared/reelsmith/objectTrack';
 import type { Keyframe } from '../../editor/types';
 
-export interface Pose { s: number; x: number; y: number }
+export interface Pose { s: number; x: number; y: number; /** degrees, clockwise, about the canvas middle moved by x and y */ r?: number }
 export interface Rect { x: number; y: number; w: number; h: number }
 /** the picture's size on the canvas at scale 1 (contain fit), and whether it is mirrored */
 export interface Picture { w: number; h: number; flip?: boolean }
@@ -127,9 +127,30 @@ export function thin(values: number[], tol: number): Keyframe[] {
 }
 
 /** Per-frame poses as the item's keyframes. */
-export function poseKeyframes(f: Frame, poses: Pose[], flip?: boolean): Record<'x' | 'y' | 'scaleX' | 'scaleY', Keyframe[]> {
+export function poseKeyframes(f: Frame, poses: Pose[], flip?: boolean, opacity?: number[]): Record<'x' | 'y' | 'scaleX' | 'scaleY', Keyframe[]> & { rotation?: Keyframe[]; opacity?: Keyframe[] } {
   return {
     x: thin(poses.map((p) => (p.x / f.W) * 100), 0.02), y: thin(poses.map((p) => (p.y / f.H) * 100), 0.02),
     scaleX: thin(poses.map((p) => (flip ? -p.s : p.s)), 0.0008), scaleY: thin(poses.map((p) => p.s), 0.0008),
+    ...(opacity ? { opacity: thin(opacity, 0.01) } : {}),
+    ...(poses.some((p) => p.r) ? { rotation: thin(poses.map((p) => p.r ?? 0), 0.1) } : {}),
   };
+}
+
+/** A pose turned by `deg` about a canvas point, so the thing there spins in place. */
+export function turnedAbout(f: Frame, pose: Pose, cx: number, cy: number, deg: number): Pose {
+  const a = (deg * Math.PI) / 180, qx = cx - f.W / 2, qy = cy - f.H / 2, dx = pose.x - qx, dy = pose.y - qy;
+  return { s: pose.s, x: qx + dx * Math.cos(a) - dy * Math.sin(a), y: qy + dx * Math.sin(a) + dy * Math.cos(a), r: (pose.r ?? 0) + deg };
+}
+
+/** Where a layer is: its middle (shares of the frame), its width as a share of the frame's, its turn. */
+export interface Place { x: number; y: number; size: number; turn: number }
+/** The place at a frame, moved on from the first by quick moves that start on their own frames. */
+export function placeAt(first: Place, moves: ReadonlyArray<{ frame: number; to: Partial<Place> }>, frame: number, quick: number): Place {
+  let at = first;
+  for (const m of moves) {
+    if (frame < m.frame) break;
+    const t = easeOut(clamp((frame - m.frame + 1) / quick, 0, 1)), to = { ...at, ...m.to };
+    at = { x: lerp(at.x, to.x, t), y: lerp(at.y, to.y, t), size: zoomLerp(at.size, to.size, t), turn: lerp(at.turn, to.turn, t) };
+  }
+  return at;
 }

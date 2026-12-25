@@ -17,6 +17,53 @@ export interface ObjectTrack {
   score: number;
   /** share of its box the object covers: about 1 for a screen, 0.78 for a round sign */
   fill: number;
+  /** RS-1327: its silhouette where it was found: OUTLINE x OUTLINE cells of its box, "1" where it is */
+  outline?: string;
+}
+export const OUTLINE = 24;
+
+/** The silhouette of a mask inside a box (shares of the mask). */
+export function outlineOf(mask: Uint8Array, width: number, height: number, b: ObjectBox): string {
+  let out = '';
+  for (let r = 0; r < OUTLINE; r += 1) for (let c = 0; c < OUTLINE; c += 1) {
+    const x = Math.min(width - 1, Math.floor((b[0] + ((c + 0.5) / OUTLINE) * b[2]) * width)), y = Math.min(height - 1, Math.floor((b[1] + ((r + 0.5) / OUTLINE) * b[3]) * height));
+    out += mask[y * width + x]! > 127 ? '1' : '0';
+  }
+  return out;
+}
+
+/** A silhouette's outer shape, gaps and all closed (its convex hull): a mirror is often masked as a thin, broken rim without the people in it. */
+function filled(outline: string): string {
+  const N = OUTLINE, pts: Array<[number, number]> = [];
+  for (let c = 0; c < N; c += 1) for (let r = 0; r < N; r += 1) if (outline[r * N + c] === '1') pts.push([c, r]);
+  if (pts.length < 3) return outline;
+  const side = (a: number[], b: number[], x: number, y: number) => (b[0]! - a[0]!) * (y - a[1]!) - (b[1]! - a[1]!) * (x - a[0]!);
+  const chain = (list: typeof pts) => { const out: typeof pts = []; for (const p of list) { while (out.length > 1 && side(out.at(-2)!, out.at(-1)!, p[0], p[1]) <= 0) out.pop(); out.push(p); } return out.slice(0, -1); };
+  const hull = [...chain(pts), ...chain([...pts].reverse())];
+  return Array.from(outline, (_, i) => (hull.every((a, k) => side(a, hull[(k + 1) % hull.length]!, i % N, Math.floor(i / N)) >= 0) ? '1' : '0')).join('');
+}
+
+/**
+ * How alike two silhouettes are once brought to one size about one middle (0..1, overlap over union). `aspect`: width
+ * over height of each thing as seen. A round sign on a round mirror is over 0.9; a wheel from the front on one from the side 0.4.
+ */
+export function outlineLikeness(p: { outline: string; aspect: number; flip?: boolean }, q: { outline: string; aspect: number; flip?: boolean }): number {
+  const a = { ...p, outline: filled(p.outline) }, b = { ...q, outline: filled(q.outline) };
+  const share = (o: string) => Math.max(0.05, [...o].filter((v) => v === '1').length / o.length);
+  // half width and height of each box when its silhouette has area 1
+  const half = (t: typeof a) => { const h = Math.sqrt(1 / (share(t.outline) * t.aspect)); return [(h * t.aspect) / 2, h / 2] as const; };
+  const ha = half(a), hb = half(b), W = Math.max(ha[0], hb[0]), H = Math.max(ha[1], hb[1]), N = 48;
+  const on = (t: typeof a, h: readonly [number, number], x: number, y: number) => {
+    const u = ((t.flip ? -x : x) / h[0] + 1) / 2, v = (y / h[1] + 1) / 2;
+    return u >= 0 && u < 1 && v >= 0 && v < 1 && t.outline[Math.floor(v * OUTLINE) * OUTLINE + Math.floor(u * OUTLINE)] === '1';
+  };
+  let both = 0, any = 0;
+  for (let i = 0; i < N; i += 1) for (let j = 0; j < N; j += 1) {
+    const x = ((i + 0.5) / N * 2 - 1) * W, y = ((j + 0.5) / N * 2 - 1) * H, inA = on(a, ha, x, y), inB = on(b, hb, x, y);
+    if (inA && inB) both += 1;
+    if (inA || inB) any += 1;
+  }
+  return any ? both / any : 0;
 }
 
 export interface ObjectTrackRequest { src: string; phrase: string; fromSec: number; toSec: number; rate: number; box?: ObjectBox; atSec?: number }

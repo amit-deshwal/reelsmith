@@ -26,6 +26,12 @@ assert.match((await call('reels_shots_build', { plan: { shots: [{ clip: '#7', be
 assert.match((await call('reels_shots_build', { plan: { shots: [{ clip: '#1', beats: 2 }] } }, [{ id: 'x' }])).error, /already has items/);
 assert.match((await call('reels_shots_build', { plan: { music: 'nope', shots: [{ clip: '#1', beats: 2 }] } })).error, /unknown music/);
 assert.match((await call('reels_shots_build', { plan: { shots: [{ clip: '#1', beats: 2 }, { clip: '#2', beats: 2, join: { type: 'pop-in', to: 'man' } }] } })).error, /not installed/);
+// layers name clips too; a thing in any part of the plan needs the model; a black shot is no clip
+const planOf = (more: object, shot: object = {}) => call('reels_shots_build', { plan: { shots: [{ clip: '#1', beats: 2, ...shot }, { clip: 'black', beats: 2 }], ...more } });
+assert.match((await planOf({ layers: [{ clip: '#7', as: 'card', beat: 0, beats: 2 }] })).error, /no clip #7/);
+assert.match((await planOf({ layers: [{ clip: '#2', as: 'cutout', thing: 'man', beat: 0, beats: 2 }] })).error, /not installed/);
+assert.match((await planOf({ words: [{ text: 'GOA', beat: 0, beats: 2, behind: 'man' }] })).error, /not installed/);
+assert.match((await planOf({}, { accents: [{ type: 'grey', beat: 0, beats: 1, on: 'man' }] })).error, /not installed/);
 const saved = { version: 2, shots: [] };
 assert.deepEqual((await call('reels_shots_build', {}, [{ id: 'bg', props: { rsShotPlan: saved } }])).plan, saved);
 // the clips are read after the timeline takes the footage's rate, so their lengths are in its frames

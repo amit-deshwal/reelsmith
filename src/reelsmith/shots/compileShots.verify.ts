@@ -4,15 +4,15 @@ import type { Shot, ShotPlan } from '../../../shared/reelsmith/shotPlan';
 import type { AssemblyClip } from '../assembler/types';
 import { objectMatteSrcOf } from '../personMattes';
 import { compileShots, withShotCutouts } from './compileShots';
-import { layoutShots, needKey, type Tracks } from './layoutShots';
+import { layoutShots, needKey, sourceFrame, type Tracks } from './layoutShots';
 
 const f = { W: 1080, H: 1920 }, fps = 30;
 const clip = (id: string, sec = 20, kind = 'video') => ({ assetId: id, name: `${id}.mov`, src: `/m/${id}`, kind, width: 1080, height: 1920, durationInFrames: sec * fps } as AssemblyClip);
 const clips = [clip('a'), clip('b'), clip('c', 1), clip('p', 5, 'image')];
-const plan = (shots: Shot[]): ShotPlan => ({ version: 2, ratio: '9:16', shots });
-const lay = (shots: Shot[]) => layoutShots(plan(shots), clips, (b) => b * 0.5, fps);
-const build = (shots: Shot[], found = true) => {
-  const laid = lay(shots), tracks: Tracks = new Map();
+const plan = (shots: Shot[], more: Partial<ShotPlan> = {}): ShotPlan => ({ version: 2, ratio: '9:16', shots, ...more });
+const lay = (shots: Shot[], more: Partial<ShotPlan> = {}) => layoutShots(plan(shots, more), clips, (b) => b * 0.5, fps);
+const build = (shots: Shot[], found = true, more: Partial<ShotPlan> = {}) => {
+  const laid = lay(shots, more), tracks: Tracks = new Map();
   if (found) for (const n of laid.needs) tracks.set(n.key, { src: `/mask/${n.key}`, phrase: n.phrase, rate: fps, fromFrame: Math.round(n.fromSec * fps), boxes: Array.from({ length: Math.round((n.toSec - n.fromSec) * fps) + 1 }, () => [0.3, 0.3, 0.4, 0.3]), score: 0.9, fill: 0.8 } as ObjectTrack);
   const out = compileShots(laid, tracks, f, fps, 1);
   return { laid, ...out, items: withShotCutouts(out.actions).flatMap((x) => (x.type === 'add' ? [{ ...x.item, at: x.startFrame ?? 0 } as any] : [])) };
@@ -44,10 +44,10 @@ const filled = (r: ReturnType<typeof build>) => { for (let k = 0; k < r.laid.tot
 {
   const r = build([{ clip: 'a@2', beats: 2 }, { clip: 'b@2', beats: 2, join: { type: 'pop-in', to: 'man' } }]);
   filled(r);
-  const pops = r.items.filter((i) => i.track === 'V4');
+  const pops = r.items.filter((i) => i.track === 'P5');
   assert.equal(cutOf(pops[0]).white, 1); assert.equal(cutOf(pops[1]).white, 0);
   assert.equal(pops[1].at + pops[1].durationInFrames, 30);
-  assert.ok(pops.every((p) => objectMatteSrcOf(p) === `/mask/${needKey(1, 'in')}`));
+  assert.ok(pops.every((p) => objectMatteSrcOf(p) === `/mask/${needKey(1, 'man')}`));
 }
 // a shot inside a thing, both ways: a hole on V3 over the picture on V2, for the join only
 for (const type of ['out-of', 'into'] as const) {
@@ -62,7 +62,7 @@ for (const type of ['out-of', 'into'] as const) {
 // card, a photo, a mirrored shot and a thing that is not there
 {
   const r = build([{ clip: 'p', beats: 2 }, { clip: 'b@2', beats: 4, flip: true, join: { type: 'card' } }]);
-  filled(r); assert.equal(r.items.filter((i) => i.track === 'V4')[0].kind, 'image');
+  filled(r); assert.equal(r.items.filter((i) => i.track === 'V6')[0].kind, 'image');
   assert.ok(r.items.find((i) => i.src === '/m/b').keyframes.scaleX.every((k: any) => k.value < 0));
   const lost = build([{ clip: 'a', beats: 2 }, { clip: 'b@2', beats: 2, join: { type: 'pop-in', to: 'yeti' } }], false);
   filled(lost); assert.equal(lost.items.length, 2); assert.equal(lost.joins.length, 0); assert.match(lost.warnings[0]!, /"yeti" was not found/);
@@ -76,5 +76,42 @@ for (const type of ['out-of', 'into'] as const) {
   assert.equal(r.items.find((i) => i.track === 'T1').props.text, 'GOA');
   assert.equal(cutOf(r.items.find((i) => i.track === 'P1')).invert, 0);
   assert.match(build([{ clip: 'a', beats: 2, text: { text: 'x', style: 'nope' } }]).warnings[0]!, /does not exist/);
+}
+// RS-1321: words land part by part, hold over a cut, and go behind the thing in each shot they cross, followed once
+{
+  const r = build([{ clip: 'a@2', beats: 4, accents: [{ type: 'grey', beat: 0, beats: 2, on: 'man' }, { type: 'liquid', beat: 0, around: 'man' }] }, { clip: 'b@2', beats: 4 }], true, { words: [{ text: 'par|ty', beat: 2, beats: 4, behind: 'man', sub: { text: 'पार्टी' } }] });
+  const main = r.items.filter((i) => i.props.rsWords && !/पार्टी/.test(i.props.text)), copies = r.items.filter((i) => i.track === 'P1');
+  assert.deepEqual(main.map((i) => [i.props.text, i.at, i.at + i.durationInFrames]), [['PAR', 30, 45], ['PARTY', 45, 90]]);
+  assert.equal(main[0].props.fontSize, main[1].props.fontSize, 'a built line keeps its size');
+  assert.deepEqual(copies.map((i) => [i.src, i.at, i.at + i.durationInFrames]), [['/m/a', 30, 60], ['/m/b', 60, 90]]);
+  assert.equal(r.laid.needs.length, 2, 'one track for the accents and the words of a shot');
+  // RS-1323: the shot carries the masks, and each effect keeps to its side
+  const shot = r.items.find((i) => i.track === 'V2' && i.src === '/m/a');
+  assert.deepEqual(shot.effects.map((e: any) => e.mix.region), ['subject', 'background']); assert.ok(objectMatteSrcOf(shot)); assert.equal(cutOf(shot).white, undefined);
+  assert.equal(r.lines.size, 0, 'words behind a thing stay where they are');
+}
+// RS-1322: layers over several shots, two at once, on their own lanes; a card join that outlives its shot
+{
+  const r = build([{ clip: 'a@2', beats: 2 }, { clip: 'b@2', beats: 2, join: { type: 'card', beats: 5, size: 0.3, at: [0.2, 0.2] } }, { clip: 'a@9', beats: 4 }], true, { layers: [{ clip: 'p', as: 'circle', beat: 1, beats: 4 }, { clip: 'b@9', as: 'cutout', thing: 'dog', beat: 2, beats: 4, turn: 10, enter: 'white', moves: [{ beat: 2, at: [0.8, 0.8] }] }] });
+  filled(r);
+  const layers = r.items.filter((i) => i.props.rsLayer); assert.deepEqual([...new Set(layers.map((i) => i.track))], ['V9', 'V10']);
+  assert.equal(layers[0].effects.at(-1).assetId, 'builtin:fx-circle-mask');
+  assert.equal(cutOf(layers[1]).white, 1); assert.ok(layers[2].keyframes.rotation);
+  assert.equal(r.items.find((i) => i.track === 'V6').durationInFrames, 75);
+}
+// RS-1324: a ramp plays the source on without a jump; a whip keeps the lane full; a spin turns round once
+{
+  const r = build([{ clip: 'a@2', beats: 4, ramp: 'in' }, { clip: 'b@2', beats: 4, join: { type: 'whip' }, accents: [{ type: 'spin', beat: 1, on: 'sign' }] }, { clip: 'a@12', beats: 4, ramp: 'stutter' }]);
+  filled(r);
+  const ramp = r.items.filter((i) => i.track === 'V2' && i.props.rsShot === 1); assert.equal(ramp.length, 4); assert.equal(ramp[0].playbackRate, 4);
+  ramp.slice(1).forEach((x, k) => assert.ok(Math.abs(x.srcInFrame - ramp[k].srcInFrame - ramp[k].durationInFrames * ramp[k].playbackRate) <= 1));
+  assert.equal(r.items.filter((i) => i.track === 'V3').length, 3, 'both halves of the whip, and the sign that spins');
+  assert.equal(r.items.find((i) => i.keyframes.rotation).keyframes.rotation.at(-1).value, 360);
+  const st = r.laid.shots[2]!; assert.equal(sourceFrame(st, st.start), sourceFrame(st, st.start + 8));
+}
+// RS-1325, RS-1327: black pauses, moments shown twice, things of two shapes
+{
+  const r = build([{ clip: 'a@2', beats: 2 }, { clip: 'black', beats: 2 }, { clip: 'a@2.2', beats: 2 }]);
+  assert.equal(r.items.length, 2); assert.equal(r.laid.total, 90); assert.match(r.warnings.concat(r.laid.warnings).join(), /same moment/);
 }
 console.log('compileShots: ok');

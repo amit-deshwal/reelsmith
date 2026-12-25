@@ -1,7 +1,7 @@
 // RS-1320: a shot plan built end to end: the clips analysed and the beat found as for any reel, the shots laid on the
 // song, the things the joins need found and followed, then the timeline drawn as one undo step.
 import type { ObjectTrack, ObjectTrackRequest } from '../../../shared/reelsmith/objectTrack';
-import type { ShotPlan } from '../../../shared/reelsmith/shotPlan';
+import { BLACK, SHOT_LOOK, type ShotPlan } from '../../../shared/reelsmith/shotPlan';
 import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
 import type { AtomicAction, BatchAction } from '../../editor/reducerActions';
 import type { MediaAsset } from '../../editor/types';
@@ -18,12 +18,13 @@ import { compileShots, withShotCutouts } from './compileShots';
 import type { PeopleFinder } from '../director/aimMarkers';
 import { textOffFaces } from './textOffFaces';
 import { layoutShots, type Tracks } from './layoutShots';
+import { dropStart, shapeNotes } from './shotShape';
 
 export type TrackObjects = (requests: ObjectTrackRequest[]) => Promise<Array<ObjectTrack | { error: string }>>;
 export interface ShotBuild {
   action: BatchAction;
   messages: string[];
-  report: { totalFrames: number; seconds: number; musicStartSec: number; joins: Array<{ shot: number; type: string; asked: string }>; shots: Array<{ shot: number; clip: string; from: number; to: number }> };
+  report: { totalFrames: number; seconds: number; musicStartSec: number; joins: Array<{ shot: number; type: string; asked: string }>; shots: Array<{ shot: number; clip: string; from: number; to: number }>; /** words and layers, for looking at them */ over: Array<{ what: string; from: number; to: number }> };
 }
 
 /**
@@ -41,18 +42,20 @@ function gentleMatch(actions: AtomicAction[]): AtomicAction[] {
 export async function buildShots(api: AnalyzeApi, trackObjects: TrackObjects, o: { plan: ShotPlan; assets: MediaAsset[]; fps: number; seed?: number; replaceTimeline?: boolean; onProgress?: (text: string) => void; findPeople?: PeopleFinder }): Promise<ShotBuild> {
   const { plan, fps } = o;
   const seed = o.seed ?? 1;
-  const base = directorRecipe(plan);
+  const base = directorRecipe({ ...plan, look: plan.look ?? SHOT_LOOK });
   const values = defaultValues(base);
   // only the clips the plan names are analysed: a join edit of eight shots should not wait for fifty clips
-  const named = new Set(plan.shots.map((s) => s.clip.split('@')[0]!));
+  const named = new Set([...plan.shots, ...(plan.layers ?? [])].map((s) => s.clip.split('@')[0]!).filter((x) => x !== BLACK));
   values.media.clips = o.assets.filter((a) => named.has(a.id) && (a.kind === 'video' || a.kind === 'image')).map((a) => ({ assetId: a.id, kind: a.kind as 'video' | 'image' }));
   if (plan.music) values.media.music = [{ assetId: plan.music, kind: 'audio' }];
   const { input, messages } = await prepareAssembly(api, { recipe: base, values, assets: o.assets, fps, replaceTimeline: true, seed, onProgress: o.onProgress });
   const canvas = input.recipe.canvas, frame = { W: canvas.width, H: canvas.height };
   const beats = plan.shots.reduce((n, s) => n + s.beats, 0);
-  const startSec = input.music ? songStart({ version: 1, ratio: plan.ratio, musicStart: plan.musicStart, sections: [{ move: 'cut', beats }] } as ReelPlan, input.music) : 0;
+  // RS-1325: the song is started so its lift falls on the drop
+  const lift = input.music ? dropStart(plan, input.music) : null;
+  const startSec = lift ?? (input.music ? songStart({ version: 1, ratio: plan.ratio, musicStart: plan.musicStart === 'drop' ? undefined : plan.musicStart, sections: [{ move: 'cut', beats }] } as ReelPlan, input.music) : 0);
   const laid = layoutShots(plan, input.clips, beatClock(input.music, startSec), fps);
-  if (!laid.shots.length) throw new Error(`The plan has no shots that can be built: ${laid.warnings.join('; ')}`);
+  if (!laid.shots.some((s) => !s.black)) throw new Error(`The plan has no shots that can be built: ${laid.warnings.join('; ')}`);
   const tracks: Tracks = new Map();
   if (laid.needs.length) {
     o.onProgress?.(`Finding ${[...new Set(laid.needs.map((n) => n.phrase))].join(', ')}`);
@@ -60,7 +63,7 @@ export async function buildShots(api: AnalyzeApi, trackObjects: TrackObjects, o:
     found.forEach((t, i) => { if ('error' in t) messages.push(`${laid.needs[i]!.phrase}: ${t.error}`); else tracks.set(laid.needs[i]!.key, t); });
   }
   const { actions, sfx, warnings, joins, lines } = compileShots(laid, tracks, frame, fps, seed);
-  messages.push(...laid.warnings, ...warnings);
+  messages.push(...laid.warnings, ...warnings, ...shapeNotes(plan));
   const id = (...p: Array<string | number>) => stableId('rs-shots', seed, ...p);
   const all: AtomicAction[] = [
     { type: 'add', startFrame: 0, item: { id: id('bg'), track: 'V1', kind: 'solid', name: 'Black canvas', durationInFrames: Math.max(1, laid.total), width: frame.W, height: frame.H, props: { color: '#000000', rsSection: 'canvas', rsShotPlan: plan } } as never },
@@ -78,6 +81,6 @@ export async function buildShots(api: AnalyzeApi, trackObjects: TrackObjects, o:
     // the matching pass reports what it measured, not the gentle nudge that is kept
     messages: messages.filter((m) => !m.startsWith('Colour matched')),
     action: { type: 'batch', label: 'Director: build reel', actions: [...(o.replaceTimeline === false ? [] : [{ type: 'clear' } as AtomicAction]), { type: 'setCanvas', width: frame.W, height: frame.H, fit: 'contain' } as AtomicAction, ...drawn] },
-    report: { totalFrames: laid.total, seconds: laid.total / fps, musicStartSec: startSec, joins, shots: laid.shots.map((s) => ({ shot: s.index, clip: s.clip.assetId, from: s.start / fps, to: s.end / fps })) },
+    report: { totalFrames: laid.total, seconds: laid.total / fps, musicStartSec: startSec, joins, shots: laid.shots.map((s) => ({ shot: s.index, clip: s.clip.assetId, from: s.start / fps, to: s.end / fps })), over: [...laid.words.map((w) => ({ what: `words ${w.index} "${w.pieces.join('').slice(0, 24)}"`, from: w.start / fps, to: w.end / fps })), ...laid.layers.map((l) => ({ what: `layer ${l.index} ${l.layer.as}`, from: l.start / fps, to: l.end / fps }))] },
   };
 }

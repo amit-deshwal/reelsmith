@@ -16,6 +16,7 @@ import cartoonFrag from './reel-cartoon.frag.ts';
 import waterRippleFrag from './reel-water-ripple.frag.ts';
 import cinemaBarsFrag from './reel-cinema-bars.frag.ts';
 import swirlFrag from './reel-swirl.frag.ts';
+import liquidFrag from './reel-liquid.frag.ts';
 import { MIXED_MEDIA_EFFECTS, MIXED_MEDIA_ORDER } from './mixedMediaFx';
 import { SUBJECT_FX_EFFECTS, SUBJECT_FX_ORDER } from './subjectFx';
 import { TITLE_FX_EFFECTS, TITLE_FX_ORDER } from './titleFx';
@@ -217,6 +218,17 @@ export const REEL_FX_EFFECTS: Record<string, FxDef> = {
       { key: 'roundness', label: 'Roundness', default: 0.4, min: 0, max: 1, step: 0.01 },
     ],
   },
+  'builtin:fx-liquid': {
+    id: 'builtin:fx-liquid',
+    name: 'Liquid colour',
+    desc: 'Oily, iridescent colours that swirl over the picture. Kept to the background, a person stands in moving colour.',
+    frag: liquidFrag,
+    props: [
+      { key: 'scale', label: 'Swirl size', default: 3, min: 0.5, max: 12, step: 0.1 },
+      { key: 'speed', label: 'Speed', default: 1.6, min: 0, max: 8, step: 0.1 },
+      { key: 'intensity', label: 'Strength', default: 0.9, min: 0, max: 1, step: 0.01 },
+    ],
+  },
   'builtin:fx-swirl': {
     id: 'builtin:fx-swirl',
     name: 'Swirl',
@@ -247,6 +259,7 @@ export const REEL_FX_ORDER = [
   'builtin:fx-soft-vignette',
   'builtin:fx-fine-grain',
   'builtin:fx-swirl',
+  'builtin:fx-liquid',
   ...MIXED_MEDIA_ORDER,
   ...SUBJECT_FX_ORDER,
   ...TITLE_FX_ORDER,

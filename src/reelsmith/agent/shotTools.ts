@@ -3,7 +3,7 @@
 import type { AgentContext } from '../../agent/context';
 import type { AtomicAction } from '../../editor/reducerActions';
 import type { MediaAsset } from '../../editor/types';
-import { parseShotPlan, type ShotPlan } from '../../../shared/reelsmith/shotPlan';
+import { BLACK, parseShotPlan, type ShotPlan } from '../../../shared/reelsmith/shotPlan';
 import { directorSession, updateDirectorSession } from '../director/directorSession';
 import { songReportLine } from '../exportMusic';
 import { findPeople } from '../peopleFinder';
@@ -17,7 +17,7 @@ import { commit, projectId, type ReelsDeps } from './reelsTools';
 const MAX_LOOKS = 24;
 /** The tool call ends at 180 s; past this the build goes on and the next call with the same plan picks it up. */
 export const SHOTS_WAIT_MS = 140_000;
-const NO_MODEL = 'The object model is not installed, so joins on things cannot be made: ask the user to install it (Director box, Object effects), or use cut and card joins.';
+const NO_MODEL = 'The object model is not installed, so joins on things cannot be made: ask the user to install it (Director box, Object effects), or use cut, card and whip joins and no things.';
 
 const words = (b: readonly number[]) => ({ box: b.map((v) => Math.round(v * 100) / 100), size: `${Math.round(b[2]! * b[3]! * 100)}% of the picture` });
 
@@ -56,7 +56,8 @@ export async function shotsBuildTool(args: Record<string, unknown>, ctx: AgentCo
   const plan = structuredClone(parsed.plan);
   if (state.items.length && !saved && args.replaceTimeline !== true) return { error: 'The timeline already has items and building replaces it. Ask the user, then call again with replaceTimeline true (one undo step restores it).' };
   const visual = directorVisuals(ctx), bad: string[] = [];
-  plan.shots.forEach((s) => {
+  [...plan.shots, ...(plan.layers ?? [])].forEach((s) => {
+    if (s.clip === BLACK) return;
     const r = resolveClipRef(s.clip, visual) ?? (visual.some((a) => a.id === s.clip.split('@')[0]) ? s.clip : null);
     if (r) s.clip = r; else bad.push(s.clip);
   });
@@ -74,7 +75,7 @@ export async function shotsBuildTool(args: Record<string, unknown>, ctx: AgentCo
     plan.music = song.id;
     if (plan.musicStart === undefined && session?.song?.assetId === song.id && typeof session.song.musicStart === 'number') plan.musicStart = session.song.musicStart;
   }
-  const things = plan.shots.some((s) => s.text?.behind || (s.join && s.join.type !== 'cut' && s.join.type !== 'card'));
+  const things = plan.shots.some((s) => s.text?.behind || (s.join && !['cut', 'card', 'whip'].includes(s.join.type)) || s.accents?.some((a) => a.on || a.around)) || plan.words?.some((w) => w.behind) || plan.layers?.some((l) => l.thing);
   if (things && !deps.api.trackObjects) return { error: NO_MODEL };
   const fps = ctx.getState().fps;
   const key = JSON.stringify([id, fps, plan]);
@@ -101,14 +102,17 @@ export async function shotsBuildTool(args: Record<string, unknown>, ctx: AgentCo
     if (!j) return [mid];
     const before = j.type === 'pop-in' || j.type === 'into' || j.type === 'match-zoom';
     return [{ frame: before ? f(s.from) - 2 : f(s.from) + 3, label: `shot ${s.shot} ${j.type}` }, { frame: before ? f(s.from) + 1 : f(s.from + (s.to - s.from) * 0.3), label: `shot ${s.shot} ${j.type}` }, mid];
-  }).slice(0, 32);
-  const looked = await frameSheets(picks, fps, ctx);
+  });
+  // and every line and layer once all of it is there
+  const over = built.report.over.map((o) => ({ frame: Math.min(built.report.totalFrames - 1, Math.max(0, Math.round((o.from + (o.to - o.from) * 0.8) * fps))), label: o.what }));
+  const near = Math.round(0.2 * fps), all = [...over, ...picks.filter((p) => !over.some((o) => Math.abs(o.frame - p.frame) < near))].slice(0, 40).sort((a, b) => a.frame - b.frame);
+  const looked = await frameSheets(all, fps, ctx);
   const lint = lintReel(ctx.getState());
   return {
     ...(looked.images.length ? { __images: looked.images } : {}),
     ok: true, seconds: Math.round(seconds * 10) / 10, shots: shots.length, joins: joins.map((j) => `shot ${j.shot}: ${j.type}${j.asked ? ` (${j.asked})` : ''}`),
-    notes: built.messages.slice(0, 12), frames: looked.sheets, ...(looked.error ? { framesError: looked.error } : {}),
+    notes: built.messages.slice(0, 16), frames: looked.sheets, ...(looked.error ? { framesError: looked.error } : {}),
     lint: { errors: lint.errors, issues: lint.issues.slice(0, 6).map((x) => x.message) },
-    next: 'Look at each join: is the right thing cut out, do the two things meet, can the words be read? Fix what fails by sending the whole plan again (two more rounds at most). When nothing is wrong, call review_edit_session if you opened an edit session (nothing reaches the timeline until it returns applied), then report in at most three short lines.' + songReportLine(ctx.getState()),
+    next: 'Look at each join: is the right thing cut out, do the two things meet? At each line and layer: can the words be read, is a face covered? Follow the notes. Fix what fails by sending the whole plan again (two more rounds at most). When nothing is wrong, call review_edit_session if you opened an edit session (nothing reaches the timeline until it returns applied), then report in at most three short lines.' + songReportLine(ctx.getState()),
   };
 }
