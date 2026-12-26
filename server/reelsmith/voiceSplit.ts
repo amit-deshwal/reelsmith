@@ -74,7 +74,7 @@ export function splitVoice(file: string, outDir: string, sourceName: string): Pr
       const wav = join(work, 'in.wav');
       await run(ffmpegBin(), ['-v', 'error', '-y', '-t', String(MAX_SPLIT_SEC), '-i', file, '-map', '0:a:0', '-vn', '-ar', '44100', '-ac', '2', wav], { timeout: 5 * 60_000 });
       const d = songModelDirs();
-      const stdout = await withModelLock('split', (fd) => runModel(d.python, ['-I', SCRIPT, wav, join(work, 'voice.wav'), join(work, 'rest.wav')], {
+      const stdout = await withModelLock((fd) => runModel(d.python, ['-I', SCRIPT, wav, join(work, 'voice.wav'), join(work, 'rest.wav')], {
         timeoutMs: 20 * 60_000, fd,
         env: { ...process.env, HF_HOME: d.hf, TORCH_HOME: join(d.root, 'torch'), PYTHONNOUSERSITE: '1' },
       })).catch((e: Error) => { throw new Error(`the voice split failed: ${e.message}`); });

@@ -11,13 +11,20 @@
 //   npm run verify:affected            — all working-tree changes vs HEAD
 //   npm run verify:affected -- <file>… — explicit files
 //   npm run verify:affected -- --list <file>… — inspect without executing tests
+//   npm run verify:affected -- --render       — the affected render-tier suites too
+//
+// Reelsmith: the render tier (SLOW_VERIFIES) is left to `npm run test:render`, run once before a commit: it was about 75%
+// of the time here and loaded the 10-12 GB voice model. A render suite that is itself changed or named still runs.
+// Passes are shared with `npm test` (scripts/verify-cache.mjs): a suite nothing has changed for since is not run again.
 import { execFile } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { holdHeavyLock } from '../server/reelsmith/heavyLock.mjs';
 import { buildReverseGraph, dependentsOf } from './import-graph.mjs';
-import { EXTRA_COMMANDS, verifyCommand } from './verify-discovery.mjs';
+import { cacheEnabled, cacheKeys, entryOf, loadPasses, savePasses } from './verify-cache.mjs';
+import { EXTRA_COMMANDS, isSlowSegment, verifyCommand } from './verify-discovery.mjs';
 import { concurrency, longestFirst, printFailures, runPool } from './verify-timings.mjs';
 
 const CONCURRENCY = concurrency();
@@ -65,9 +72,6 @@ function directoryFallback(file, cwd) {
   return candidates.map((name) => toPosix(join(dir, name)));
 }
 
-/** The file an EXTRA_COMMANDS entry runs, so the graph can select the command like a suite. */
-const commandEntry = (command) => command.split(' ').filter((part) => !part.startsWith('-')).pop();
-
 const graphs = new Map();
 const graphFor = (cwd) => {
   if (!graphs.has(cwd)) graphs.set(cwd, buildReverseGraph(cwd));
@@ -79,7 +83,7 @@ export function affectedSelection(changedFiles, cwd = process.cwd()) {
   const commands = new Set();
   const requiresFullGate = new Set();
   const { known, reverse } = graphFor(cwd);
-  const entries = new Map(EXTRA_COMMANDS.map((command) => [commandEntry(command), command]));
+  const entries = new Map(EXTRA_COMMANDS.map((command) => [entryOf(command), command]));
   const select = (file) => {
     if (VERIFY_EXTENSION.test(file)) matches.add(file);
     if (entries.has(file)) commands.add(entries.get(file));
@@ -143,7 +147,9 @@ async function main() {
   const explicit = process.argv.slice(2).filter((arg) => !arg.startsWith('-'));
   const changed = explicit.length > 0 ? explicit : await gitChanged();
   const { verifies, commands, requiresFullGate } = affectedSelection(changed);
-  if (process.argv.includes('--list')) console.log([...verifies, ...commands].join('\n'));
+  const { run, left } = splitRenderTier([...verifies.map(verifyCommand), ...commands], changed, process.argv.includes('--render'));
+  if (process.argv.includes('--list')) console.log(run.map((command) => (commands.includes(command) ? command : entryOf(command))).join('\n'));
+  if (left.length) console.error(`${left.length} affected render suites left to \`npm run test:render\` (before a commit): ${left.map(entryOf).join(', ')}`);
   if (requiresFullGate.length) {
     console.error(`Affected selection cannot establish coverage for:\n  ${requiresFullGate.join('\n  ')}`);
     console.error('Run the broader gate: npm run lint && npm test && npm run build');
@@ -156,18 +162,33 @@ async function main() {
     console.log(`  changed: ${changed.slice(0, 6).join(', ') || '(none)'}`);
     return;
   }
-  await runSelected([...verifies.map(verifyCommand), ...commands]);
+  await runSelected(run, new Set(explicit.map((file) => toPosix(relative(process.cwd(), resolve(file))))));
 }
 
-async function runSelected(segments) {
-  console.log(`Running ${segments.length} affected verifies (${CONCURRENCY} parallel):`);
+/** The render tier is left out, except a suite that is itself among the changed files. */
+export function splitRenderTier(segments, changed, render = false) {
+  const own = new Set(changed.map((file) => toPosix(relative(process.cwd(), resolve(file)))));
+  const runs = (command) => render || !isSlowSegment(command) || own.has(entryOf(command));
+  return { run: segments.filter(runs), left: segments.filter((command) => !runs(command)) };
+}
+
+/** `named`: suites given on the command line, run even when nothing has changed since they passed. */
+async function runSelected(selected, named) {
+  await holdHeavyLock('npm run verify:affected'); // before the keys: files and passes can change while this waits
+  const keys = cacheKeys(selected, entryOf);
+  const passes = cacheEnabled() ? loadPasses() : {};
+  const segments = selected.filter((command) => named.has(entryOf(command)) || !keys.has(command) || passes[command] !== keys.get(command));
+  const reused = selected.length - segments.length;
+  const note = reused ? `, ${reused} unchanged since their last pass` : '';
+  console.log(`Running ${segments.length} affected verifies (${CONCURRENCY} parallel${note}):`);
   const started = Date.now();
   const label = (command) => command.split(' ').filter((part) => !part.startsWith('-')).slice(-1)[0] ?? command;
   const results = await runPool(longestFirst(segments), { parallel: CONCURRENCY, label });
+  savePasses(results, keys, undefined, cacheKeys(segments, entryOf));
   const failed = results.filter((r) => r.error);
   const elapsed = ((Date.now() - started) / 1000).toFixed(1);
   if (failed.length === 0) {
-    console.log(`\n✓ ${results.length} affected verifies passed in ${elapsed}s`);
+    console.log(`\n✓ ${results.length} affected verifies passed in ${elapsed}s${note}`);
     process.exit(0);
   }
   console.log(`\n✗ ${failed.length}/${results.length} failed in ${elapsed}s:`);

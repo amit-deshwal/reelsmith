@@ -20,9 +20,11 @@ import { seedKeystore } from '../keystore.ts';
 import { REEL_PRESETS } from '../../shared/reelsmith/instagramPreset.ts';
 import { finalizeForInstagram } from './instagramFinalize.ts';
 import { validateReel } from './exportValidate.ts';
+import { holdHeavyLock } from './heavyLock.mjs';
 
 const song = process.argv[2];
 if (!song) throw new Error('usage: audiomixSong.mts <song> [outDir]');
+await holdHeavyLock('audiomixSong');
 const outDir = process.argv[3];
 const FPS = 30, SR = 48000, LEN = 16, SONG_AT = Number(process.env.SONG_AT ?? 60), DEPTH = Number(process.env.DUCK_DB ?? -12);
 const LINES: Array<[number, number, string]> = [

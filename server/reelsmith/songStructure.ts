@@ -113,7 +113,7 @@ export function installSongModel(d = songModelDirs()): Promise<void> {
     try {
       const wav = join(work, 'warmup.wav');
       await run(ffmpegBin(), ['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=12', '-ar', '44100', '-ac', '2', wav]);
-      await withModelLock('big', (fd) => analyzeWav(wav, work, d, fd));
+      await withModelLock((fd) => analyzeWav(wav, work, d, fd));
     } finally { rmSync(work, { recursive: true, force: true }); }
     writeFileSync(join(d.root, 'installed.json'), JSON.stringify({ packages: SONG_MODEL_PACKAGES, model: MODEL, at: new Date().toISOString() }));
   })().catch((e: unknown) => { state.error = e instanceof Error ? e.message : String(e); throw e; })
@@ -158,7 +158,7 @@ function start(file: string, key: string, d: SongModelDirs): Running {
       return s;
     } finally { rmSync(dir, { recursive: true, force: true }); }
   };
-  const job = withModelLock('big', work, stop.signal).catch((e: unknown) => {
+  const job = withModelLock(work, stop.signal).catch((e: unknown) => {
     if (stop.signal.aborted) return null;
     state.failedAt.set(key, Date.now());
     console.warn(`[song model] ${basename(file)}: ${e instanceof Error ? e.message : String(e)}`);

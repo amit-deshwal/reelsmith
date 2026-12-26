@@ -8,8 +8,8 @@
 // Concurrency budget: many verifies are heavyweight (model loads, vite
 // builds, ffmpeg, rendering) and a full parallel suite can exhaust RAM on
 // smaller machines (measured: 8 workers × heavy suites filled swap on a
-// 32 GB Mac and froze the system). Reelsmith: the default is one worker per core
-// (10 on the M-series dev Mac with 24 GB, measured fine); lower it with TEST_CONCURRENCY=4.
+// 32 GB Mac and froze the system). Reelsmith: six workers at low priority, a time limit per suite, and one test run
+// at a time on this Mac (server/reelsmith/heavyLock.mjs): another run, a headless render or a local model is waited for.
 //
 // Segments come from discovery (scripts/verify-discovery.mjs): every tracked *.verify.* file is a
 // test, so adding one needs no package.json edit. Optional filter: `npm test -- <substring>…`.
@@ -20,7 +20,8 @@
 // `--fast` is the old name of the default and still accepted. Scheduling is longest-first from recorded
 // timings (scripts/verify-timings.mjs). A suite that passed is skipped while its import closure is
 // unchanged (scripts/verify-cache.mjs); `npm run test:clean` runs everything uncached.
-import { cacheEnabled, cacheKeys, loadPasses, savePasses } from './verify-cache.mjs';
+import { holdHeavyLock } from '../server/reelsmith/heavyLock.mjs';
+import { cacheEnabled, cacheKeys, entryOf, loadPasses, savePasses } from './verify-cache.mjs';
 import { EXTRA_COMMANDS, SLOW_VERIFIES, isSlowSegment, discoverVerifies, verifyCommand } from './verify-discovery.mjs';
 import { concurrency, longestFirst, printFailures, runPool } from './verify-timings.mjs';
 
@@ -34,17 +35,17 @@ const extras = filters.length ? [] : EXTRA_COMMANDS.filter(inTier);
 const selected = [...files.map(verifyCommand), ...extras];
 if (selected.length === 0) throw new Error(`no verify files match: ${filters.join(', ')}`);
 const CONCURRENCY = concurrency();
-const entryOf = (command) => command.split(' ').filter((part) => !part.startsWith('-')).pop();
 const useCache = filters.length === 0 && cacheEnabled();
-const keys = cacheKeys(selected, entryOf);
-const passes = useCache ? loadPasses() : {};
-const cached = selected.filter((command) => keys.has(command) && passes[command] === keys.get(command));
-const segments = longestFirst(selected.filter((command) => !cached.includes(command)));
 
 async function main() {
+  await holdHeavyLock('npm test'); // before the keys: files and passes can change while this waits
+  const keys = cacheKeys(selected, entryOf);
+  const passes = useCache ? loadPasses() : {};
+  const cached = selected.filter((command) => keys.has(command) && passes[command] === keys.get(command));
+  const segments = longestFirst(selected.filter((command) => !cached.includes(command)));
   const started = Date.now();
   const results = await runPool(segments, { parallel: CONCURRENCY });
-  savePasses(results, keys);
+  savePasses(results, keys, undefined, cacheKeys(segments, entryOf));
   const failed = results.filter((r) => r.error);
   const slowest = [...results].sort((a, b) => b.seconds - a.seconds).slice(0, 8);
   console.log('\nslowest segments:');

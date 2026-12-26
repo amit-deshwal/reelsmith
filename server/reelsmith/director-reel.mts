@@ -80,10 +80,12 @@ import { publishPack, publishPackInput, postSidecarName } from '../../src/reelsm
 import { geoGraphic, placesSummary } from './geoMap.ts';
 import { placesNote } from '../../src/reelsmith/director/places.ts';
 import { MAP_STYLES, type MapStyle } from '../../shared/reelsmith/geoMap.ts';
+import { holdHeavyLock } from './heavyLock.mjs';
 
 const FPS = 30;
 const [folderArg, songArg, planArg, outArg, wordsArg] = process.argv.slice(2);
 if (!folderArg || !songArg || !planArg || !outArg) throw new Error('usage: director-reel.mts <clips folder> <song file> <plan.json> <out.mp4>');
+await holdHeavyLock('director-reel');
 const work = mkdtempSync(join(tmpdir(), 'rs-director-'));
 const media = join(work, 'media');
 mkdirSync(media);

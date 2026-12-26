@@ -12,9 +12,11 @@ import { acceptExportSubmission } from '../../plugins/export-submission.ts';
 import { h264RenderOptions, renderTimeline, setUploadsDirProvider } from '../../plugins/export-rendering.ts';
 import { withExportPermit } from '../../plugins/export-runtime.ts';
 import { seedKeystore } from '../../keystore.ts';
+import { holdHeavyLock } from '../heavyLock.mjs';
 
 const [profile, id, out] = process.argv.slice(2);
 if (!profile || !id || !out || !/^[\w-]+$/.test(id)) throw new Error('usage: renderSaved.mts <profile dir> <project id> <out.mp4>');
+await holdHeavyLock('renderSaved');
 const media = join(profile, 'media', 'uploads');
 setUploadsDirProvider(() => media);
 seedKeystore({ MEDIA_DIR: media });

@@ -20,7 +20,7 @@ export const EXTRA_COMMANDS = [
 /**
  * Reelsmith: the render tier, which plain `npm test` leaves out and `npm run test:render` / `test:all` run: renders, exports, CLI and server end-to-end runs, each 5 s or
  * more in a full 8-parallel run (M-series Mac, 2026-11-02). Together they were ~450 of the suite's ~720 CPU-seconds.
- * `verify:affected` still runs them when they are affected. Entries are verify files or the file an EXTRA_COMMANDS entry runs.
+ * `verify:affected` leaves them out too, unless one is itself changed. Entries are verify files or the file an EXTRA_COMMANDS entry runs.
  */
 export const SLOW_VERIFIES = [
   'server/reelsmith/exportFixtures.verify.ts',

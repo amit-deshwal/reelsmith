@@ -23,6 +23,7 @@ import {
   type UpdateGenerationJob,
 } from './generation-jobs.ts';
 import { TaskLimiter, type ReleaseTaskPermit } from '../task-limiter.ts';
+import { withHeavyLock } from '../reelsmith/heavyLock.mjs';
 
 const DEFAULT_MAX_ACTIVE_EXPORTS = 1;
 const MAX_ACTIVE_EXPORTS = 4;
@@ -222,7 +223,7 @@ export async function withExportPermit<T>(
   const release = await acquireExportPermit(signal);
   try {
     signal?.throwIfAborted();
-    return await task();
+    return await withHeavyLock('an export', task, { wait: false }); // Reelsmith: tests and models wait for it, never the reverse
   } finally {
     release();
   }

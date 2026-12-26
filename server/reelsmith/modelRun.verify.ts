@@ -34,9 +34,9 @@ try {
   // three servers and this process, five runs: never two at once
   const log = join(root, 'log');
   const model = script(join(root, 'model'), `echo start >> '${log}'; sleep 0.4; echo end >> '${log}'; cat; echo done`);
-  const one = `const m = await import(${mod('./modelRun.ts')}); await m.withModelLock('big', (fd) => m.runModel(${JSON.stringify(model)}, [], { timeoutMs: 20000, fd }));`;
+  const one = `const m = await import(${mod('./modelRun.ts')}); await m.withModelLock((fd) => m.runModel(${JSON.stringify(model)}, [], { timeoutMs: 20000, fd }));`;
   const others = [server(one), server(one), server(one)];
-  const mine = await Promise.all([1, 2].map((n) => withModelLock('big', (fd) => runModel(model, [], { timeoutMs: 20_000, fd, input: `said ${n}\n` }))));
+  const mine = await Promise.all([1, 2].map((n) => withModelLock((fd) => runModel(model, [], { timeoutMs: 20_000, fd, input: `said ${n}\n` }))));
   assert.deepEqual(mine, ['said 1\ndone\n', 'said 2\ndone\n']);
   await Promise.all(others.map((o) => o.ended));
   assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), Array.from({ length: 5 }, () => ['start', 'end']).flat());
@@ -44,25 +44,25 @@ try {
   // a server killed outright: its model (and the model's own worker) end, and only then is the lock free
   const pids = join(root, 'pids');
   const long = script(join(root, 'long'), `sleep 60 & echo $$ $! > '${pids}'; wait`);
-  const holder = server(`const m = await import(${mod('./modelRun.ts')}); await m.withModelLock('big', (fd) => m.runModel(${JSON.stringify(long)}, [], { timeoutMs: 60000, fd }));`);
+  const holder = server(`const m = await import(${mod('./modelRun.ts')}); await m.withModelLock((fd) => m.runModel(${JSON.stringify(long)}, [], { timeoutMs: 60000, fd }));`);
   await until('the model to start', () => existsSync(pids) && readFileSync(pids, 'utf8').trim().split(' ').length === 2);
   const [parent, worker] = readFileSync(pids, 'utf8').trim().split(' ').map(Number) as [number, number];
   holder.child.kill('SIGKILL');
   await holder.ended;
   let modelWasAlive: boolean | undefined;
-  await withModelLock('big', async () => { modelWasAlive = alive(parent); });
+  await withModelLock(async () => { modelWasAlive = alive(parent); });
   assert.equal(modelWasAlive, false, 'the lock is not free while the dead server\'s model still runs');
   await until('the worker to end', () => !alive(worker));
 
   // given up: while running, its processes end at once; while waiting for the lock, it never starts
   rmSync(pids);
   const stop = new AbortController();
-  const running = withModelLock('big', (fd) => runModel(long, [], { timeoutMs: 60_000, fd, signal: stop.signal }), stop.signal);
+  const running = withModelLock((fd) => runModel(long, [], { timeoutMs: 60_000, fd, signal: stop.signal }), stop.signal);
   await until('the model to start', () => existsSync(pids) && readFileSync(pids, 'utf8').trim().split(' ').length === 2);
   const [p2, w2] = readFileSync(pids, 'utf8').trim().split(' ').map(Number) as [number, number];
   let started = false;
   const late = new AbortController();
-  const waiting = withModelLock('big', async () => { started = true; }, late.signal);
+  const waiting = withModelLock(async () => { started = true; }, late.signal);
   late.abort(); stop.abort();
   await assert.rejects(running, /given up/);
   await assert.rejects(waiting, /given up/);
@@ -70,8 +70,8 @@ try {
   await until('both processes to end', () => !alive(p2) && !alive(w2), 3000);
 
   // a run past its time, and one that fails, say so and free the lock
-  await assert.rejects(withModelLock('big', (fd) => runModel(long, [], { timeoutMs: 200, fd })), /took over/);
-  await assert.rejects(withModelLock('big', (fd) => runModel(script(join(root, 'bad'), 'echo "no such song" >&2; exit 3'), [], { timeoutMs: 5000, fd })), /no such song/);
+  await assert.rejects(withModelLock((fd) => runModel(long, [], { timeoutMs: 200, fd })), /took over/);
+  await assert.rejects(withModelLock((fd) => runModel(script(join(root, 'bad'), 'echo "no such song" >&2; exit 3'), [], { timeoutMs: 5000, fd })), /no such song/);
   await assert.rejects(runModel(join(root, 'missing'), [], { timeoutMs: 5000 }), /ENOENT/);
 
   // ---- songs: a fake song model (counts its runs) in its own folder ----

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadTimings, longestFirst, saveTimings } from './verify-timings.mjs';
+import { concurrency, loadTimings, longestFirst, runPool, saveTimings, suiteTimeout } from './verify-timings.mjs';
 import { EXTRA_COMMANDS, SLOW_VERIFIES, discoverVerifies, isSlowSegment, verifyCommand } from './verify-discovery.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'rs-verify-timings-'));
@@ -35,5 +35,22 @@ assert.ok(isSlowSegment(verifyCommand('server/reelsmith/exportFixtures.verify.ts
 assert.ok(isSlowSegment('node --import tsx server/reelsmith/avsync.mts'), 'extra commands match by file');
 assert.ok(!isSlowSegment(verifyCommand('src/reelsmith/director/review.verify.ts')));
 assert.ok(SLOW_VERIFIES.length < discovered.size / 10, 'the fast tier must still run nearly everything');
+
+// ── six workers, a time limit that ends the suite's own children too ────────
+assert.equal(concurrency({}, 10), 6);
+assert.equal(concurrency({}, 4), 4);
+assert.equal(concurrency({ TEST_CONCURRENCY: '10' }, 10), 10);
+assert.equal(suiteTimeout({}), 300);
+assert.equal(suiteTimeout({ TEST_TIMEOUT: '20' }), 20);
+{
+  const scratch = mkdtempSync(join(tmpdir(), 'rs-pool-'));
+  const [good, bad, hung] = await runPool(['echo fine', 'echo broken >&2; exit 3', 'sleep 60 & echo $!; wait'], { parallel: 1, timeoutSec: 1, timings: join(scratch, 't.json') });
+  assert.equal(good.error, null);
+  assert.match(bad.output, /broken/);
+  assert.ok(bad.error);
+  assert.match(hung.output, /timed out after 1 s/);
+  assert.throws(() => process.kill(Number.parseInt(hung.output, 10), 0), 'the child of a hung suite is ended too');
+  rmSync(scratch, { recursive: true, force: true });
+}
 
 console.log('verify-timings.verify: ok');

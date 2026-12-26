@@ -18,6 +18,7 @@ import { acceptExportSubmission } from '../plugins/export-submission.ts';
 import { setUploadsDirProvider } from '../plugins/export-rendering.ts';
 import { seedKeystore } from '../keystore.ts';
 import { renderTimelineStills } from '../../remotion/render.mjs';
+import { holdHeavyLock } from './heavyLock.mjs';
 
 const args = process.argv.slice(2);
 const flags = Object.fromEntries(args.filter((a) => a.startsWith('--')).map((a) => a.slice(2).split('=') as [string, string]));
@@ -25,6 +26,7 @@ const pos = args.filter((a) => !a.startsWith('--'));
 const clip = pos[0] ? resolve(pos[0]) : '';
 const out = pos[1] ? resolve(pos[1]) : '';
 if (!clip || !out) throw new Error('usage: fx-sheet.mts <clip> <out.jpg> [effect id ...] [--at=FRAME] [--cols=N]');
+await holdHeavyLock('fx-sheet');
 const wanted = pos.slice(2).flatMap((id) => (id === 'looks' ? REEL_LOOKS.map((l) => `look:${l.id}`) : [id]));
 const ids = wanted.length ? wanted.map((id) => (id.startsWith('builtin:') || id.startsWith('look:') ? id : `builtin:fx-${id}`)) : [...REEL_FX_ORDER];
 const FPS = 30;

@@ -75,7 +75,7 @@ interface Saved { track: Omit<ObjectTrack, 'src'>; sourceSize: number; sourceMti
 type Infer = (requests: object[]) => Promise<Raw[]>;
 async function inferTracks(requests: object[], d: ObjectModelDirs): Promise<Raw[]> {
   if (!requests.length) return [];
-  const stdout = await withModelLock('split', (fd) => runModel(d.python, ['-I', SCRIPT], { env: env(d, true), input: JSON.stringify({ op: 'tracks', tracks: requests }), timeoutMs: 15 * 60_000, fd }));
+  const stdout = await withModelLock((fd) => runModel(d.python, ['-I', SCRIPT], { env: env(d, true), input: JSON.stringify({ op: 'tracks', tracks: requests }), timeoutMs: 15 * 60_000, fd }));
   return (JSON.parse(stdout.trim().split('\n').pop() ?? '{}') as { tracks?: Raw[] }).tracks ?? [];
 }
 
@@ -169,7 +169,7 @@ export async function findObjects(looks: Array<{ file: string; atSec: number; ph
       await run(ffmpegBin(), ['-v', 'error', ...(l.atSec > 0 ? ['-ss', String(l.atSec)] : []), '-i', l.file, '-frames:v', '1', '-vf', [...(probe.hdr ? HDR_TO_SDR_FILTERS : []), 'scale=1024:1024:force_original_aspect_ratio=decrease'].join(','), '-q:v', '2', out], 60_000);
       return { file: out, phrases: l.phrases };
     }));
-    const stdout = await withModelLock('split', (fd) => runModel(d.python, ['-I', SCRIPT], { env: env(d, true), input: JSON.stringify({ op: 'find', frames }), timeoutMs: 5 * 60_000, fd }));
+    const stdout = await withModelLock((fd) => runModel(d.python, ['-I', SCRIPT], { env: env(d, true), input: JSON.stringify({ op: 'find', frames }), timeoutMs: 5 * 60_000, fd }));
     const { found } = JSON.parse(stdout.trim().split('\n').pop() ?? '{}') as { found: Array<ObjectSeen & { frame: number }> };
     return looks.map((_, i) => found.filter((f) => f.frame === i).map(({ phrase, score, box }) => ({ phrase, score, box })));
   } finally { await rm(work, { recursive: true, force: true }); }

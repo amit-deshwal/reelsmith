@@ -1,4 +1,4 @@
-// Pass cache for `npm test`, `npm run test:render` and `npm run test:all` (Reelsmith).
+// Pass cache for `npm test`, `npm run test:render`, `npm run test:all` and `npm run verify:affected` (Reelsmith).
 //
 // The same idea as the Nx / Turborepo task cache or Bazel's test cache: a suite that passed is
 // skipped while nothing it can see has changed. "What it can see" is the forward closure in the
@@ -93,11 +93,14 @@ export function loadPasses(file = PASSES_FILE) {
   }
 }
 
-/** Record this run: passes store their key, failures drop any older pass. */
-export function savePasses(results, keys, file = PASSES_FILE) {
+/**
+ * Record this run: passes store their key, failures drop any older pass. `after` is the keys as the run ended: a suite
+ * whose files were edited while it ran is not recorded, since it is unknown which version it saw.
+ */
+export function savePasses(results, keys, file = PASSES_FILE, after = keys) {
   const passes = loadPasses(file);
   for (const { command, error } of results) {
-    if (!error && keys.has(command)) passes[command] = keys.get(command);
+    if (!error && keys.has(command) && after.get(command) === keys.get(command)) passes[command] = keys.get(command);
     else delete passes[command];
   }
   try {
@@ -107,6 +110,9 @@ export function savePasses(results, keys, file = PASSES_FILE) {
     // A read-only checkout still runs its tests; it just caches nothing.
   }
 }
+
+/** The file a command runs. */
+export const entryOf = (command) => command.split(' ').filter((part) => !part.startsWith('-')).pop();
 
 export const cacheEnabled = (argv = process.argv, env = process.env) => (
   !env.CI && env.TEST_CACHE !== '0' && !argv.includes('--no-cache')

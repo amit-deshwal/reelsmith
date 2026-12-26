@@ -63,6 +63,8 @@ try {
   assert.deepEqual(loadPasses(file), { a: 'k1' }, 'only passes are recorded');
   savePasses([{ command: 'a', error: new Error('flaky') }], keys, file);
   assert.deepEqual(loadPasses(file), {}, 'a later failure drops the pass');
+  savePasses([{ command: 'a' }, { command: 'b' }], keys, file, new Map([['a', 'edited'], ['b', 'k2']]));
+  assert.deepEqual(loadPasses(file), { b: 'k2' }, 'a suite whose files changed while it ran is not recorded');
   writeFileSync(file, 'not json');
   assert.deepEqual(loadPasses(file), {}, 'a corrupt record is ignored');
 

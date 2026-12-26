@@ -28,10 +28,12 @@ import { objectTracks } from './objectTrack.ts';
 import { clipFaces } from './facePeople.ts';
 import { facesTogether, type FacesTogether } from '../../shared/reelsmith/facePeople.ts';
 import { faceMoments, groupEndings, groupMoments, meanOf } from '../../src/reelsmith/shots/shotEnding.ts';
+import { holdHeavyLock } from './heavyLock.mjs';
 
 const FPS = 30;
 const [folderArg, songArg, planArg, outArg] = process.argv.slice(2);
 if (!folderArg || !songArg || !planArg || !outArg) throw new Error('usage: shots-reel.mts <clips folder> <song file> <plan.json> <out.mp4>');
+await holdHeavyLock('shots-reel');
 const media = resolve(process.env.RS_WORK ?? join(tmpdir(), `rs-shots-${process.pid}`));
 mkdirSync(media, { recursive: true });
 setUploadsDirProvider(() => media);

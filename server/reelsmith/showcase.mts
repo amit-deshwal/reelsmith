@@ -21,10 +21,12 @@ import { seedKeystore } from '../keystore.ts';
 import { finalizeForInstagram } from './instagramFinalize.ts';
 import { GLT_TRANSITIONS } from '../../src/reelsmith/glTransitionsMeta.ts';
 import { bindTracks } from '../../src/reelsmith/trackBinding.ts';
+import { holdHeavyLock } from './heavyLock.mjs';
 
 const FPS = 30;
 const [folderArg, outArg, ...which] = process.argv.slice(2);
 if (!folderArg || !outArg) throw new Error('usage: showcase.mts <clips folder> <output folder> [effects-1] [effects-2] [effects-3] [titles] [looks] [transitions]');
+await holdHeavyLock('showcase');
 const folder = resolve(folderArg);
 const outDir = resolve(outArg);
 mkdirSync(outDir, { recursive: true });

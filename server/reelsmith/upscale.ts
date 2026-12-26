@@ -1,11 +1,11 @@
 // Optional 2x enhancement for small photos: Real-ESRGAN x2plus run by server/reelsmith/upscale.py in a local virtualenv
 // (.reelsmith-venv, Apple GPU when available). Never touches the original: the result is written next to it as `<name>.x2.jpg`
 // and reused while it is newer than the source. Nothing leaves the machine. Absent venv or weights = feature unavailable.
-import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runModel, withModelLock } from './modelRun.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PYTHON = join(process.cwd(), '.reelsmith-venv', 'bin', 'python');
@@ -34,16 +34,12 @@ export function upscalePhoto(file: string, size: { width: number; height: number
     const out = join(outputDir, name);
     const result = { file: out, name, width: size.width * 2, height: size.height * 2, cached: true };
     if (existsSync(out) && (await stat(out)).mtimeMs >= (await stat(file)).mtimeMs) return result;
-    await new Promise<void>((resolve, reject) => {
-      execFile(PYTHON, [SCRIPT, file, out], { timeout: 180_000, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
-        if (error) { reject(new Error(`upscale failed: ${(stderr || error.message).slice(-300)}`)); return; }
-        try {
-          const info = JSON.parse(stdout.trim().split('\n').pop() ?? '{}') as { width?: number; height?: number };
-          if (info.width && info.height) { result.width = info.width; result.height = info.height; }
-        } catch { /* keep the computed size */ }
-        resolve();
-      });
-    });
+    const stdout = await withModelLock((fd) => runModel(PYTHON, [SCRIPT, file, out], { timeoutMs: 180_000, fd }))
+      .catch((e: Error) => { throw new Error(`upscale failed: ${e.message.slice(-300)}`); });
+    try {
+      const info = JSON.parse(stdout.trim().split('\n').pop() ?? '{}') as { width?: number; height?: number };
+      if (info.width && info.height) { result.width = info.width; result.height = info.height; }
+    } catch { /* keep the computed size */ }
     return { ...result, cached: false };
   };
   const next = queue.then(run, run);

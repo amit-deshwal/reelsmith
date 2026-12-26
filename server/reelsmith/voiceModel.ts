@@ -139,7 +139,7 @@ export async function speakVoiceover(lines: readonly SpeakLine[], opts: { style?
       }),
     };
     // one model at a time on the machine; it ends when the caller gives up
-    const stdout = await withModelLock('big', (fd) => runModel(d.python, ['-I', SCRIPT], { env: env(d), input: JSON.stringify(req), timeoutMs: 15 * 60_000, fd, signal: opts.signal }), opts.signal);
+    const stdout = await withModelLock((fd) => runModel(d.python, ['-I', SCRIPT], { env: env(d), input: JSON.stringify(req), timeoutMs: 15 * 60_000, fd, signal: opts.signal }), opts.signal);
     const r = JSON.parse(stdout.trim().split('\n').pop() ?? '{}') as TtsResult;
     if (!Array.isArray(r.lines) || r.lines.length !== lines.length) throw new Error('the voice model returned no lines');
     // encoded straight into the output folder (a rename across volumes would fail), then renamed into place

@@ -19,6 +19,9 @@ import { seedKeystore } from '../keystore.ts';
 import { REEL_PRESETS } from '../../shared/reelsmith/instagramPreset.ts';
 import { finalizeForInstagram } from './instagramFinalize.ts';
 import { validateReel } from './exportValidate.ts';
+import { holdHeavyLock } from './heavyLock.mjs';
+
+await holdHeavyLock('audiomix');
 
 const FPS = 30;
 const SR = 48000;

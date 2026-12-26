@@ -7,51 +7,26 @@
 // so there is no stale lock to clean up. Elsewhere the queue covers this process only.
 //
 // A model process ends with its server (orphanGuard, its whole process group) and when the request it runs for is given up.
+//
+// All models share the one lock (the voice model and Demucs or the object finder used to overlap), and a model is a heavy
+// job like a test run or a headless render, so it waits for those too (heavyLock.mjs). The heavy lock is always taken
+// first: suites of one test run share it and still take turns here.
 import { spawn } from 'node:child_process';
-import { closeSync, constants, mkdirSync, openSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { closeSync } from 'node:fs';
+import { basename } from 'node:path';
+import { givenUp, waitForLock, withHeavyLock } from './heavyLock.mjs';
 import { killWithOwner } from './orphanGuard.ts';
 
-/** `big`: the song model and the voice model; `split`: Demucs on one clip, much smaller, not held up by those. */
-export type ModelLock = 'big' | 'split';
+let queue: Promise<unknown> = Promise.resolve();
 
-const POLL_MS = 500;
-const O_EXLOCK = 0x20; // macOS: not in node's constants
-const lockDir = () => process.env.REELSMITH_LOCK_DIR || join(homedir(), '.reelsmith', 'locks');
-
-const givenUp = () => new DOMException('the request was given up', 'AbortError');
-const pause = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve) => {
-  const done = () => { clearTimeout(timer); signal?.removeEventListener('abort', done); resolve(); };
-  const timer = setTimeout(done, ms);
-  signal?.addEventListener('abort', done, { once: true });
-});
-
-/** The lock's open file, or null while another process has it. */
-function tryLock(name: ModelLock): number | null {
-  mkdirSync(lockDir(), { recursive: true });
-  try { return openSync(join(lockDir(), `${name}.lock`), constants.O_RDWR | constants.O_CREAT | constants.O_NONBLOCK | O_EXLOCK, 0o600); } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'EAGAIN') return null;
-    throw e;
-  }
-}
-
-const queues = new Map<ModelLock, Promise<unknown>>();
-
-/** Runs `work` when no other model of this kind runs; `fd` is for `runModel`, so the lock lasts as long as the model does. */
-export function withModelLock<T>(name: ModelLock, work: (fd: number | undefined) => Promise<T>, signal?: AbortSignal): Promise<T> {
-  const turn = async () => {
-    let fd: number | null | undefined;
-    if (process.platform === 'darwin') {
-      while (!signal?.aborted && (fd = tryLock(name)) === null) await pause(POLL_MS, signal);
-    }
-    try {
-      if (signal?.aborted) throw givenUp();
-      return await work(fd ?? undefined);
-    } finally { if (typeof fd === 'number') closeSync(fd); }
-  };
-  const next = (queues.get(name) ?? Promise.resolve()).then(turn, turn);
-  queues.set(name, next.catch(() => undefined));
+/** Runs `work` when no other model runs; `fd` is for `runModel`, so the lock lasts as long as the model does. */
+export function withModelLock<T>(work: (fd: number | undefined) => Promise<T>, signal?: AbortSignal): Promise<T> {
+  const turn = () => withHeavyLock('a local model', async () => {
+    const fd = await waitForLock('model', { signal });
+    try { return await work(fd); } finally { if (fd !== undefined) closeSync(fd); }
+  }, { signal });
+  const next = queue.then(turn, turn);
+  queue = next.catch(() => undefined);
   return next;
 }
 

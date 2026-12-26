@@ -5,9 +5,9 @@
 // Each run now records seconds per command in node_modules/.cache (never committed), and the
 // next run starts the longest first. A command with no record (new suite, fresh clone, CI)
 // is treated as slow, so unknowns never end up as the tail.
-import { exec } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
+import { availableParallelism, constants, setPriority } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -44,34 +44,77 @@ export function longestFirst(commands, timings = loadTimings()) {
     .map(({ command }) => command);
 }
 
-/** TEST_CONCURRENCY, else one worker per core; never above the core count (most suites are CPU-bound). */
+/** Six workers leave the Mac usable while tests run (one per core pushed the load past 20). TEST_CONCURRENCY overrides it, up to the core count. */
+const DEFAULT_WORKERS = 6;
 export const concurrency = (env = process.env, cores = availableParallelism()) => (
-  Math.max(1, Math.min(cores, Math.floor(Number(env.TEST_CONCURRENCY)) || cores))
+  Math.max(1, Math.min(cores, Math.floor(Number(env.TEST_CONCURRENCY)) || DEFAULT_WORKERS))
 );
 
-/** Run commands in a bounded pool, printing one line per finished command. */
-export async function runPool(commands, { parallel = concurrency(), label = (command) => command.slice(0, 90) } = {}) {
-  const results = [];
-  let cursor = 0;
-  const run = (command) => new Promise((resolve) => {
+/** Seconds one suite may take (the slowest needs about two minutes); a hung one used to block the run until someone noticed. */
+export const suiteTimeout = (env = process.env) => (Number(env.TEST_TIMEOUT) > 0 ? Number(env.TEST_TIMEOUT) : 300);
+
+/** Process groups of the suites running now, ended with the runner. */
+const groups = new Set();
+const killGroup = (child, signal) => {
+  try { if (process.platform === 'win32') child.kill(signal); else process.kill(-child.pid, signal); } catch { /* already gone */ }
+};
+const endAll = () => { for (const child of groups) killGroup(child, 'SIGKILL'); };
+let guarded = false;
+function guardExit() {
+  if (guarded) return;
+  guarded = true;
+  process.on('exit', endAll);
+  for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) process.on(signal, () => process.exit(code));
+}
+
+const TAIL = 1200;
+function runCommand(command, timeoutSec) {
+  return new Promise((resolve) => {
     const t0 = Date.now();
-    exec(command, { maxBuffer: 8 * 1024 * 1024 }, (error, stdout, stderr) => {
-      resolve({
-        command, error, seconds: (Date.now() - t0) / 1000,
-        output: [stdout.slice(-1200), stderr.slice(-1200)].filter(Boolean).join('\n'),
-      });
+    // its own process group, so a timeout also ends the browsers and servers the suite started
+    const child = spawn(command, { shell: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
+    groups.add(child);
+    let stdout = '', stderr = '', error = null, done = false;
+    child.stdout.on('data', (c) => { stdout = (stdout + c).slice(-TAIL); });
+    child.stderr.on('data', (c) => { stderr = (stderr + c).slice(-TAIL); });
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      groups.delete(child);
+      const output = [stdout, stderr, error?.timedOut && error.message].filter(Boolean).join('\n');
+      resolve({ command, error, seconds: (Date.now() - t0) / 1000, output });
+    };
+    const timer = setTimeout(() => {
+      error = Object.assign(new Error(`timed out after ${timeoutSec} s (TEST_TIMEOUT=<seconds> changes the limit)`), { timedOut: true });
+      killGroup(child, 'SIGKILL');
+      // a grandchild outside the group can keep the pipes open: do not wait for it
+      setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); finish(); }, 1000).unref();
+    }, timeoutSec * 1000);
+    child.once('error', (e) => { error ??= e; finish(); });
+    child.once('close', (code, signal) => {
+      if (code !== 0) error ??= new Error(`exit ${code ?? signal}`);
+      finish();
     });
   });
+}
+
+/** Run commands in a bounded pool at low priority, printing one line per finished command. */
+export async function runPool(commands, { parallel = concurrency(), timeoutSec = suiteTimeout(), label = (command) => command.slice(0, 90), timings = TIMINGS_FILE } = {}) {
+  const results = [];
+  let cursor = 0;
+  guardExit();
+  try { setPriority(constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* best effort; the suites inherit it */ }
   await Promise.all(Array.from({ length: parallel }, async () => {
     while (cursor < commands.length) {
       const command = commands[cursor];
       cursor += 1;
-      const result = await run(command);
+      const result = await runCommand(command, timeoutSec);
       process.stdout.write(`${result.error ? '❌' : '✅'} ${label(command)}${result.seconds >= 10 ? ` (${result.seconds.toFixed(0)}s)` : ''}\n`);
       results.push(result);
     }
   }));
-  saveTimings(results);
+  saveTimings(results, timings);
   return results;
 }
 

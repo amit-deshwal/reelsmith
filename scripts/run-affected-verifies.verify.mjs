@@ -14,7 +14,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { affectedSelection, gitChanged, matchingVerifies, verifyCommand } from './run-affected-verifies.mjs';
+import { affectedSelection, gitChanged, matchingVerifies, splitRenderTier, verifyCommand } from './run-affected-verifies.mjs';
 
 const countIn = (dir, re = /\.verify\.(ts|tsx|mjs)$/) => readdirSync(dir).filter((n) => re.test(n)).length;
 
@@ -108,6 +108,14 @@ const countIn = (dir, re = /\.verify\.(ts|tsx|mjs)$/) => readdirSync(dir).filter
   assert.match(verifyCommand('src/does/not/exist.verify.mts'), /^node --import tsx /);
 }
 
+// ── the render tier is left to test:render, and said so ─────────────────────
+{
+  const slow = verifyCommand('server/reelsmith/voiceModel.verify.ts'), quick = verifyCommand('server/reelsmith/modelRun.verify.ts');
+  assert.deepEqual(splitRenderTier([slow, quick], ['server/reelsmith/modelRun.ts']), { run: [quick], left: [slow] });
+  assert.deepEqual(splitRenderTier([slow], ['server/reelsmith/voiceModel.verify.ts']).run, [slow], 'a changed render suite runs');
+  assert.deepEqual(splitRenderTier([slow, quick], [], true).run, [slow, quick], '--render runs them all');
+}
+
 const temporary = realpathSync(mkdtempSync(join(tmpdir(), 'openchatcut-affected-')));
 try {
   mkdirSync(join(temporary, 'scripts'));
@@ -134,9 +142,11 @@ try {
   for (const runner of ['run-tests.mjs', 'run-affected-verifies.mjs', 'verify-discovery.mjs', 'import-graph.mjs', 'verify-timings.mjs', 'verify-cache.mjs']) {
     copyFileSync(new URL(runner, import.meta.url), join(temporary, 'scripts', runner));
   }
+  mkdirSync(join(temporary, 'server/reelsmith'), { recursive: true });
+  copyFileSync(new URL('../server/reelsmith/heavyLock.mjs', import.meta.url), join(temporary, 'server/reelsmith/heavyLock.mjs'));
   writeFileSync(join(temporary, 'src/example.verify.cjs'), `console.log('fixture passed');`);
   const run = (runner, args = []) => spawnSync(process.execPath, [join(temporary, 'scripts', runner), ...args], {
-    cwd: temporary, encoding: 'utf8', env: { ...process.env, TEST_CONCURRENCY: '1' },
+    cwd: temporary, encoding: 'utf8', env: { ...process.env, TEST_CONCURRENCY: '1', CI: '' },
   });
   const serial = run('run-tests.mjs', ['example.verify.cjs']); // a filter keeps the repo-wide extras out
   assert.equal(serial.status, 0, serial.stderr);
@@ -144,6 +154,12 @@ try {
   const affected = run('run-affected-verifies.mjs', ['src/example.verify.cjs']);
   assert.equal(affected.status, 0, affected.stderr);
   assert.match(affected.stdout, /\(1 parallel\)/);
+  // passes are shared: unchanged suites are not run again unless they are named
+  for (const extension of ['js', 'mts']) rmSync(join(temporary, `src/example.verify.${extension}`));
+  writeFileSync(join(temporary, 'src/example.cjs'), '');
+  const again = run('run-affected-verifies.mjs', ['src/example.cjs']);
+  assert.match(again.stdout, /Running 0 affected verifies \(1 parallel, 1 unchanged since their last pass\)/, again.stdout + again.stderr);
+  assert.match(run('run-affected-verifies.mjs', ['src/example.verify.cjs']).stdout, /Running 1 affected/, 'a named suite always runs');
   const broader = run('run-affected-verifies.mjs', ['--list', 'package.json']);
   assert.equal(broader.status, 2);
   assert.match(broader.stderr, /broader gate: npm run lint && npm test && npm run build/);

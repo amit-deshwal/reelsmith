@@ -22,6 +22,7 @@ import { seedKeystore } from '../keystore.ts';
 import { renderTimelineStills } from '../../remotion/render.mjs';
 import { withPersonMattes } from '../../src/reelsmith/personMattes.ts';
 import { personMatteFor } from './personMatte.ts';
+import { holdHeavyLock } from './heavyLock.mjs';
 
 const args = process.argv.slice(2);
 const flags = Object.fromEntries(args.filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k!, v ?? '1']; }));
@@ -29,6 +30,7 @@ const pos = args.filter((a) => !a.startsWith('--'));
 const outArg = pos[0] ? resolve(pos[0]) : '';
 const clips = pos.slice(1).map((c) => resolve(c));
 if (!outArg || !clips.length) throw new Error('usage: matte-timing.mts <out.mp4> <clip> [clip ...] [--mattes] [--sheet=out.jpg]');
+await holdHeavyLock('matte-timing');
 const FPS = 30;
 const SHOT = Math.round(Number(flags.shot ?? 5) * FPS);
 const EFFECTS = flags.fx ? flags.fx.split(',').map((x) => `builtin:fx-${x}`) : ['builtin:fx-mixmedia-cutout', 'builtin:fx-subject-pop', 'builtin:fx-double-exposure', 'builtin:fx-glass-person', 'builtin:fx-sticker'];
