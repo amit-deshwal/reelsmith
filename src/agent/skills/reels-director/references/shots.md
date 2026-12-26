@@ -52,6 +52,8 @@ A person who stays in one place for four beats is for words behind them and effe
 
 **Accents**: a hit on beat 0 hides a hard cut (`negative`, `outline`, `ink`, `paint`); `shake` and `punch` mark a snare; `glitch` with `on` tears one person only. States last: `grey` for 1-2 beats at a start then colour; `grey` `on` with `liquid` `around` the same thing; `spin` and `recolour` `on` a round sign or gauge. One shot can aim at one thing.
 
+**Sound**: the build lets the clearest laugh, cheer or splash of each few seconds be heard and says which; so start a body or intro shot on one ("heard laughter 19-21s" in the shot log) and give it 2 beats or more. `sound: "on"` asks for a shot's sound (a line somebody says), `"solo"` stops the song for one shot, `"off"` silences it. No big word lands on a laugh.
+
 **Speed**: `ramp` `in` after a whip or cut, `out` before one, `slow` on the best action, `stutter` on a gesture. Cameras move by themselves; set `camera` only to go against the last shot.
 
 **Do not**: show a moment twice, use a clip more than twice, put club shots over a beat long, put a flash on the last shot, end on one or two people when the footage has them all together, flip readable text. `look` stays out unless the user asks: the default is one contrast on every shot. `sfx` stays `auto`.

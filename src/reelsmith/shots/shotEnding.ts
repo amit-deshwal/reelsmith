@@ -15,7 +15,7 @@ const LEAD = 1;
 /** Mean brightness below which an ending is a dim screen on a phone. */
 const LIT = 0.3;
 /** A burst shot is this long at most (beats). */
-const BURST_BEATS = 1;
+export const BURST_BEATS = 1;
 
 export interface GroupMoment { clip: string; from: number; to: number; faces: number; /** where a shot of it starts: a second before all of them are there */ start: number }
 /** What the build is told of the friends in the footage: every look, and the lit moments worth ending on (stage 1's, which has read every clip's light). */

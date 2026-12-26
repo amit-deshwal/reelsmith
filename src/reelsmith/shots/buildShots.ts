@@ -8,6 +8,8 @@ import type { MediaAsset } from '../../editor/types';
 import { stableId } from '../assembler/rng';
 import { beatClock, directorRecipe } from '../director/directorClock';
 import { sfxActions } from '../director/sfx';
+import { voiceClips } from '../agent/voiceClips';
+import { songDuck } from '../director/naturalSound';
 import { songStart } from '../director/songWindow';
 import { MATCH_EFFECT_ID } from '../shotMatch';
 import { withRecipeLook } from '../recipeLook';
@@ -20,6 +22,7 @@ import { textOffFaces } from './textOffFaces';
 import { layoutShots, type Tracks } from './layoutShots';
 import { endingNotes, withBurstHits, type GroupsSeen } from './shotEnding';
 import { dropStart, shapeNotes } from './shotShape';
+import { shotSound } from './shotSound';
 
 export type TrackObjects = (requests: ObjectTrackRequest[]) => Promise<Array<ObjectTrack | { error: string }>>;
 export interface ShotBuild {
@@ -66,17 +69,23 @@ export async function buildShots(api: AnalyzeApi, trackObjects: TrackObjects, o:
   const { actions, sfx, warnings, joins, lines } = compileShots(laid, tracks, frame, fps, seed);
   messages.push(...laid.warnings, ...warnings, ...endingNotes(plan, laid, o.groups, fps), ...shapeNotes(plan));
   const id = (...p: Array<string | number>) => stableId('rs-shots', seed, ...p);
+  // RS-1330: laughs and splashes heard, the song down for them
+  const sound = shotSound(plan, laid, sfx, fps, id);
+  messages.push(...sound.notes);
   const all: AtomicAction[] = [
     { type: 'add', startFrame: 0, item: { id: id('bg'), track: 'V1', kind: 'solid', name: 'Black canvas', durationInFrames: Math.max(1, laid.total), width: frame.W, height: frame.H, props: { color: '#000000', rsSection: 'canvas', rsShotPlan: plan } } as never },
     ...actions,
-    ...sfxActions(plan.sfx === 'off' ? [] : sfx, { fps, total: laid.total, level: plan.sfx ?? 'auto', id }),
+    ...sound.actions,
+    ...sfxActions(plan.sfx === 'off' ? [] : sound.sfx, { fps, total: laid.total, level: plan.sfx ?? 'auto', id }),
   ];
   if (input.music) {
     const fade = Math.min(Math.round(0.5 * fps), Math.max(0, laid.total - 1));
-    all.push({ type: 'add', startFrame: 0, item: { id: id('music'), track: 'A1', kind: 'audio', name: input.music.name, src: input.music.src, durationInFrames: Math.max(1, laid.total), srcInFrame: Math.round(startSec * fps), sourceAssetId: input.music.assetId, volume: 1, ...(fade > 0 ? { fadeOutFrames: fade } : {}) } as never });
+    const duck = songDuck(sound.windows, 1, laid.total, fps);
+    all.push({ type: 'add', startFrame: 0, item: { id: id('music'), track: 'A1', kind: 'audio', name: input.music.name, src: input.music.src, durationInFrames: Math.max(1, laid.total), srcInFrame: Math.round(startSec * fps), sourceAssetId: input.music.assetId, volume: 1, ...(fade > 0 ? { fadeOutFrames: fade } : {}), ...(duck.length ? { keyframes: { volume: duck } } : {}) } as never });
     if (laid.total / fps > input.music.durationSec - startSec) messages.push('The song ends before the reel does; start it earlier or shorten the reel.');
   }
   const drawn = withShotCutouts(withRecipeLook(gentleMatch(withCropFocus(withBeatGrid(withScriptFonts(all), input.music), input.clips, canvas, 'fill', messages, fps)), input.recipe));
+  messages.push(...await voiceClips(drawn, api, o.onProgress));
   if (o.findPeople) messages.push(...await textOffFaces(drawn, lines, o.assets, canvas, fps, o.findPeople));
   return {
     // the matching pass reports what it measured, not the gentle nudge that is kept

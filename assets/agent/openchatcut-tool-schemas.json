@@ -5731,6 +5731,14 @@
                   "off"
                 ]
               },
+              "sound": {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "off"
+                ],
+                "description": "auto (default): the clearest laughs, cheers and splashes of the shots are heard, the song low under them."
+              },
               "shots": {
                 "type": "array",
                 "items": {
@@ -5777,6 +5785,15 @@
                         "down",
                         "still"
                       ]
+                    },
+                    "sound": {
+                      "type": "string",
+                      "enum": [
+                        "on",
+                        "solo",
+                        "off"
+                      ],
+                      "description": "The clip's own sound: on = heard, with the song low under it; solo = the song stops for this shot and only it is heard; off = silent."
                     },
                     "flip": {
                       "type": "boolean",

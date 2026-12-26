@@ -1,6 +1,6 @@
 // Director tool schemas (RS-1201 and on), spread into REELS_TOOL_SCHEMAS at their old position. Executors: ./reelsTools.ts.
 import type { AgentToolSchema } from '../../agent/tool-schema';
-import { ACCENT_TYPES, ACCENTS, CAMERAS, ENTERS, JOIN_TYPES, JOINS, LAYER_KINDS, LEAVES, PARTS, RAMP_TYPES, RAMPS, WORD_LOOKS } from '../../../shared/reelsmith/shotPlan';
+import { ACCENT_TYPES, ACCENTS, CAMERAS, ENTERS, JOIN_TYPES, JOINS, LAYER_KINDS, LEAVES, PARTS, RAMP_TYPES, RAMPS, SHOT_SOUNDS, WORD_LOOKS } from '../../../shared/reelsmith/shotPlan';
 import { VOICES } from '../../../shared/reelsmith/voiceScript';
 
 const box = { type: 'array', items: { type: 'number' }, description: '[x, y, w, h] in shares of the picture, from reels_find_objects, when the words alone could mean two things.' };
@@ -31,9 +31,10 @@ export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
       replaceTimeline: { type: 'boolean', description: 'True once the user has agreed to replace a timeline that is not one of these reels.' },
       plan: { type: 'object', properties: {
         ratio: { type: 'string', description: '9:16 (default), 4:5, 1:1 or 16:9.' }, music: { type: 'string', description: 'Song assetId.' },
-        musicStart: { description: "Leave out: with a shot of part drop, the song is started so its lift falls there. Else a second of the song, 'firstDownbeat' or 'fromStart'." }, look: { type: 'string', description: 'A look id, only when the user asks for one (default: one contrast and vignette on every shot).' }, sfx: { type: 'string', enum: ['auto', 'subtle', 'off'] },
+        musicStart: { description: "Leave out: with a shot of part drop, the song is started so its lift falls there. Else a second of the song, 'firstDownbeat' or 'fromStart'." }, look: { type: 'string', description: 'A look id, only when the user asks for one (default: one contrast and vignette on every shot).' }, sfx: { type: 'string', enum: ['auto', 'subtle', 'off'] }, sound: { type: 'string', enum: ['auto', 'off'], description: 'auto (default): the clearest laughs, cheers and splashes of the shots are heard, the song low under them.' },
         shots: { type: 'array', items: { type: 'object', properties: {
           clip: { type: 'string', description: '"#5@0.5": the clip and the source second shown on the shot\'s first beat; "black" for a title pause or end card.' }, beats: { type: 'number' }, part: { type: 'string', enum: [...PARTS] }, speed: { type: 'number' }, ramp: { type: 'string', enum: [...RAMP_TYPES] }, camera: { type: 'string', enum: [...CAMERAS] },
+          sound: { type: 'string', enum: Object.keys(SHOT_SOUNDS), description: `The clip's own sound: ${list(SHOT_SOUNDS)}.` },
           flip: { type: 'boolean', description: 'Mirror the shot, so two matched things face the same way (never with readable text in it).' },
           join: { type: 'object', properties: { type: { type: 'string', enum: [...JOIN_TYPES] }, from: { type: 'string', description: 'The thing in the shot before.' }, to: { type: 'string', description: 'The thing in this shot.' }, fromBox: box, toBox: box, beats: { type: 'number', description: 'Beats it takes (defaults: match-zoom 0.85, pop-in 1, out-of and into 1.5, card 3; a card may outlast its shot).' }, at: spot, size: { type: 'number', description: 'card: its width, share of the frame.' }, moves }, required: ['type'] },
           accents: { type: 'array', items: { type: 'object', properties: { type: { type: 'string', enum: [...ACCENT_TYPES] }, beat: { type: 'number', description: 'From the shot\'s start.' }, beats: { type: 'number', description: 'How long it lasts.' }, on: { type: 'string', description: 'Only on this thing of the shot.' }, around: { type: 'string', description: 'On everything but this thing.' } }, required: ['type', 'beat'] } },

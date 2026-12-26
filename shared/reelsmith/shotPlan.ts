@@ -46,6 +46,13 @@ export const RAMPS = {
 } as const;
 export type RampType = keyof typeof RAMPS;
 export const RAMP_TYPES = Object.keys(RAMPS) as RampType[];
+/** RS-1330: a shot's own sound. Without it the build lets the clearest laughs, cheers and splashes be heard by itself. */
+export const SHOT_SOUNDS = {
+  on: 'heard, with the song low under it',
+  solo: 'the song stops for this shot and only it is heard',
+  off: 'silent',
+} as const;
+export type ShotSound = keyof typeof SHOT_SOUNDS;
 export const PARTS = ['intro', 'title', 'drop', 'body', 'burst', 'end'] as const;
 export type Part = (typeof PARTS)[number];
 /** The clip of a shot with no picture: a title pause or an end card. */
@@ -152,6 +159,7 @@ export interface Shot {
   flip?: boolean;
   join?: ShotJoin;
   accents?: ShotAccent[];
+  sound?: ShotSound;
   text?: ShotText;
 }
 export interface ShotPlan {
@@ -161,6 +169,8 @@ export interface ShotPlan {
   musicStart?: 'firstDownbeat' | 'fromStart' | 'drop' | number;
   look?: string;
   sfx?: 'auto' | 'subtle' | 'off';
+  /** off: no clip is heard unless its shot asks for it */
+  sound?: 'auto' | 'off';
   shots: Shot[];
   words?: WordLayer[];
   layers?: ClipLayer[];
@@ -231,6 +241,7 @@ export function parseShotPlan(raw: unknown): { ok: true; plan: ShotPlan } | { ok
   if (raw.musicStart !== undefined && !finite(raw.musicStart) && raw.musicStart !== 'firstDownbeat' && raw.musicStart !== 'fromStart' && raw.musicStart !== 'drop') errors.push('musicStart must be a second of the song, "drop", "firstDownbeat" or "fromStart"');
   if (raw.musicStart === 'drop' && !(Array.isArray(raw.shots) && raw.shots.some((s) => rec(s) && s.part === 'drop'))) errors.push('musicStart "drop" needs a shot with part "drop"');
   if (raw.sfx !== undefined && !['auto', 'subtle', 'off'].includes(raw.sfx as string)) errors.push('sfx must be auto, subtle or off');
+  if (raw.sound !== undefined && raw.sound !== 'auto' && raw.sound !== 'off') errors.push('sound must be auto or off');
   const shots = Array.isArray(raw.shots) ? raw.shots : [];
   if (!shots.length) errors.push('the plan needs shots');
   if (shots.length > MAX_SHOTS) errors.push(`at most ${MAX_SHOTS} shots`);
@@ -241,6 +252,7 @@ export function parseShotPlan(raw: unknown): { ok: true; plan: ShotPlan } | { ok
     if (!finite(s.beats) || s.beats < 0.25 || s.beats > 32) errors.push(`${at}.beats must be 0.25 to 32`);
     if (s.speed !== undefined && (!finite(s.speed) || s.speed < 0.25 || s.speed > 4)) errors.push(`${at}.speed must be 0.25 to 4`);
     if (s.ramp !== undefined && !RAMP_TYPES.includes(s.ramp as RampType)) errors.push(`${at}.ramp must be ${RAMP_TYPES.join(', ')}`);
+    if (s.sound !== undefined && !(typeof s.sound === 'string' && Object.hasOwn(SHOT_SOUNDS, s.sound))) errors.push(`${at}.sound must be ${Object.keys(SHOT_SOUNDS).join(', ')}`);
     if (s.part !== undefined && !PARTS.includes(s.part as Part)) errors.push(`${at}.part must be ${PARTS.join(', ')}`);
     if (s.clip === BLACK && s.join !== undefined && (!rec(s.join) || s.join.type !== 'cut')) errors.push(`${at}: a black shot can only be cut to`);
     if (s.camera !== undefined && !CAMERAS.includes(s.camera as Camera)) errors.push(`${at}.camera must be ${CAMERAS.join(', ')}`);
