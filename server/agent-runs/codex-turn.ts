@@ -18,7 +18,8 @@ import {
   recordServerContextUsage,
   type ServerRun,
 } from './store';
-import { executeBrowserTool, flushTextEvents, flushThinkingEvents, serverRunTextMetadata, type ActivationState } from './executor';
+import { executeBrowserTool, serverRunTextMetadata, type ActivationState } from './executor';
+import { createRunTextStream } from '../reelsmith/runTextStream.ts';
 
 const CODEX_TURN_TIMEOUT_MS = 600_000;
 
@@ -154,8 +155,7 @@ export async function executeServerCodexTurn(
   const requestId = `run-${input.run.id}-${input.requestIndex}`;
   pushRunEvent(input.run, 'text-start', {});
   let text = '';
-  let pending = '';
-  let pendingThinking = '';
+  const stream = createRunTextStream(input.run); // Reelsmith: text reaches the browser while the turn runs
   let done = false;
   let errorMessage: string | null = null;
   const toolHistory: ModelMessage[] = [];
@@ -215,12 +215,13 @@ export async function executeServerCodexTurn(
     switch (event.type) {
       case 'text-delta':
         text += event.delta;
-        pending = flushTextEvents(input.run, pending + event.delta, false);
+        stream.text(event.delta);
         break;
       case 'thinking-delta':
-        pendingThinking = flushThinkingEvents(input.run, pendingThinking + event.delta, false);
+        stream.thinking(event.delta);
         break;
       case 'tool-start':
+        stream.flush();
         bridgeToolCall(event);
         break;
       case 'context-usage':
@@ -261,8 +262,7 @@ export async function executeServerCodexTurn(
   } catch (error) {
     turnError = error;
   }
-  flushTextEvents(input.run, pending, true);
-  flushThinkingEvents(input.run, pendingThinking, true);
+  stream.close();
   pushRunEvent(input.run, 'text-end', serverRunTextMetadata(text));
   if (turnError) throw turnError;
   if (errorMessage) {

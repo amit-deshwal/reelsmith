@@ -84,6 +84,29 @@ assert.deepEqual(
   'every text delta after a long run of tool calls stays in the window',
 );
 
+// Reelsmith: a long streamed reply keeps all its text for a browser that comes
+// back late; reasoning and finished calls leave the window first.
+const streamed = newRun('server-run-event-window-text');
+await setRunStatus(streamed, 'running');
+const PIECES = 170; // a 10-minute stream, see server/reelsmith/runTextStream.ts
+for (let index = 0; index < PIECES; index += 1) {
+  pushRunEvent(streamed, 'text-delta', { text: `${index} ` });
+  pushRunEvent(streamed, 'thinking-delta', { text: 'hm ' });
+  if (index % 5 === 0) pushFinishedCall(streamed, index, { index });
+}
+await flushRunPersistence(streamed);
+assert.ok(streamed.events.length <= MAX_SERVER_RUN_EVENTS, 'the streamed reply fits the window');
+assert.equal(
+  streamed.events.filter((event) => event.type === 'text-delta').map((event) => (event.data as { text: string }).text).join(''),
+  Array.from({ length: PIECES }, (_, index) => `${index} `).join(''),
+  'no answer text leaves while reasoning or finished calls can',
+);
+for (let index = 0; index < MAX_SERVER_RUN_EVENTS * 2; index += 1) pushRunEvent(streamed, 'text-delta', { text: 'more ' });
+await flushRunPersistence(streamed);
+assert.equal(streamed.error, null, 'text alone can still roll the window');
+assert.ok(streamed.events.length <= MAX_SERVER_RUN_EVENTS);
+await cancelRun(streamed);
+
 // Bytes: large results fill the byte budget long before the count.
 const heavy = newRun('server-run-event-window-bytes');
 const { pending: heavyPending } = await startWithPendingCall(heavy);

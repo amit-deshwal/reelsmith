@@ -20,11 +20,10 @@ import {
 } from './store';
 import {
   executeBrowserTool,
-  flushTextEvents,
-  flushThinkingEvents,
   serverRunTextMetadata,
   type ActivationState,
 } from './executor';
+import { createRunTextStream, type RunTextStream } from '../reelsmith/runTextStream.ts';
 
 export interface ServerCopilotTurnInput {
   readonly run: ServerRun;
@@ -141,8 +140,7 @@ export interface ServerCopilotTurnDeps {
 
 interface CopilotTurnState {
   text: string;
-  pending: string;
-  pendingThinking: string;
+  readonly stream: RunTextStream; // Reelsmith: text reaches the browser while the turn runs
   done: boolean;
   errorMessage: string | null;
   readonly toolHistory: ModelMessage[];
@@ -188,12 +186,13 @@ function copilotEventReceiver(
     switch (event.type) {
       case 'text-delta':
         state.text += event.delta;
-        state.pending = flushTextEvents(input.run, state.pending + event.delta, false);
+        state.stream.text(event.delta);
         break;
       case 'thinking-delta':
-        state.pendingThinking = flushThinkingEvents(input.run, state.pendingThinking + event.delta, false);
+        state.stream.thinking(event.delta);
         break;
       case 'tool-start':
+        state.stream.flush();
         void bridgeCopilotTool(input, schemas, state, requestId, event);
         break;
       case 'context-usage':
@@ -235,7 +234,7 @@ export async function executeServerCopilotTurn(
   const prepared = await prepareCopilotContext(input, tools, deps.prepareContext);
   const requestId = `run-${input.run.id}-${input.requestIndex}`;
   const state: CopilotTurnState = {
-    text: '', pending: '', pendingThinking: '', done: false, errorMessage: null, toolHistory: [],
+    text: '', stream: createRunTextStream(input.run), done: false, errorMessage: null, toolHistory: [],
   };
   pushRunEvent(input.run, 'text-start', {});
   try {
@@ -244,8 +243,7 @@ export async function executeServerCopilotTurn(
       copilotEventReceiver(input, prepared, state, requestId, schemas, tools), input.signal,
     );
   } finally {
-    flushTextEvents(input.run, state.pending, true);
-    flushThinkingEvents(input.run, state.pendingThinking, true);
+    state.stream.close();
     pushRunEvent(input.run, 'text-end', serverRunTextMetadata(state.text));
   }
   if (state.errorMessage) throw new Error(state.errorMessage);

@@ -296,6 +296,32 @@ function sequence(events: readonly CodexTurnStreamEvent[]): ServerCodexTurnDeps 
   }
 }
 
+// ── Text reaches the run while the turn is still going (Reelsmith) ───────────
+{
+  // Text used to leave only at 8,192 characters or when the turn ended.
+  const run = makeRun();
+  let duringTurn: string[] = [];
+  const outcome = await executeServerCodexTurn(makeInput(run), {
+    runTurn: async (_request, emit) => {
+      for (const delta of ['Check', 'ing ', 'the pool.']) emit({ type: 'text-delta', delta });
+      emit({ type: 'tool-start', callId: 'call-live', name: searchMediaSchema.name, args: { query: 'clips' } });
+      await deliverWhenRequested(run, 'call-live', { items: [] });
+      await flushRunPersistence(run);
+      duringTurn = run.events.map((event) => event.type);
+      for (let index = 0; index < 2_000; index += 1) emit({ type: 'text-delta', delta: `w${index} ` });
+      emit({ type: 'done' });
+    },
+  });
+  await flushRunPersistence(run);
+  assert.ok(duringTurn.includes('text-delta'), 'narration is sent before the turn ends');
+  assert.ok(duringTurn.lastIndexOf('text-delta') < duringTurn.indexOf('tool-request'),
+    'text said before a tool call lands before its request');
+  const deltas = run.events.filter((event) => event.type === 'text-delta');
+  assert.ok(deltas.length <= 10, `2,000 quick deltas share events: ${deltas.length}`);
+  assert.equal(deltas.map((event) => (event.data as { text: string }).text).join(''), outcome.text,
+    'the pieces add up to the exact turn text');
+}
+
 // ── Error event fails the turn ────────────────────────────────────────────────
 {
   const run = makeRun();

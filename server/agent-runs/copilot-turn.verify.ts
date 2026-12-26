@@ -51,4 +51,38 @@ try {
 } finally {
   await flushRunPersistence(run);
 }
+// Text reaches the run while the turn is still going (Reelsmith): it used to
+// leave only at 8,192 characters or when the turn ended. A failed turn still
+// sends the text it was holding.
+{
+  const live = createRunWithCapability({
+    projectId: 'copilot-live-text-verify', sessionGeneration: 'gen-1',
+    backend: 'copilot', provider: 'openai', model: 'auto',
+  }).run;
+  let duringTurn = '';
+  const textOf = (): string => live.events.filter((event) => event.type === 'text-delta')
+    .map((event) => (event.data as { text: string }).text).join('');
+  await assert.rejects(executeServerCopilotTurn({
+    run: live, messages: [{ role: 'user', content: 'Read timeline.' }], instructions: 'Editor agent.',
+    schemas: current.schemas(), model: 'auto', askOnly: false, projectId: live.projectId,
+    maxInputTokens: 100_000, maxOutputTokens: 1_000, contextWindowTokens: 128_000,
+    contextWindowEstimated: false, signal: new AbortController().signal, requestIndex: 1,
+    activation: { current, tail: Promise.resolve(), followupText: null,
+      toolFailures: new ToolFailureTracker(), acceptance: createAcceptanceLoop(false, 3) },
+  }, {
+    runTurn: async (_request, emit) => {
+      emit({ type: 'text-delta', delta: 'Reading ' });
+      emit({ type: 'text-delta', delta: 'the timeline.' });
+      emit({ type: 'tool-start', callId: 'call-live', name: 'unknown_tool', args: {} });
+      await flushRunPersistence(live);
+      duringTurn = textOf();
+      emit({ type: 'text-delta', delta: ' Half' });
+      throw new Error('Copilot stopped.');
+    },
+  }), /Copilot stopped/);
+  assert.equal(duringTurn, 'Reading the timeline.', 'text before a tool call is sent before the turn ends');
+  await flushRunPersistence(live);
+  assert.equal(textOf(), 'Reading the timeline. Half', 'a failed turn still sends its pending text');
+  assert.equal(live.events.at(-1)?.type, 'text-end');
+}
 console.log('copilot-turn.verify: actual full tool payload drives budgeting and usage');

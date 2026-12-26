@@ -18,7 +18,7 @@ import {
   type ServerRun,
 } from './store';
 import { digestToolArgs } from './store-values';
-import { flushTextEvents, flushThinkingEvents, serverRunTextMetadata, type ActivationState } from './executor';
+import { serverRunTextMetadata, type ActivationState } from './executor';
 import {
   claudeCodeSessionKey,
   forgetClaudeCodeSession,
@@ -26,6 +26,7 @@ import {
   rememberClaudeCodeSession,
 } from '../claude-code/resume-store.ts';
 import { pointStillImages } from '../reelsmith/pointStills.ts';
+import { createRunTextStream } from '../reelsmith/runTextStream.ts';
 
 const CLAUDE_CODE_TURN_TIMEOUT_MS = 1_800_000; // Reelsmith: a whole-reel turn over ~35 clips needs more than 10 minutes
 
@@ -185,8 +186,7 @@ export async function executeServerClaudeCodeTurn(
   const requestId = `run-${input.run.id}-${input.requestIndex}`;
   pushRunEvent(input.run, 'text-start', {});
   let text = '';
-  let pending = '';
-  let pendingThinking = '';
+  const stream = createRunTextStream(input.run); // Reelsmith: text reaches the browser while the turn runs
   // Only the last two characters of the reasoning stream are kept: enough to
   // decide whether a new message needs a paragraph break, without holding a
   // second copy of the whole reasoning text in memory.
@@ -215,7 +215,7 @@ export async function executeServerClaudeCodeTurn(
           ? claudeCodeMessageSeparator(text) + event.delta
           : event.delta;
         text += delta;
-        pending = flushTextEvents(input.run, pending + delta, false);
+        stream.text(delta);
         break;
       }
       case 'thinking-delta': {
@@ -223,7 +223,7 @@ export async function executeServerClaudeCodeTurn(
           ? claudeCodeMessageSeparator(thinkingTail) + event.delta
           : event.delta;
         thinkingTail = (thinkingTail + delta).slice(-2);
-        pendingThinking = flushThinkingEvents(input.run, pendingThinking + delta, false);
+        stream.thinking(delta);
         break;
       }
       case 'tool-start':
@@ -237,6 +237,7 @@ export async function executeServerClaudeCodeTurn(
         // resurfaces forever. Only the terminal 'tool-result' below is pushed,
         // which the client consumes as display-only.
         pendingArgs.set(event.callId, event.args);
+        stream.flush();
         break;
       case 'model-usage':
         // Reelsmith (RS-1276): a model turn's tokens and its time since the last tool result (or the turn's start)
@@ -244,6 +245,7 @@ export async function executeServerClaudeCodeTurn(
         break;
       case 'tool-end': {
         modelClock = Date.now();
+        stream.flush();
         const args = pendingArgs.get(event.callId) ?? event.args;
         pendingArgs.delete(event.callId);
         toolHistory.push(codexToolHistoryEntry(
@@ -338,8 +340,7 @@ export async function executeServerClaudeCodeTurn(
   }
   if (turnError || errorMessage || !done) forgetClaudeCodeSession(resumeKey);
   else if (cliSessionId) rememberClaudeCodeSession(resumeKey, cliSessionId);
-  flushTextEvents(input.run, pending, true);
-  flushThinkingEvents(input.run, pendingThinking, true);
+  stream.close();
   pushRunEvent(input.run, 'text-end', serverRunTextMetadata(text));
   if (turnError) throw turnError;
   if (errorMessage) {

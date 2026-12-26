@@ -281,6 +281,36 @@ function sequence(events: readonly ClaudeCodeTurnStreamEvent[]): ServerClaudeCod
     'failure is persisted in the tool history');
 }
 
+// ── Text reaches the run while the turn is still going (Reelsmith) ───────────
+{
+  // Text used to leave only at 8,192 characters or when the turn ended.
+  const run = makeRun();
+  let duringTurn: string[] = [];
+  const outcome = await executeServerClaudeCodeTurn(makeInput(run), {
+    runTurn: async (_request, emit) => {
+      emit({ type: 'text-delta', delta: 'Looking first.', startsMessage: true });
+      emit({ type: 'thinking-delta', delta: 'which clip', startsMessage: true });
+      emit({ type: 'text-delta', delta: 'Now the search.', startsMessage: true });
+      emit({ type: 'tool-start', callId: 'call-live', name: 'mcp__openchatcut__search_media', args: {} });
+      emit({ type: 'tool-end', callId: 'call-live', name: 'mcp__openchatcut__search_media', args: {}, result: {}, success: true });
+      await flushRunPersistence(run);
+      duringTurn = run.events.map((event) => event.type);
+      emit({ type: 'text-delta', delta: 'Done.', startsMessage: true });
+      emit({ type: 'done' });
+    },
+  });
+  await flushRunPersistence(run);
+  assert.ok(duringTurn.includes('text-delta'), 'narration is sent before the turn ends');
+  assert.ok(duringTurn.lastIndexOf('text-delta') < duringTurn.indexOf('tool-result'),
+    'text said before a tool call lands before its result');
+  assert.ok(duringTurn.includes('thinking-delta'), 'reasoning is sent before the turn ends');
+  assert.equal(run.events.at(-2)?.type, 'text-delta', 'the closing message follows the tool result');
+  assert.equal(run.events.at(-1)?.type, 'text-end', 'text-end stays last');
+  const sent = run.events.filter((event) => event.type === 'text-delta')
+    .map((event) => (event.data as { text: string }).text).join('');
+  assert.equal(sent, outcome.text, 'the pieces add up to the exact turn text');
+}
+
 // ── Error event fails the turn ────────────────────────────────────────────────
 {
   const run = makeRun();

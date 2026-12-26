@@ -91,8 +91,12 @@ function removeEventAt(run: ServerRun, index: number): void {
  * The first event is never shed: it anchors replay, so a reconnect with an
  * old cursor skips shed events instead of finding its cursor gone. Neither is
  * `landed`, the event that just arrived and that no subscriber has seen.
+ *
+ * Reelsmith: answer text goes only when nothing else can. The browser builds
+ * the reply from these events alone, so shed text is missing from it for good
+ * when the tab was closed or offline meanwhile.
  */
-function shedOldest(run: ServerRun, landed?: ServerRunEvent): boolean {
+function shedOldest(run: ServerRun, landed?: ServerRunEvent, shedText = false): boolean {
   const results = new Map<string, ServerRunEvent>();
   for (const event of run.events) {
     const id = event.type === 'tool-result' ? eventToolCallId(event) : undefined;
@@ -100,7 +104,7 @@ function shedOldest(run: ServerRun, landed?: ServerRunEvent): boolean {
   }
   for (let index = 1; index < run.events.length; index += 1) {
     const event = run.events[index]!;
-    if (event === landed) continue;
+    if (event === landed || (!shedText && event.type === 'text-delta')) continue;
     if (ROLLABLE_EVENT.has(event.type) || event.type === 'tool-result') {
       removeEventAt(run, index);
       return true;
@@ -117,7 +121,7 @@ function shedOldest(run: ServerRun, landed?: ServerRunEvent): boolean {
     if (resultIndex >= 0) removeEventAt(run, Math.min(index, resultIndex));
     return true;
   }
-  return false;
+  return shedText ? false : shedOldest(run, landed, true);
 }
 
 function fitReplayWindow(

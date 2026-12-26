@@ -734,3 +734,8 @@ Everything is gated on the new `CaptionsData.rsSmart` (set by the Reels caption 
 - `server/plugins/export-runtime.ts`: `withExportPermit` runs its task in `withHeavyLock(..., { wait: false })` (`server/reelsmith/heavyLock.mjs`, ours): an export holds the machine's heavy-job lock when it is free, so test runs and local models wait for it; it never waits itself.
 - `scripts/run-tests.mjs`: takes the same lock before a run; six low-priority workers and a 300 s limit per suite (`scripts/verify-timings.mjs`, ours).
 - `scripts/run-affected-verifies.mjs` (+ its verify): the same lock; leaves out the render tier (`--render` adds it; a changed or named render suite still runs); reads and records the pass cache `npm test` uses.
+
+## Chat text while a CLI turn runs (2026-12-26)
+
+- `server/agent-runs/claude-code-turn.ts`, `codex-turn.ts`, `copilot-turn.ts`: text and thinking go through `createRunTextStream` (`server/reelsmith/runTextStream.ts`, ours). Upstream sent them only at 8,192 characters or when the turn ended, so a run's narration appeared all at once at the end. Now the first delta goes out at once, deltas close together share an event, and what is waiting is sent before a tool event.
+- `server/agent-runs/store-events.ts`: `shedOldest` lets `text-delta` leave a full replay window only when nothing else can; a tab that was closed during a long stream came back to a reply with a hole in it.
