@@ -739,3 +739,9 @@ Everything is gated on the new `CaptionsData.rsSmart` (set by the Reels caption 
 
 - `server/agent-runs/claude-code-turn.ts`, `codex-turn.ts`, `copilot-turn.ts`: text and thinking go through `createRunTextStream` (`server/reelsmith/runTextStream.ts`, ours). Upstream sent them only at 8,192 characters or when the turn ended, so a run's narration appeared all at once at the end. Now the first delta goes out at once, deltas close together share an event, and what is waiting is sent before a tool event.
 - `server/agent-runs/store-events.ts`: `shedOldest` lets `text-delta` leave a full replay window only when nothing else can; a tab that was closed during a long stream came back to a reply with a hole in it.
+
+## The timeline and chat stay quick with many captions and long messages (2026-12-27)
+
+- `src/captions/CaptionTrackLane.tsx`: the cues (page, manual cue, selection) come from `captionLaneCues` (`src/reelsmith/captionLaneCues.ts`) in a `useMemo` on the captions, clips and fps. Before, every render looked up each cue with `findCaptionPreviewTarget` without its rows, which built all the cues again for each cue. The selected cues are looked up in a `Set`. Check: `src/reelsmith/captionLaneCues.verify.tsx`.
+- `src/components/chat/Markdown.tsx`: `Markdown` is `memo`ised, so typing in the chat box does not parse every message again. Check: `Markdown.verify.tsx`.
+- `scripts/verify-discovery.mjs`: both suites run with `tsconfig.app.json`.

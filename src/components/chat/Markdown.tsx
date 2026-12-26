@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { memo, type CSSProperties } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { theme } from '../../theme';
@@ -12,7 +12,8 @@ interface MarkdownProps {
   style?: CSSProperties;
 }
 
-export function Markdown({ text, style }: MarkdownProps) {
+// Memoised: the chat panel renders on every key typed, and parsing every message again is what made typing slow.
+export const Markdown = memo(function Markdown({ text, style }: MarkdownProps) {
   if (!text) return null;
   return (
     <div className="cc-md" style={{ color: theme.text, wordBreak: 'break-word', lineHeight: 1.6, ...style }}>
@@ -33,4 +34,4 @@ export function Markdown({ text, style }: MarkdownProps) {
       </ReactMarkdown>
     </div>
   );
-}
+});

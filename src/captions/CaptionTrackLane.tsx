@@ -1,13 +1,11 @@
-import { useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react';
-import { captionPages } from './exportCaptions';
+import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { timelineTrackIds, trackKind, type TimelineState, type TrackId } from '../editor/types';
 import type { CaptionPage, CaptionsData } from './types';
 import { theme, themeAlpha } from '../theme';
 import { useT } from '../i18n/locale';
 import { resizedManualCueTiming, type ManualCueEdge } from './manualCaptions';
-import { findCaptionPreviewTarget } from './captionPreviewTarget';
 import {
-  captionSelectionKey, captionSelectionRef, resolveCaptionSelection,
+  captionSelectionKey, resolveCaptionSelection,
   type CaptionSelectOptions, type CaptionSelectionRef,
 } from './captionSelection';
 import { captionContextMenuIntent, updateCaptionSelections } from './captionSelectionInteraction';
@@ -20,7 +18,8 @@ import {
 } from './captionTimelineClipboard';
 import { translateLines } from './translate';
 import { droppedFiles, hasExternalFiles } from '../media/externalFileDrop';
-import { manualCueTargets, useCaptionTrim, useCaptionMove, useCaptionSelectionMove, type ManualCueTarget, type CaptionCueMove } from './useCaptionCueGestures';
+import { captionLaneCues } from '../reelsmith/captionLaneCues';
+import { useCaptionTrim, useCaptionMove, useCaptionSelectionMove, type ManualCueTarget, type CaptionCueMove } from './useCaptionCueGestures';
 
 function cueText(words: Array<{ text: string }>): string {
   return words.map((word) => word.text.trim()).filter(Boolean).join(' ');
@@ -181,8 +180,11 @@ export function CaptionTrackLane({
     window.addEventListener('pointerdown', closeMenu);
     return () => window.removeEventListener('pointerdown', closeMenu);
   }, [menu]);
-  const pages = captions ? captionPages(captions, state.items, state.fps) : [];
-  const targets = manualCueTargets(captions);
+  const cues = useMemo(
+    () => captionLaneCues(captions, state.items, state.fps, trackId),
+    [captions, state.items, state.fps, trackId],
+  );
+  const selectedKeys = new Set(selectedCaptions.map(captionSelectionKey));
   const trim = useCaptionTrim({ state, captions, trackId, playheadFrame, px, snapping, locked, onUpdate });
   const move = useCaptionMove({
     state, trackId, playheadFrame, px, snapping, locked, trackFromClientY, onMove,
@@ -299,20 +301,9 @@ export function CaptionTrackLane({
         event.stopPropagation();
         onTrackContextMenu({ trackId, x: event.clientX, y: event.clientY, frame: frameFromClientX(event.clientX) });
       }}>
-      {!pages.length && <span className="cc-caption-track-empty">{t('字幕轨道为空')}</span>}
-      {pages.map((page, index) => {
-        const target = page.words.length === 1 && page.words[0]?.id ? targets.get(page.words[0].id) : undefined;
-        const cueId = target ? page.words[0]?.id : undefined;
-        const key = target ? `${target.laneId}:${cueId ?? 'unresolved'}` : `${page.start}:${index}`;
-        const previewTarget = !target && captions
-          ? findCaptionPreviewTarget(captions, state.items, state.fps, (page.start + page.end) / 2)
-          : null;
-        const selectionRef = target && cueId
-          ? { trackId, kind: 'manual' as const, laneId: target.laneId, cueId }
-          : previewTarget ? captionSelectionRef(trackId, previewTarget) : null;
-        const selected = selectedCaptions.some(
-          (selection) => captionSelectionKey(selection) === captionSelectionKey(selectionRef),
-        );
+      {!cues.length && <span className="cc-caption-track-empty">{t('字幕轨道为空')}</span>}
+      {cues.map(({ page, target, key, selectionRef, selectionKey }, index) => {
+        const selected = selectedKeys.has(selectionKey);
         return <CaptionCueBlock key={key} page={page} index={index} target={target} selectionRef={selectionRef}
           locked={locked} selected={selected} px={px} fps={state.fps} moveOffsetY={moveOffsetY}
           selectionMovePreview={selectionMovePreview}
