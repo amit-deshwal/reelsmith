@@ -85,32 +85,50 @@ export interface ClipFaces { clip: string; seconds: number; step: number; faces:
  * Groups face prints into people: average-linkage agglomerative clustering on cosine similarity, merging while the
  * two closest groups average at least `join`. Returns a group number per print. Faces of one frame are never one
  * person (`frameOf`): two faces side by side are two people however alike they read.
+ *
+ * It runs on the server's only thread, and a big project has thousands of faces, so nothing is added up twice: the
+ * similarity sum of every two groups is kept (a merged group's sums are its two halves' sums added), and so is each
+ * group's closest later group. A merge looks again only at the groups whose closest one it changed: about n^2 in all.
  */
 export function clusterPrints(prints: ReadonlyArray<ArrayLike<number>>, join: number, frameOf?: ReadonlyArray<string>): number[] {
   const n = prints.length;
-  const sim: Float32Array[] = Array.from({ length: n }, () => new Float32Array(n));
-  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const s = cosine(prints[i]!, prints[j]!); sim[i]![j] = s; sim[j]![i] = s; }
-  let groups: number[][] = Array.from({ length: n }, (_, i) => [i]);
-  const frames = (g: number[]) => new Set(frameOf ? g.map((i) => frameOf[i]!) : []);
-  const link = (g: number[], h: number[]) => {
-    if (frameOf) { const f = frames(g); if (h.some((i) => f.has(frameOf[i]!))) return -Infinity; }
-    let s = 0;
-    for (const i of g) for (const j of h) s += sim[i]![j]!;
-    return s / (g.length * h.length);
+  // a group goes by its first member. sums[row[i] + j], i < j: the summed similarity of groups i and j, -Infinity when
+  // they share a frame (adding keeps it so). Half a matrix of doubles: 4 n^2 bytes, 100 MB for 5000 faces
+  const sums = new Float64Array((n * (n - 1)) / 2);
+  const row = Array.from({ length: n }, (_, i) => (i * (2 * n - i - 1)) / 2 - i - 1);
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    sums[row[i]! + j] = frameOf && frameOf[i] === frameOf[j] ? -Infinity : Math.fround(cosine(prints[i]!, prints[j]!));
+  }
+  const members = Array.from({ length: n }, (_, i) => [i]);
+  let live = members.map((_, i) => i);
+  // each group's closest later group (the first of equals) and their average similarity
+  const near = new Int32Array(n).fill(-1), nearest = new Float64Array(n).fill(-Infinity);
+  const average = (i: number, j: number) => sums[row[i]! + j]! / (members[i]!.length * members[j]!.length);
+  const look = (i: number) => {
+    near[i] = -1; nearest[i] = -Infinity;
+    for (const j of live) if (j > i) { const s = average(i, j); if (s > nearest[i]!) { nearest[i] = s; near[i] = j; } }
   };
-  // n is a few hundred at most (one print per face per sampled second, capped by the caller): O(n^3) is fine
+  live.forEach(look);
   for (;;) {
-    let best = -Infinity, bi = -1, bj = -1;
-    for (let i = 0; i < groups.length; i++) for (let j = i + 1; j < groups.length; j++) {
-      const s = link(groups[i]!, groups[j]!);
-      if (s > best) { best = s; bi = i; bj = j; }
+    let a = -1, best = -Infinity;
+    for (const i of live) if (nearest[i]! > best) { best = nearest[i]!; a = i; }
+    if (a < 0 || best < join) break;
+    const b = near[a]!;
+    live = live.filter((k) => k !== b);
+    for (const k of live) if (k !== a) sums[k < a ? row[k]! + a : row[a]! + k]! += sums[k < b ? row[k]! + b : row[b]! + k]!;
+    members[a]!.push(...members[b]!);
+    look(a);
+    for (const k of live) {
+      if (k >= b) break;
+      if (k === a) continue;
+      if (near[k] === a || near[k] === b) { look(k); continue; }
+      if (k > a) continue;
+      const s = average(k, a);
+      if (s > nearest[k]! || (s === nearest[k] && a < near[k]!)) { nearest[k] = s; near[k] = a; }
     }
-    if (bi < 0 || best < join) break;
-    groups[bi] = [...groups[bi]!, ...groups[bj]!];
-    groups = groups.filter((_, k) => k !== bj);
   }
   const out = new Array<number>(n).fill(-1);
-  groups.forEach((g, k) => g.forEach((i) => { out[i] = k; }));
+  live.forEach((g, k) => members[g]!.forEach((i) => { out[i] = k; }));
   return out;
 }
 

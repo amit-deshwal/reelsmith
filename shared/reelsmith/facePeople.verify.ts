@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { alignedCrop, ARCFACE_TEMPLATE, CROP, findPeople, groupFaces, MAX_NORM, MIN_QUALITY, normalize, similarity, type ClipFaces, type FaceSeen } from './facePeople';
+import { alignedCrop, ARCFACE_TEMPLATE, clusterPrints, cosine, CROP, findPeople, groupFaces, MAX_NORM, MIN_QUALITY, normalize, similarity, type ClipFaces, type FaceSeen } from './facePeople';
 
 // similarity: the template scaled 3x, turned 30 degrees and moved maps back onto itself exactly
 {
@@ -59,6 +59,53 @@ import { alignedCrop, ARCFACE_TEMPLATE, CROP, findPeople, groupFaces, MAX_NORM, 
   assert.ok(meInB.size >= 0.3, 'size = the largest face');
   assert.deepEqual(meInB.spans, [[0, 2]]);
   assert.ok(Math.abs(meInB.share - 2 / 8) < 1e-9);
+}
+
+// clusterPrints: the same groups and the same numbers as the plain way (every two groups linked again after every merge)
+{
+  const plain = (prints: number[][], join: number, frameOf?: string[]) => {
+    let groups = prints.map((_, i) => [i]);
+    const link = (g: number[], h: number[]) => {
+      if (frameOf && g.some((i) => h.some((j) => frameOf[i] === frameOf[j]))) return -Infinity;
+      let s = 0;
+      for (const i of g) for (const j of h) s += Math.fround(cosine(prints[Math.min(i, j)]!, prints[Math.max(i, j)]!));
+      return s / (g.length * h.length);
+    };
+    for (;;) {
+      let best = -Infinity, bi = -1, bj = -1;
+      groups.forEach((g, i) => groups.forEach((h, j) => { if (j > i) { const s = link(g, h); if (s > best) { best = s; bi = i; bj = j; } } }));
+      if (bi < 0 || best < join) break;
+      groups[bi] = [...groups[bi]!, ...groups[bj]!];
+      groups = groups.filter((_, k) => k !== bj);
+    }
+    return prints.map((_, i) => groups.findIndex((g) => g.includes(i)));
+  };
+  let seed = 11;
+  const rand = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  const upTo = (k: number) => Math.floor(rand() * (k + 1));
+  const print = (d: number) => normalize(Array.from({ length: d }, () => rand() - 0.5));
+  const kinds: Record<string, (d: number) => () => number[]> = {
+    'any prints': (d) => () => print(d),
+    // a few values only: many pairs are exactly as close as each other
+    ties: () => () => print(3).map((v) => Math.round(v * 2) / 2),
+    'copies of a few prints': (d) => { const few = Array.from({ length: 4 }, () => print(d)); return () => few[upTo(3)]!; },
+    'zero, empty and short prints': (d) => () => [new Array<number>(d).fill(0), [], print(1), print(d), print(d)][upTo(4)]!,
+  };
+  for (const [kind, of] of Object.entries(kinds)) for (let k = 0; k < 150; k++) {
+    const n = k < 4 ? k : upTo(24), next = of(2 + upTo(8));
+    const prints = Array.from({ length: n }, () => next());
+    const frameOf = k % 3 ? Array.from({ length: n }, () => `c@${upTo(n)}`) : undefined;
+    const join = rand() * 1.2 - 0.2;
+    assert.deepEqual(clusterPrints(prints, join, frameOf), plain(prints, join, frameOf), `${kind}, case ${k}`);
+  }
+
+  // a big project's faces do not hold the server up: linking everything again took 14 s of CPU here, this 0.05 s.
+  // CPU time, not the clock, so a busy Mac does not fail it
+  const crowd = Array.from({ length: 1200 }, () => print(8));
+  const before = process.cpuUsage();
+  clusterPrints(crowd, 0.42, crowd.map((_, i) => `c@${i}`));
+  const used = process.cpuUsage(before);
+  assert.ok((used.user + used.system) / 1e6 < 3, `1200 faces took ${((used.user + used.system) / 1e6).toFixed(1)} s of CPU`);
 }
 
 console.log('facePeople ok');
