@@ -31,6 +31,9 @@ export interface EndsInput {
   clips: ReadonlyArray<{ n: number; kind?: 'video' | 'image'; view?: boolean; someone?: boolean; soft?: boolean; doing?: number }>;
   story?: string;
   tone?: string;
+  /** clips that open on people's backs, and the openers stage 1 looked at (openingChoices.ts) */
+  backs?: readonly number[];
+  openers?: string;
 }
 
 const VIEW_WORD = '(?:sunrise|sunset|views?|sky|scenery|landscape|sea|beach|ocean|lake|valley|mountains?|waterfall|clouds|nature)';
@@ -62,19 +65,19 @@ export function emptyEnds(r: EndsInput): { ends: Array<'hook' | 'ending'>; issue
   if (!open && !close) return undefined;
   // the hook-posed rule refuses a photo of people first when a clip shows them doing something: naming the photos here
   // sent two runs of 2026-12-16 from this refusal straight into that one
-  const moving = r.clips.some((c) => (c.doing ?? 0) >= DOING && !c.soft) ? people.filter((n) => by.get(n)?.kind !== 'image') : [];
+  const moving = r.clips.some((c) => (c.doing ?? 0) >= DOING && !c.soft && !r.backs?.includes(c.n)) ? people.filter((n) => by.get(n)?.kind !== 'image') : [];
   const name = (ns: readonly number[]) => [...new Set(ns)].slice(0, 6).map((n) => `#${n}`).join(', ');
   return {
     ends: [...(open ? ['hook' as const] : []), ...(close ? ['ending' as const] : [])],
     issue: [open ? `the first picture is a view with nobody in it (#${r.hook[0]})` : '', close ? `the reel ends on views with nobody in them (${name(r.ending)})` : ''].filter(Boolean).join(', and '),
     fix: [
-      open ? `open on people doing something or reacting (${name(moving.length ? moving : people)} show people) and let the view come after it` : '',
+      open ? (r.openers ? `open on people (${r.openers}) and let the view come after it` : `open on people doing something or reacting (${name(moving.length ? moving : people)} show people) and let the view come after it`) : '',
       close ? `end on the people together (${name(people)}); the view can lead into it` : '',
     ].filter(Boolean).join('; '),
   };
 }
 
-type PlanEndsInput = { story?: string; tone?: string; clipNumber: (ref: string) => number | undefined; clips: ReadonlyArray<{ n: number; kind?: 'video' | 'image'; group?: boolean; view?: boolean; someone?: boolean; soft?: boolean; doing?: number }> };
+type PlanEndsInput = { story?: string; tone?: string; backs?: readonly number[]; openers?: string; clipNumber: (ref: string) => number | undefined; clips: ReadonlyArray<{ n: number; kind?: 'video' | 'image'; group?: boolean; view?: boolean; someone?: boolean; soft?: boolean; doing?: number }> };
 
 /** The plan rules 'group' and 'ends' (one of them: a group shot at an end answers both). */
 export function planEndsViolations(plan: ReelPlan, input: PlanEndsInput): PlanViolation[] {
@@ -87,7 +90,7 @@ export function planEndsViolations(plan: ReelPlan, input: PlanEndsInput): PlanVi
       return [{ rule: 'group', sections: [0, last], issue: `the story names "${NAMES_A_GROUP.exec(input.story)![1]}" and neither the hook nor the ending shows them together`, fix: `cast a group shot in the hook or the ending (the log tags these as a group: ${groups.slice(0, 6).map((n) => `#${n}`).join(', ')}); a reel about people ends on their faces` }];
     }
   }
-  const e = emptyEnds({ hook: cast(0), ending: cast(last), clips: input.clips, ...(input.story ? { story: input.story } : {}), ...(input.tone ? { tone: input.tone } : {}) });
+  const e = emptyEnds({ hook: cast(0), ending: cast(last), clips: input.clips, ...(input.backs ? { backs: input.backs } : {}), ...(input.openers ? { openers: input.openers } : {}), ...(input.story ? { story: input.story } : {}), ...(input.tone ? { tone: input.tone } : {}) });
   return e ? [{ rule: 'ends', sections: e.ends.map((x) => (x === 'hook' ? 0 : last)), issue: e.issue, fix: e.fix }] : [];
 }
 
@@ -120,7 +123,7 @@ export function darkEnding(refs: readonly string[], story: string, clips: readon
 }
 
 /** The same two checks on the treatment, before the plan is written. */
-export function treatmentEnds(t: { story: string; tone: string; parts: readonly EndsPart[] }, clips: readonly ShotLogClip[], clipNumber: (ref: string) => number | undefined): { issue: string; fix: string } | undefined {
+export function treatmentEnds(t: { story: string; tone: string; parts: readonly EndsPart[] }, clips: readonly ShotLogClip[], clipNumber: (ref: string) => number | undefined, seen: { backs?: readonly number[]; openers?: string } = {}): { issue: string; fix: string } | undefined {
   const cast = (p: EndsPart | undefined) => (p?.clips ?? []).map(clipNumber).filter((n): n is number => n !== undefined);
   const hook = cast(t.parts[0]), ending = cast(t.parts.at(-1));
   if (NAMES_A_GROUP.test(t.story) && clips.some((c) => c.tags)) {
@@ -129,6 +132,6 @@ export function treatmentEnds(t: { story: string; tone: string; parts: readonly 
       return { issue: `the story names "${NAMES_A_GROUP.exec(t.story)![1]}" and neither the hook nor the ending shows them together`, fix: `put a group shot in the hook or the ending (${groups.slice(0, 6).map((n) => `#${n}`).join(', ')} show a group); a squad intro (freeze-intro, one per person) or ending on their faces makes it theirs` };
     }
   }
-  const e = emptyEnds({ hook, ending, story: t.story, tone: t.tone, clips: clips.map((c) => ({ n: c.n, kind: c.kind, view: isEmptyView(c), someone: showsSomeone(c), doing: doingScore(c), ...(c.enlarged ? { soft: true } : {}) })) });
+  const e = emptyEnds({ hook, ending, ...seen, story: t.story, tone: t.tone, clips: clips.map((c) => ({ n: c.n, kind: c.kind, view: isEmptyView(c), someone: showsSomeone(c), doing: doingScore(c), ...(c.enlarged ? { soft: true } : {}) })) });
   return e && { issue: e.issue, fix: e.fix };
 }

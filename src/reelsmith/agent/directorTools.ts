@@ -35,14 +35,17 @@ import { brandAction, brandWords } from '../../../shared/reelsmith/brandKit';
 import { resolveVoiceover } from './directorVoiceover';
 import { resolveLyrics } from './directorLyrics';
 import { songVocalStarts } from './directorVocals';
-import { directorVisuals, libraryMusic, songGrid, tempo, within } from './directorOptions';
+import { directorVisuals, libraryMusic, songGrid, tempo } from './directorOptions';
 import { parseBrief, unsettled, validatePlan, violationText, type PlanBrief, type PlanViolation } from '../director/validatePlan';
 import { unusedClips, unusedClipsNote } from '../director/unusedClips';
 import { behindTextCount, behindTextNote } from '../director/behindCount';
 import { showsPeople } from './clipPeople';
 import { planClips } from './planClips';
 import { lookAtOpening } from '../director/seenFromBehind';
+import { choicesText, mendOpening } from '../director/openingChoices';
 export { directorOptions, directorVisuals, footageRateFor, sheetSamples, songSuggestion, warmShotTagsFor, type FindShots } from './directorOptions';
+import { analysisReady, boundedAnalysis, BUILD_WAIT, buildWaits } from './buildWait';
+export { boundedAnalysis, BUILD_WAIT, LATE_CLIP_MS } from './buildWait';
 const VISUAL = new Set(['video', 'image']);
 const secs = (frames: number, fps: number) => Math.round((frames / fps) * 10) / 10;
 
@@ -58,51 +61,6 @@ export function resolveClipRef(ref: string, visual: readonly Pick<MediaAsset, 'i
   if (!m) return ref;
   const a = visual[Number(m[1]) - 1];
   return a ? `${a.id}${m[2] ?? ''}` : null;
-}
-
-/**
- * RS-1272 (2): the build answers inside the tool call's 180 s. Three Goa builds in a row and a fix came back `cancelled`
- * ("timed out before a terminal result was received") with no reason, and the agent guessed the 3D moves were to blame.
- * What a build waits on longest is the clip analysis (the browser's face finding, the visual model's reading); both are
- * cached by promise, so the build waits for them this long, then answers `building` with what it is waiting for, and
- * the next call with the same plan picks them up where they are. After two such answers it builds with what there is.
- */
-// 60 s: a build itself takes up to ~105 s on 26 clips (run A, 2026-12-08), and the tool call ends at 180 s
-export const BUILD_WAIT = { analysisMs: 60_000, maxWaits: 2 };
-const buildWaits = new Map<string, number>();
-
-/** How long a late build waits for one clip's faces before it builds on the clip's measurements alone. */
-export const LATE_CLIP_MS = 4_000;
-
-/** The analysis client for a build whose waits are spent: a clip whose faces are still being found is read without them. */
-export function boundedAnalysis<T extends { clipFeatures: (a: MediaAsset, fps: number) => Promise<ClipFeatures | null>; clipMeasure?: (a: MediaAsset, fps: number) => Promise<ClipFeatures | null> }>(api: T, ms = LATE_CLIP_MS): T {
-  if (!api.clipMeasure) return api;
-  const measure = api.clipMeasure;
-  return {
-    ...api,
-    clipFeatures: (a: MediaAsset, fps: number) => {
-      const full = api.clipFeatures(a, fps);
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const late = new Promise<'late'>((resolve) => { timer = setTimeout(() => resolve('late'), ms); });
-      return Promise.race([full, late]).then((r) => (r === 'late' ? measure(a, fps) : r)).finally(() => clearTimeout(timer));
-    },
-  };
-}
-
-/** Wait for the analysis the build reads (all of it cached); undefined when ready, else what is still running. */
-async function analysisReady(id: string, visual: readonly MediaAsset[], deps: ReelsDeps, fps: number, budgetMs: number): Promise<string | undefined> {
-  if (!deps.api?.clipFeatures) return undefined;
-  const videos = visual.filter((a) => a.kind === 'video');
-  let next = 0;
-  let done = 0;
-  const clips = Promise.all(Array.from({ length: Math.min(3, videos.length) }, async () => {
-    while (next < videos.length) { await deps.api.clipFeatures(videos[next++]!, fps).catch(() => null); done += 1; }
-  }));
-  const load = deps.shotTags?.(id);
-  let tagsDone = !load;
-  const tags = load ? load([...visual]).catch(() => null).finally(() => { tagsDone = true; }) : Promise.resolve(null);
-  if (await within(Promise.all([clips, tags]), budgetMs)) return undefined;
-  return [done < videos.length ? `the people in ${videos.length - done} of ${videos.length} clips` : '', tagsDone ? '' : 'what the shots show (the visual model reading the clips)'].filter(Boolean).join(' and ') || undefined;
 }
 
 /** What one build left behind, for the build, the critique and the fix to report from. */
@@ -348,10 +306,16 @@ async function checkPlan(plan: ReelPlan, ctx: AgentContext, deps: ReelsDeps, ass
     // RS-1289: the hook's words are scored again on the plan (a promo's brand counts as someone the hook speaks to)
     ...(t ? { hookContext: `${t.story}\n${session?.brand ? `${session.brand.name}\n${brandWords(session.brand)}` : ''}` } : {}),
     ...(repaired ? { repaired } : {}), ...(keepMoments ? { keepMoments } : {}),
+    ...(session?.opening?.backs.length ? { backs: session.opening.backs } : {}), ...(choicesText(session?.opening) ? { openers: choicesText(session?.opening) } : {}),
   });
   // RS-1297, RS-1307: what the reel opens on, looked at: not people's backs, and someone's back is not an empty view
-  return lookAtOpening(violations, plan, { ...(t ? { story: t.story, tone: t.tone } : {}), clipNumber, clips, fps, refused: session?.refusedRules ?? [], ...(named ? { named } : {}), ...(repaired ? { repaired } : {}) },
+  const looked = await lookAtOpening(violations, plan, { ...(t ? { story: t.story, tone: t.tone } : {}), clipNumber, clips, fps, refused: session?.refusedRules ?? [], ...(named ? { named } : {}), ...(repaired ? { repaired } : {}) },
     async (n, atSec) => deps.seenFromBehind?.(visual[n - 1]!, atSec));
+  return mendOpening(looked, plan, {
+    clips, clipNumber, choices: session?.opening, ...(t ? { story: t.story, tone: t.tone } : {}), ...(brief?.mustUse ? { mustUse: brief.mustUse } : {}), ...(brief?.useAll ? { useAll: true } : {}),
+    // a fix round has seen its opening: it is told, not changed
+    ...(repaired && !keepMoments ? { repaired } : {}),
+  });
 }
 
 /**
@@ -467,6 +431,7 @@ export function directorTreatment(args: Record<string, unknown>, ctx: AgentConte
     ...(history?.length ? { history } : {}),
     ...(session?.taste?.length ? { taste: session.taste } : {}),
     ...(session?.fit?.length ? { fit: session.fit } : {}),
+    ...(session?.opening ? { opening: session.opening } : {}),
   });
   const gated = session?.askFirst === true;
   updateDirectorSession(id, { treatment: t, lastBuild: undefined, refusedRules: undefined, refusals: undefined, ...(history?.length ? { history } : {}), ...(gated ? { gate: 'waiting' as const } : {}) });

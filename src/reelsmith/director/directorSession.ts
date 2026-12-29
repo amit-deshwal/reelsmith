@@ -4,6 +4,7 @@
 // reference and the open defects) are also saved on the reel's black canvas item, so a reload or a new chat starts
 // from the director's intent; the shot log is not saved (stage 1 measures it again).
 import type { FitLine } from './footageFit';
+import type { OpeningChoices } from './openingChoices';
 import type { TasteRule } from '../../../shared/reelsmith/taste';
 import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
 import type { Defect } from './critique';
@@ -78,6 +79,8 @@ export interface DirectorSession {
   groups?: GroupsSeen;
   /** 2026-12-08: what the footage can carry (stage 1's footageFit), for the treatment's kit findings */
   fit?: FitLine[];
+  /** what the reel can open on, looked at in stage 1 (openingChoices.ts), for the treatment's findings and the plan rules */
+  opening?: OpeningChoices;
 }
 
 const sessions = new Map<string, DirectorSession>();

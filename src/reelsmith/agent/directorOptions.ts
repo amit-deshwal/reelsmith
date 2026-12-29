@@ -10,6 +10,8 @@ import { adoptCustomGraphics, listCustomGraphics } from '../director/customGraph
 import { projectId, type ReelsDeps } from './reelsTools';
 import type { ClipFeatures } from '../assembler/scoring';
 import type { ClipShotTags } from '../shotTags';
+import { choicesNote, openingChoices } from '../director/openingChoices';
+import { planClips } from './planClips';
 import { openerMoments, openersText } from '../director/openers';
 import { faceMoments, groupEndings, groupMoments, meanOf } from '../shots/shotEnding';
 import { showsSomeone } from '../director/endsCheck';
@@ -237,6 +239,9 @@ export async function footageRateFor(ctx: Pick<AgentContext, 'getState' | 'getDo
   return directorTimelineFps(ctx.getDoc(), state.fps, rates) ?? undefined;
 }
 
+/** The looks at the clips that could open the reel wait this long at most (each is a second or two of the visual model). */
+const OPENING_LOOK_MS = 10_000;
+
 /** Cells of the reference sheet: one a shot, at most this many. */
 const REFERENCE_CELLS = 15;
 
@@ -399,6 +404,9 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   const custom = Object.values(CUSTOM_FX).map((d) => d.id).concat(listCustomTransitions().map((t) => t.id), listCustomGraphics().map((g) => g.id));
   // RS-1210: only what is particular to this project. The catalogue (moves, styles, effects, transitions, looks, sounds)
   // is in the reels-director skill; a result over 16k characters would reach an external agent only as an artifact.
+  // the first pictures every rule accepts, settled here once; the looks are kept for the build
+  const opening = deps.seenFromBehind ? await within(openingChoices(planClips(visual, directorSession(id), assetFps).clips, fps, async (n, atSec) => deps.seenFromBehind!(visual[n - 1]!, atSec)).catch(() => undefined), OPENING_LOOK_MS) : undefined;
+  updateDirectorSession(id, { opening: opening ?? undefined });
   const openers = openersText(openerMoments(logClips.map((c) => ({ n: c.n, seconds: c.seconds, kind: c.kind, features: c.features, someone: showsSomeone(c) })), fps));
   const groups = endings.flatMap((g) => { const n = visual.findIndex((a) => a.id === g.clip) + 1; return n ? [`#${n}@${Math.round(g.start * 10) / 10} (${g.faces} faces, to ${Math.round(g.to * 10) / 10} s)`] : []; });
   const images = [...(sheets?.images ?? []), ...(reference?.image ? [{ ...reference.image, frame: sheets?.images.length ?? 0 }] : [])];
@@ -406,7 +414,7 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
     ...(images.length ? { __images: images } : {}),
     clips: log.lines.map((line, i) => line.replace(/^#\d+ /, `#${i + 1} ${visual[i]!.name} `)),
     shotLogNote: '"best @t" = its strongest moments (sharp, lit, a subject, some life), best first; "moving" = where it moves most; "talking" = speech; "soft/dark" = avoid those seconds; "filmed" = the clock time it was shot (true, so a time label may use it). Cast from these with "#n@t".',
-    ...(openers ? { openers: `${openers}: a face reacting on that very frame, lit; the strongest first pictures of this footage (after "faces to" the camera has left them)` } : {}),
+    ...(openers ? { openers: `${openers}: a face reacting on that very frame, lit; the strongest first pictures of this footage (after "faces to" the camera has left them)` } : choicesNote(opening ?? undefined) ? { openers: choicesNote(opening ?? undefined) } : {}),
     ...(groups.length ? { together: `${groups.join(', ')}: the most friends in one lit picture. Keep the first for the last shot; a reel about people ends on all of them` } : {}),
     ...(faceAt.length ? { faces: `${faceAt.slice(0, 12).flatMap((m) => { const n = visual.findIndex((a) => a.id === m.clip) + 1; return n ? [`#${n}@${Math.round(m.at * 10) / 10}`] : []; }).join(' ')}: lit seconds with a face in them, the liveliest first: fill the fast run before the end from these` } : {}),
     clipRefs: 'In the plan, name a clip by its number: "#7", or "#7@4.5" to start it at 4.5 s of the source.',

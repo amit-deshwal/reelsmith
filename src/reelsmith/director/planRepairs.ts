@@ -19,6 +19,7 @@ import { betterStretch, endsDark, stretchOf, UNSEEN_EXPOSURE } from './pickAudit
 import { atOf } from './planMoments';
 import { DOING } from './posedHook';
 import { readingFinding } from './review';
+import { linesOnTheBar, roomForMoves, shortShots } from './barRepairs';
 import type { PlanBrief, ValidateInput } from './validatePlan';
 
 type Section = ReelPlan['sections'][number];
@@ -43,9 +44,9 @@ const PLAIN_SHOTS = new Set(['hold', 'cut', 'flash-cuts', 'zoom-punch', 'photo-d
 const VELOCITY_EDGE_SEC = 0.1;
 /** The most beats a hook is given for its line. */
 const HOOK_GAIN = 4;
-const whole = (b: number) => Math.abs(b - Math.round(b)) < 0.01;
-const kept = (plan: ReelPlan, k: number) => !!plan.keep?.[k];
-const shotsIn = (beats: number, every: number) => Math.ceil(beats / every - 1e-6);
+export const whole = (b: number) => Math.abs(b - Math.round(b)) < 0.01;
+export const kept = (plan: ReelPlan, k: number) => !!plan.keep?.[k];
+export const shotsIn = (beats: number, every: number) => Math.ceil(beats / every - 1e-6);
 
 /** Where a line placed by hand may go (0..1 of the frame), as the safe-zone rule states it; undefined without a safe area. */
 export function safeBounds(ratio: ReelPlan['ratio']): { xMin: number; xMax: number; yMin: number; yMax: number } | undefined {
@@ -79,10 +80,13 @@ export function repairPlan(plan: ReelPlan, input: ValidateInput, clock: RepairCl
   wholePicture(plan, input, notes);
   photosOnce(plan, input, clock, notes);
   if (clock.timed && !plan.voiceover) {
+    roomForMoves(plan, clock, notes);
     wholeBeats(plan, input, clock, notes);
     wholeBar(plan, input, clock, notes);
+    linesOnTheBar(plan, input, clock, notes);
     hookTime(plan, clock, notes);
   }
+  shortShots(plan, clock, notes);
   hookFlash(plan, input, notes);
   shortTransitions(plan, clock, notes);
   return notes;
@@ -219,7 +223,7 @@ function wholeBar(plan: ReelPlan, input: ValidateInput, clock: RepairClock, note
 }
 
 /** Every clip the section names still plays in this many beats. */
-const holdsClips = (s: Section, beats: number, clock: RepairClock) => {
+export const holdsClips = (s: Section, beats: number, clock: RepairClock) => {
   const every = clock.beatsPerShot(s);
   const n = s.clips?.length ?? 0;
   return every === undefined ? n <= 1 : shotsIn(beats, every) >= Math.min(n, shotsIn(s.beats ?? beats, every));
@@ -254,7 +258,7 @@ function hookTime(plan: ReelPlan, clock: RepairClock, notes: string[]): void {
 }
 
 /** The longer hook's beats per shot, so no shot plays twice: undefined keeps it as it is, null when no even pace fits. */
-function pace(s: Section, was: number, beats: number, clock: RepairClock): number | undefined | null {
+export function pace(s: Section, was: number, beats: number, clock: RepairClock): number | undefined | null {
   const every = clock.beatsPerShot(s);
   const n = s.clips?.length ?? 0;
   if (every === undefined || !n) return undefined;

@@ -25,11 +25,13 @@ const ASKS_PHOTO = /\b(?:open|opens|opening|start|starts|starting|begin|begins|f
 
 export interface PosedClip { n: number; kind?: 'video' | 'image'; someone?: boolean; doing?: number; seconds: number; features?: ShotLogClip['features']; /** RS-1307: blown up past 2x to fill the frame */ soft?: boolean }
 
-export function posedHook(first: number | undefined, clips: readonly PosedClip[], o: { story?: string; tone?: string } = {}): { issue: string; fix: string } | undefined {
+export function posedHook(first: number | undefined, clips: readonly PosedClip[], o: { story?: string; tone?: string; backs?: readonly number[] } = {}): { issue: string; fix: string } | undefined {
   if (first === undefined || o.tone === 'calm' || ASKS_PHOTO.test(o.story ?? '')) return undefined;
   const c = clips.find((x) => x.n === first);
   if (c?.kind !== 'image' || !c.someone) return undefined;
-  const doing = clips.filter((x) => (x.doing ?? 0) >= DOING).sort((a, b) => Number(!!a.soft) - Number(!!b.soft) || b.doing! - a.doing!).slice(0, 4);
+  // a clip whose lively moment is people's backs is no better opener: hook-behind refuses it, and sent four trek runs of
+  // four round in a circle (this rule named #14@0.25, that one the photos; agent eval, 2026-12-29)
+  const doing = clips.filter((x) => (x.doing ?? 0) >= DOING && !o.backs?.includes(x.n)).sort((a, b) => Number(!!a.soft) - Number(!!b.soft) || b.doing! - a.doing!).slice(0, 4);
   // RS-1316: nor when all of it is too small to fill the frame: the push-ups (1024x576) as rows and the far hikers opened
   // four trek runs, stopScroll 2/5 each time, and the judge preferred the group photos every time
   if (!doing.some((x) => !x.soft)) return undefined;
@@ -46,7 +48,7 @@ export function posedHook(first: number | undefined, clips: readonly PosedClip[]
 }
 
 /** The plan rule 'hook-posed'. */
-export function posedViolations(plan: ReelPlan, input: { story?: string; tone?: string; clipNumber: (ref: string) => number | undefined; clips: readonly PosedClip[] }): PlanViolation[] {
+export function posedViolations(plan: ReelPlan, input: { story?: string; tone?: string; backs?: readonly number[]; clipNumber: (ref: string) => number | undefined; clips: readonly PosedClip[] }): PlanViolation[] {
   const ref = plan.sections[0]?.clips?.[0];
   if (plan.shotList || plan.sections.length < 2 || ref === undefined) return [];
   const f = posedHook(input.clipNumber(ref), input.clips, input);

@@ -1,0 +1,8 @@
+[
+  { "id": "roadmap-open", "expect": "RS-004", "prompt": "Which roadmap items are still open? Give me each one's id and title, grouped by milestone." },
+  { "id": "roadmap-m13", "expect": "RS-13\\d\\d|M13", "prompt": "Read milestone M13 in the roadmap and tell me which of its items are done and which are not, one line each." },
+  { "id": "roadmap-one", "expect": "RS-1330", "prompt": "What did RS-1330 and RS-1318 change, and what were their acceptance checks?" },
+  { "id": "who-calls", "expect": "heavyLock", "prompt": "Which .ts, .mts and .mjs files in server, scripts and src take the heavy lock (holdHeavyLock or withHeavyLock), leaving out the verify files? List them with line numbers." },
+  { "id": "plan-checks", "expect": "validatePlan", "prompt": "Explain how a director plan is checked and mended between reels_director_build being called and the assembler running: read validatePlan.ts, planRepairs.ts, hookRepair.ts and refusals.ts, and give me the order of the steps." },
+  { "id": "history", "expect": "directorPrompt", "prompt": "When did the Director box's message (src/reelsmith/director/directorPrompt.ts) start sending trips to the shot plan, and which skill files changed in the same commit?" }
+]

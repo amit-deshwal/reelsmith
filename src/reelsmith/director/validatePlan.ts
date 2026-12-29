@@ -77,6 +77,10 @@ export interface ValidateInput {
    * paid a refused build and a model turn for a fix the refusal had already worked out.
    */
   repaired?: string[];
+  /** clips whose lively opening moment shows people from behind (stage 1 looked: openingChoices.ts) */
+  backs?: readonly number[];
+  /** the openers stage 1 settled on, for the fixes that name some */
+  openers?: string;
   /** RS-1302: a fix round: the moments were settled by the build (a repaired one named again is the agent's choice) */
   keepMoments?: boolean;
 }

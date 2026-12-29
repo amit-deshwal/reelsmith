@@ -3,6 +3,8 @@
 Reelsmith is a private, personal fork of OpenChatCut (AGPL-3.0). Its goal is an Instagram Reels editor driven by recipes, with optional Claude/Codex chat edits.
 
 - **The backlog is `ROADMAP.md`** ("Features we need to add", items RS-xxx). Work in milestone order (M0 first) unless the user says otherwise. Tick boxes in ROADMAP.md when an item's acceptance check passes. `README.md` is the public showcase and setup guide; keep it short.
+- **Reading `ROADMAP.md`:** its lines run to 9,000 characters, so `cat`, `sed -n` or a bare `grep` on it comes back as "Output too large". Use `node server/reelsmith/roadmap.mjs`: `open` (open items by milestone, ids and titles), `list M13` (a milestone, done and open), `show RS-1330 RS-1318` (whole items), `find <word>`. To tick or edit an item, change only that line.
+- **Shell:** it is zsh. Quote every glob a command should see itself (`--include='*.ts'`), or it stops with "no matches found". Results over about 30,000 characters are cut off: print a range (`sed -n '1,200p' file`) of one or two files a call, and cap wide lines with `cut -c1-300`.
 - The background spec, schemas and example recipes are in `reelsmith-docs/plan/`. Where the plan and OpenChatCut's existing design differ, follow OpenChatCut unless ROADMAP.md says otherwise.
 - The upstream project README is `UPSTREAM_README.md`. The `upstream` remote is https://github.com/0xsline/OpenChatCut.
 - Put new code in our own folders (`src/reelsmith/`, `server/reelsmith/`, `shared/reelsmith/`, `recipes/`, `src/agent/skills/reels-*`). Keep edits to upstream files minimal, and log each modified upstream file in `reelsmith-docs/UPSTREAM_PATCHES.md`.

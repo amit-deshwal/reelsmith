@@ -1,0 +1,15 @@
+[
+  { "id": "trek-visit", "world": "trek", "path": "sections", "set": "tune", "seen": "ends, crop, hook-behind, plain, short-shot, hook-words", "story": "Ghoradeshwar caves near Pune, our early morning trek. Make people want to go there this weekend. 25 seconds." },
+  { "id": "trek-plain", "world": "trek", "path": "sections", "set": "tune", "seen": "ends, hook-behind, hook-words, crop, phrase", "story": "make a reel of our Ghorawadeshwar trek" },
+  { "id": "goa-club", "world": "goa", "path": "sections", "set": "tune", "seen": "hook-words, plain, phrase, dark, short-shot", "story": "Our Goa trip in 20 s. The clubbing night is the best part, so it has to be in there and it is the ending." },
+  { "id": "goa-funny", "world": "goa", "path": "sections", "set": "tune", "seen": "phrase, bar, length, hook-words", "story": "bro said Goa would be a chill trip. it was not. make it funny, 15 s" },
+  { "id": "goa-crazy-30", "world": "goa", "path": "sections", "set": "tune", "seen": "plain, hook-words, copy", "story": "I want you to create a crazy edit of our goa trip..3 days 5 close friends and a lot of fun..clubbing,..dancing like mad.. beaches, cafe exploring etc. make it 30 seconds..this was our trip after 2 years" },
+  { "id": "goa-boys", "world": "goa", "path": "sections", "set": "tune", "seen": "dark, hook-words, phrase", "story": "Goa trip with the boys: the red Thar road trip, beach cafes and the sea, pool jumps, and clubbing all night." },
+  { "id": "goa-no-music", "world": "goa-no-song", "path": "sections", "set": "tune", "seen": "a control: mostly fine", "story": "20 s Goa reel. No music, I will add it on Instagram later, so keep the clips' own sound." },
+  { "id": "goa-reunion", "world": "goa", "path": "current", "set": "held-out", "story": "5 friends, 3 days, first trip together in 2 years. Make it feel like a reunion. 22 seconds." },
+  { "id": "goa-calm", "world": "goa", "path": "current", "set": "held-out", "story": "Slow and calm Goa memories: the sea, the cafes, the long drive. 20 seconds, no fast cuts." },
+  { "id": "trek-calm", "world": "trek", "path": "current", "set": "held-out", "story": "A calm, warm memory reel of the Ghorawadeshwar trek: the forest trail, the hazy sunrise over Pune, the old caves and the gang together at the end. 25 seconds." },
+  { "id": "trek-sunday", "world": "trek", "path": "sections", "set": "held-out", "story": "Sunday morning trek to Ghorawadeshwar with our group..sunrise from the top, workout on the hill and photos at the caves. make a fun reel" },
+  { "id": "goa-teaser", "world": "goa", "path": "sections", "set": "held-out", "story": "A 10 s teaser of our Goa trip, hook first." },
+  { "id": "goa-shotplan", "world": "goa", "path": "current", "set": "held-out", "story": "make it a crazy edit" }
+]

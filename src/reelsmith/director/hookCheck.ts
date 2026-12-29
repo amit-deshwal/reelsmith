@@ -54,8 +54,8 @@ const HOW: Record<HookTest, string> = {
   glance: '6 words at most, read in one glance',
   texted: 'words a friend would text, not a poster (no "memories", "journey", "adventure", "life is")',
   addressed: 'speak to someone: "you", "bro", the gang, or a place or name from their story',
-  question: 'leave a question the reel answers: a contrast ("bro said easy hike"), a promise ("then you get THIS view"), a filmed time, or a "?"',
-  tension: 'one tension word (hardest, never, almost, lied) or a specific number they gave',
+  question: 'leave a question the reel answers: a contrast ("bro said easy hike"), a promise ("then you get THIS view"), a filmed time, a "?", or one of: said, told, promised, thought, supposed, but, until, then, why, how, what, wait, nobody, before, after, this',
+  tension: 'one tension word (hardest, never, almost, lied, only, no, wrong, lost, crazy, hidden, skip, stop, don\'t, can\'t) or a specific number they gave',
 };
 
 /**

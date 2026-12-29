@@ -18,6 +18,8 @@ import { hookSpanFinding } from './hookSpan';
 import { darkEnding, showsSomeone, treatmentEnds } from './endsCheck';
 import { doingScore, posedHook } from './posedHook';
 import { quietOpening } from './openers';
+import { moveById } from './moves';
+import { choicesText, type OpeningChoices } from './openingChoices';
 import { STILL_TONES } from './stillShots';
 import { UNSEEN_EXPOSURE, betterStretch, nightClip, stretchOf } from './pickAudit';
 
@@ -169,6 +171,8 @@ export function treatmentIds(t: Treatment): string[] {
 const words = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').split(/[^\p{L}\p{N}']+/u).filter(Boolean);
 
 export interface TreatmentContext {
+  /** what the reel can open on (openingChoices.ts) */
+  opening?: OpeningChoices;
   clips: readonly ShotLogClip[];
   fps: number;
   /** phraseBeats: reel beats where a 4-bar phrase starts (RS-1268), so the titles are planned where the build allows them */
@@ -303,7 +307,7 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
   const slowOpen = /\bslow(ly)?\b|build-?up|cinematic/i.test(t.story);
   if ((ctx.brand || LIVELY.has(t.tone)) && !slowOpen && !BURST.has(hook.move) && (hook.clips?.length ?? 0) < 3 && !opensOnSound(hook.clips?.[0], ctx.clips)) {
     const shotsN = Math.max(1, hook.clips?.length ?? 1);
-    out.push({ issue: `the hook is ${shotsN} shot${shotsN === 1 ? '' : 's'} of ${hook.move} for ${hookSec.toFixed(1)} s in a ${ctx.brand ? 'promo' : t.tone} reel`, fix: 'open on a burst (flash-cuts, zoom-punch or quick cuts, 4-5 moving shots in about 2 s) or on one shot that opens on a shout, a laugh or a word, heard; then let the build breathe' });
+    out.push({ issue: `the hook is ${shotsN} shot${shotsN === 1 ? '' : 's'} of ${hook.move} for ${hookSec.toFixed(1)} s in a ${ctx.brand ? 'promo' : t.tone} reel`, fix: 'open on a burst (flash-cuts or zoom-punch, 4-5 moving shots in about 2 s; plain cuts under half a second a shot are refused) or on one shot that opens on a shout, a laugh or a word, heard; then let the build breathe' });
   }
   // RS-1271 (4): a hook of several shots teases the whole trip. Four app runs of the Goa brief opened on the road trip and
   // the beach and never showed the pool or the club; the plan's `hook` rule only holds the plan to what this promises.
@@ -426,7 +430,7 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
   // RS-1275: the kit uses something a rule of the user's says no to
   for (const b of tasteBreaks(ctx.taste ?? [], treatmentIds(t))) out.push({ issue: `${b.id} is in the kit and the user said "${b.rule.rule}"${b.rule.reason ? ` (${b.rule.reason})` : ''}`, fix: `leave ${b.id} out, or keep it only where the rule does not reach` });
   // RS-1271 (5), RS-1296: the people the reel is about, in the hook or the ending
-  const endsFinding = treatmentEnds(t, ctx.clips, (ref) => clipOf(ref, ctx.clips)?.clip.n);
+  const endsFinding = treatmentEnds(t, ctx.clips, (ref) => clipOf(ref, ctx.clips)?.clip.n, { ...(ctx.opening ? { backs: ctx.opening.backs } : {}), ...(choicesText(ctx.opening) ? { openers: choicesText(ctx.opening) } : {}) });
   if (endsFinding) out.push(endsFinding);
   else {
     const dim = darkEnding(t.parts.at(-1)?.clips ?? [], t.story, ctx.clips, (ref) => { const m = clipOf(ref, ctx.clips); return m && { n: m.clip.n, ...(/@([\d.]+)/.test(ref) ? { at: Number(/@([\d.]+)/.exec(ref)![1]) } : {}) }; }, ctx.fps);
@@ -434,8 +438,13 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
   }
   // RS-1298: not a posed photo first, when a clip shows people doing something
   const firstRef = t.parts[0]?.clips?.[0];
-  const posed = posedHook(firstRef === undefined ? undefined : clipOf(firstRef, ctx.clips)?.clip.n, ctx.clips.map((c) => ({ n: c.n, kind: c.kind, seconds: c.seconds, ...(c.enlarged ? { soft: true } : {}), someone: showsSomeone(c), doing: doingScore(c), features: c.features })), { story: t.story, tone: t.tone });
+  const posed = posedHook(firstRef === undefined ? undefined : clipOf(firstRef, ctx.clips)?.clip.n, ctx.clips.map((c) => ({ n: c.n, kind: c.kind, seconds: c.seconds, ...(c.enlarged ? { soft: true } : {}), someone: showsSomeone(c), doing: doingScore(c), features: c.features })), { story: t.story, tone: t.tone, ...(ctx.opening ? { backs: ctx.opening.backs } : {}) });
   if (posed) out.push(posed);
+  // the plan rule hook-behind, said before the plan is written
+  const firstN = firstRef === undefined ? undefined : clipOf(firstRef, ctx.clips)?.clip.n;
+  if (firstN !== undefined && t.tone !== 'calm' && ctx.opening?.backs.includes(firstN) && choicesText(ctx.opening)) out.push({ issue: `the first picture (${firstRef}) shows people from behind`, fix: `open on ${choicesText(ctx.opening)} and let ${firstRef} come right after it` });
+  // a move asked for less than its minimum pushes every later part off its bar
+  t.parts.forEach((p, i) => { const min = moveById(p.move)?.beats.min; if (min !== undefined && p.beats < min) out.push({ issue: `part ${i} is ${p.beats} beats and ${p.move} needs at least ${min}`, fix: `give it ${Math.ceil(min / 4) * 4} beats out of a neighbour's, or a move that fits ${p.beats} (zoom-punch, cut, hold)` }); });
   // RS-1313: nor a quiet picture, when the footage has a face shouting or laughing
   if (!posed && !STILL_TONES.has(t.tone)) {
     const quiet = quietOpening(firstRef, { clips: ctx.clips.map((c) => ({ n: c.n, seconds: c.seconds, kind: c.kind, features: c.features, someone: showsSomeone(c), doing: doingScore(c) })), clipNumber: (r) => clipOf(r, ctx.clips)?.clip.n, fps: ctx.fps });
@@ -475,6 +484,7 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
 export const PLAN_BRIEF = [
   'Stage 3: the plan. Turn each part into one or two sections ({ move, beats, clips, text, textStyle, params, transition, effects }); keep the beats of the arc, and the spine: the turn can be seen, the payoff answers the hook near the end.',
   'A plan is refused once when it breaks a rule: most sections plain cuts or holds, a moment the log marks dark, a reel that ends mid-bar, a landscape shot of people filling a tall frame (give that section fit "whole", or a split in rows), a hold or long cut on a moment where nothing moves (it looks frozen), a line copied from the brief.',
+  'The hook\'s line: when no finding named it, it passes its five tests as it is: put it on section 0 word for word. The plan\'s line is scored again, and a shortened one often loses the word that made it work; short of time, give section 0 more beats instead. The first clip of section 0 is the first picture: one of stage 1\'s openers.',
   'Casting: name clips by number in the order the move uses them; start each at its best moment from the shot log ("#5@12"); the hook and the drop get the moving, sharp moments, the ending the people together, or the best view when the reel is about a place; neighbouring shots relate and change size; leave a shot\'s length after its start.',
   'Words: read alone, top to bottom, the lines retell the reel to a stranger (what was expected, what happened, how it ended), each understood at once without the song or an explanation; your own lines in the voice of the tone; never three words of the brief in a row unless quoteUser or quoted; names and numbers as they gave them, or a fact you marked sure in `know` (never a price, a timing or a phone number from memory); one line per section at most, 3 words a second at most; keep to the kit styles (a place, a number or a punchline may take its own); style params go in the section\'s params.',
   'The drop gets everything at once: the peak move, a drop-timed effect and its hit; the section before it may build. Transitions only at a change of place or where footageFit names a cut; the drop can stay a hard cut.',

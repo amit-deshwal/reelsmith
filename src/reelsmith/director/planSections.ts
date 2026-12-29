@@ -92,7 +92,13 @@ export function resolvePlanSections(plan: ReelPlan, warnings: string[], errors: 
     const where = `sections[${i}]`;
     const move = moveById(s.move);
     if (!move) { errors.push(`${where}: unknown move "${s.move}"`); return null; }
-    const style = s.text ? textStyleById(s.textStyle ?? 'caption') : undefined;
+    let style = s.text ? textStyleById(s.textStyle ?? 'caption') : undefined;
+    // a line a few letters too long for its style (neon takes 28) refused the whole plan: it takes another style of this
+    // reel that has room, else a plain one, and says so
+    if (s.text && style && !plan.shotList && styleText(style.id, s.text).length > style.maxChars) {
+      const room = [...plan.sections.map((x) => x.textStyle), 'rise-lines', 'pop-words', 'caption'].flatMap((x) => (x && x !== style!.id ? textStyleById(x) ?? [] : [])).find((x) => styleText(x.id, s.text!).length <= x.maxChars);
+      if (room) { warnings.push(`${where}: "${s.text.slice(0, 24)}..." is too long for ${style.id} (${style.maxChars} characters), so it is set in ${room.id}`); s.textStyle = room.id; style = room; }
+    }
     // RS-1280: `every: "onsets"` (as the backlog and agents write it) is the move's `on: "onsets"`
     const given = s.params?.every === 'onsets' && move.params.some((d) => d.id === 'on') ? (({ every: _e, ...rest }) => ({ ...rest, on: 'onsets' }))(s.params) : s.params;
     // section params feed the move and the section's text style (RS-1258: each gets the values it can use)
