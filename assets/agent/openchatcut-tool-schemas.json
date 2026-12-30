@@ -5705,6 +5705,10 @@
             "type": "boolean",
             "description": "True once the user has agreed to replace a timeline that is not one of these reels."
           },
+          "story": {
+            "type": "string",
+            "description": "The user's own words about this reel, copied exactly, with any place they have named since. Place names on screen are checked against it."
+          },
           "plan": {
             "type": "object",
             "properties": {

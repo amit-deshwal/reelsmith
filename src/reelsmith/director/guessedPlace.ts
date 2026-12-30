@@ -3,6 +3,7 @@
 // example in our own catalogue). A wrong pin is the one mistake everybody who was there sees. Place tags, map labels and
 // lines that carry the subject of a `know` entry are held to the names in the brief.
 import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
+import type { ShotPlan } from '../../../shared/reelsmith/shotPlan';
 import type { KnownFact } from './ownKnowledge';
 import type { PlanViolation } from './validatePlan';
 
@@ -48,4 +49,14 @@ export function guessedPlaceViolations(plan: ReelPlan, input: { story?: string; 
   for (const g of plan.graphics ?? []) if (MAPS.has(g.graphic)) look(g.from, g.text, true);
   if (!bad.length) return [];
   return [{ rule: 'place', sections: [...new Set(bad.map((b) => b.k))].sort((a, b) => a - b), issue: `a place the user never named is on screen: ${[...new Set(bad.map((b) => `"${b.name}"`))].slice(0, 4).join(', ')}`, fix: FIX }];
+}
+
+/** The same on a shot plan: lines in the place look and location tags. */
+export function guessedShotPlaces(plan: ShotPlan, story: string): string[] {
+  const tags = [
+    ...(plan.words ?? []).flatMap((w) => [w.look === 'name' ? w.text : '', w.sub?.look === 'name' ? w.sub.text : '']),
+    ...plan.shots.map((s) => (s.text?.style === 'location-tag' ? s.text.text : '')),
+  ];
+  // "|" only times the parts of a word
+  return [...new Set(tags.flatMap((t) => unnamedPlaces(t.replaceAll('|', ''), story)))];
 }

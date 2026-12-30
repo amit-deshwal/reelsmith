@@ -29,6 +29,7 @@ export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
     ].join(' '),
     input_schema: { type: 'object', properties: {
       replaceTimeline: { type: 'boolean', description: 'True once the user has agreed to replace a timeline that is not one of these reels.' },
+      story: { type: 'string', description: "The user's own words about this reel, copied exactly, with any place they have named since. Place names on screen are checked against it." },
       plan: { type: 'object', properties: {
         ratio: { type: 'string', description: '9:16 (default), 4:5, 1:1 or 16:9.' }, music: { type: 'string', description: 'Song assetId.' },
         musicStart: { description: "Leave out: with a shot of part drop, the song is started so its lift falls there. Else a second of the song, 'firstDownbeat' or 'fromStart'." }, look: { type: 'string', description: 'A look id, only when the user asks for one (default: one contrast and vignette on every shot).' }, sfx: { type: 'string', enum: ['auto', 'subtle', 'off'] }, sound: { type: 'string', enum: ['auto', 'off'], description: 'auto (default): the clearest laughs, cheers and splashes of the shots are heard, the song low under them.' },

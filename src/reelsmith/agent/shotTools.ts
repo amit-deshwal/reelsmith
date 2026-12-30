@@ -5,6 +5,7 @@ import type { AtomicAction } from '../../editor/reducerActions';
 import type { MediaAsset } from '../../editor/types';
 import { BLACK, parseShotPlan, type ShotPlan } from '../../../shared/reelsmith/shotPlan';
 import { directorSession, updateDirectorSession } from '../director/directorSession';
+import { guessedShotPlaces } from '../director/guessedPlace';
 import { songReportLine } from '../exportMusic';
 import { findPeople } from '../peopleFinder';
 import { lintReel } from '../reelLint';
@@ -63,6 +64,17 @@ export async function shotsBuildTool(args: Record<string, unknown>, ctx: AgentCo
   });
   if (bad.length) return { error: `no clip ${bad.join(', ')} (the list has #1-#${visual.length})` };
   const id = projectId(ctx), session = directorSession(id);
+  // a place the user never named is refused once; names already on the reel stay
+  const story = typeof args.story === 'string' && args.story.trim() ? args.story : session?.shotStory;
+  const refused = session?.shotPlacesRefused ?? [];
+  const onReel = saved ? guessedShotPlaces(saved, '') : [];
+  const guessed = guessedShotPlaces(plan, story ?? '').filter((n) => !refused.includes(n) && !onReel.includes(n));
+  if (story) updateDirectorSession(id, { shotStory: story });
+  if (guessed.length) {
+    if (!story) return { error: `The plan names a place (${guessed.join(', ')}): send \`story\`, the user's own words copied exactly, with the plan.` };
+    updateDirectorSession(id, { shotPlacesRefused: [...refused, ...guessed] });
+    return { error: `A place the user never named is on screen: ${guessed.map((n) => `"${n}"`).join(', ')}. Name only places the user named: use theirs, a time or a day instead, and ask them for the name in your report.` };
+  }
   // first: the clips' lengths are counted in the timeline's frames (read before a switch to 60 fps, every clip looked half as long)
   applyTimelineFps(ctx, session?.timelineFps);
   const assets = [...(ctx.getDoc().assets ?? [])];

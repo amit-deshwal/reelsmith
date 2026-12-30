@@ -65,6 +65,9 @@ export interface DirectorSession {
    * violations in its notes, so a rule the footage cannot meet never loops the agent.
    */
   refusedRules?: string[];
+  /** shot plans: the user's words as the agent sent them, and the place names already refused once (guessedPlace.ts) */
+  shotStory?: string;
+  shotPlacesRefused?: string[];
   /** RS-1316: how many builds of this plan were refused */
   refusals?: number;
   /** RS-1270: with more than 60 clips imported, the assetIds of the numbered list stage 1 chose, in its order */

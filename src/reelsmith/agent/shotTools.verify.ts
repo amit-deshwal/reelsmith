@@ -43,4 +43,15 @@ assert.deepEqual((await call('reels_shots_build', {}, [{ id: 'bg', props: { rsSh
   await execReelsTool('reels_shots_build', { plan: { music: 'nope', shots: [{ clip: '#1', beats: 2 }] } }, ctx, deps);
   assert.equal(fps, 60); assert.equal(order.at(-1), 'doc60');
 }
+// RS-1316 on shot plans: a place the user never named is refused once, and the story is needed to tell
+{
+  updateDirectorSession('p-shots', { timelineFps: undefined });
+  const tag = (text: string) => ({ shots: [{ clip: '#1', beats: 2 }], music: 'nope', words: [{ text: 'WELCOME TO', beat: 0, beats: 2, sub: { text, look: 'name' } }] });
+  assert.match((await call('reels_shots_build', { plan: tag('Anjuna, Goa') })).error, /send `story`/);
+  assert.match((await call('reels_shots_build', { story: 'our Goa trip', plan: tag('Anjuna, Goa') })).error, /never named.*"Anjuna"/);
+  // once only, and the story is kept: the next call goes on to the song
+  assert.match((await call('reels_shots_build', { plan: tag('Anjuna, Goa') })).error, /unknown music/);
+  assert.match((await call('reels_shots_build', { plan: tag('Baga') })).error, /never named.*"Baga"/);
+  assert.match((await call('reels_shots_build', { plan: tag('Goa') })).error, /unknown music/);
+}
 console.log('shotTools: ok');
