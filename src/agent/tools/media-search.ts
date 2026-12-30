@@ -64,7 +64,7 @@ export async function execSearchMedia(args: SearchMediaArgs, ctx: AgentContext):
     ...result,
     ...(visualWarning ? { visualWarning } : {}),
     ...(requested.has('visual') && visual.length === 0 && !visualWarning
-      ? { visualNote: 'No fresh ChineseCLIP index is available; index visual media first.' }
+      ? { visualNote: 'No fresh visual index is available; index visual media first.' }
       : {}),
   };
 }

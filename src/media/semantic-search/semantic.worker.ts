@@ -1,24 +1,16 @@
 /// <reference lib="webworker" />
-import { AutoProcessor, AutoTokenizer, ChineseCLIPModel, RawImage, env } from '@huggingface/transformers';
-import { findDuplicateAssetsPacked, normalizeVector } from './vectorSearch';
+import { env } from '@huggingface/transformers';
+import { loadVisualModel, type VisualModel } from '../../../shared/reelsmith/visualModel';
+import { findDuplicateAssetsPacked } from './vectorSearch';
 import {
-  MAX_SEMANTIC_QUERY_LENGTH, SEMANTIC_MODEL_ID, SEMANTIC_MODEL_REVISION,
+  MAX_SEMANTIC_QUERY_LENGTH,
   type PackedSemanticVectors, type WorkerRequest, type WorkerResponse,
 } from './types';
 
-type Model = Awaited<ReturnType<typeof ChineseCLIPModel.from_pretrained>>;
-type Processor = Awaited<ReturnType<typeof AutoProcessor.from_pretrained>>;
-type Tokenizer = Awaited<ReturnType<typeof AutoTokenizer.from_pretrained>>;
-type ModelInputs = Record<string, unknown>;
 type ProgressInfo = { progress?: number; file?: string };
-const MODEL_INPUT_EDGE = 224;
 const RGBA_CHANNELS = 4;
 
-let model: Model | null = null;
-let processor: Processor | null = null;
-let tokenizer: Tokenizer | null = null;
-let dummyTextInputs: ModelInputs | null = null;
-let dummyImageInputs: ModelInputs | null = null;
+let model: VisualModel | null = null;
 let loading: Promise<void> | null = null;
 const workerScope = self as unknown as DedicatedWorkerGlobalScope;
 
@@ -44,69 +36,25 @@ function progressInfo(value: unknown): ProgressInfo {
 }
 
 async function loadModel(request: Extract<WorkerRequest, { type: 'load' }>): Promise<void> {
-  if (model && processor && tokenizer) return;
+  if (model) return;
   if (loading) return loading;
   const progress = (value: unknown) => post({ id: request.id, type: 'progress', ...progressInfo(value) });
   env.remoteHost = proxyHost();
-  loading = Promise.all([
-    AutoTokenizer.from_pretrained(SEMANTIC_MODEL_ID, {
-      revision: SEMANTIC_MODEL_REVISION,
-      progress_callback: progress,
-    }),
-    AutoProcessor.from_pretrained(SEMANTIC_MODEL_ID, {
-      revision: SEMANTIC_MODEL_REVISION,
-      progress_callback: progress,
-    }),
-    ChineseCLIPModel.from_pretrained(SEMANTIC_MODEL_ID, {
-      revision: SEMANTIC_MODEL_REVISION,
-      device: request.device,
-      dtype: 'q4',
-      progress_callback: progress,
-    }),
-  ]).then(([nextTokenizer, nextProcessor, nextModel]) => {
-    tokenizer = nextTokenizer;
-    processor = nextProcessor;
-    model = nextModel;
-    dummyTextInputs = nextTokenizer([''], { padding: true, truncation: true }) as unknown as ModelInputs;
-    const pixelCount = MODEL_INPUT_EDGE * MODEL_INPUT_EDGE * RGBA_CHANNELS;
-    const blank = new RawImage(new Uint8ClampedArray(pixelCount), MODEL_INPUT_EDGE, MODEL_INPUT_EDGE, RGBA_CHANNELS);
-    return nextProcessor(blank).then((inputs: unknown) => { dummyImageInputs = inputs as ModelInputs; });
-  }).then(() => {
-    // Warm-up inference: WebGPU shader compilation happens on the first real
-    // call — run one dummy pass here so the first search is not janky.
-    if (model && tokenizer && dummyImageInputs && dummyTextInputs) {
-      return model({ ...dummyTextInputs, ...dummyImageInputs }).catch(() => undefined);
-    }
-    return undefined;
-  }).finally(() => { loading = null; });
+  loading = loadVisualModel(request.device, progress)
+    .then((next) => { model = next; })
+    .finally(() => { loading = null; });
   return loading;
 }
 
 async function embedText(text: string): Promise<number[]> {
-  if (!model || !tokenizer || !dummyImageInputs) throw new Error('Semantic model is not loaded');
-  const textInputs = tokenizer([text], { padding: true, truncation: true });
-  const output: unknown = await model({ ...textInputs, ...dummyImageInputs });
-  return normalizeVector(readEmbedding(output, 'text_embeds'));
+  if (!model) throw new Error('Semantic model is not loaded');
+  return model.embedText(text);
 }
 
 async function embedImage(request: Extract<WorkerRequest, { type: 'embed-image' }>): Promise<number[]> {
-  if (!model || !processor || !dummyTextInputs) throw new Error('Semantic model is not loaded');
+  if (!model) throw new Error('Semantic model is not loaded');
   const { data, width, height } = request.frame;
-  const image = new RawImage(data, width, height, RGBA_CHANNELS);
-  const output: unknown = await model({ ...dummyTextInputs, ...await processor(image) });
-  return normalizeVector(readEmbedding(output, 'image_embeds'));
-}
-
-function readEmbedding(output: unknown, key: 'text_embeds' | 'image_embeds'): ArrayLike<number> {
-  if (!output || typeof output !== 'object') throw new Error('Semantic model returned an invalid response');
-  const embedding = (output as Record<string, unknown>)[key];
-  if (!embedding || typeof embedding !== 'object') throw new Error('Semantic model returned no embedding');
-  const data = (embedding as Record<string, unknown>).data;
-  const numericView = ArrayBuffer.isView(data) && !(data instanceof DataView) && 'length' in data;
-  if (!Array.isArray(data) && !numericView) throw new Error('Semantic model returned invalid embedding data');
-  const values = data as ArrayLike<number>;
-  if (values.length === 0) throw new Error('Semantic model returned an empty embedding');
-  return values;
+  return model.embedImage(data, width, height);
 }
 
 function validateRequest(value: unknown): WorkerRequest {

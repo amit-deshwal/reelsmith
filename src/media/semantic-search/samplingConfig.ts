@@ -30,7 +30,7 @@ export const DEFAULT_SAMPLING_CONFIG: SemanticSamplingConfig = {
   maxFallbackFrames: 12,
   maxSceneFrames: 96,
   resultLimit: 24,
-  relativeFloor: 0.85,
+  relativeFloor: 0.65, // Reelsmith RS-1331: SigLIP 2 scores spread wider than Chinese-CLIP's (0.85)
   duplicateThreshold: 0.985,
   longVideoSeconds: 60,
 };

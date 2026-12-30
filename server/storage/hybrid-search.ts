@@ -3,6 +3,7 @@
 // standard constant). Both lanes run server-side in one call; the browser
 // provides the query text embedding (the local model lives in the renderer).
 import { searchContent } from './fulltext-search.ts';
+import { SEMANTIC_INFERENCE_CONTRACT } from '../../shared/vector-inference-contract.ts';
 import { searchSemanticVectors } from './semantic-vectors.ts';
 import { sqliteStoreReady } from './sqlite-store.ts';
 
@@ -68,7 +69,7 @@ export function hybridSearch(
     })));
   }
 
-  if (options.projectId && queryVector && queryVector.length === 512) {
+  if (options.projectId && queryVector && queryVector.length === SEMANTIC_INFERENCE_CONTRACT.embeddingDimension) {
     const visualHits = searchSemanticVectors(options.projectId, queryVector, 50);
     if (visualHits.length > 0) {
       lanes.push(visualHits.map((hit) => ({

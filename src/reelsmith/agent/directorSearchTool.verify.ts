@@ -13,7 +13,7 @@ const frames = [
   { assetId: 'group', sampleTime: 2, vector: [0.1, 1, 0] }, { assetId: 'dinner', sampleTime: 3, vector: [0, 0.1, 1] },
 ];
 // the query 'a tank of tigers' points almost nowhere the frames do
-const vectorOf: Record<string, number[]> = { 'a calm lake': [1, 0, 0], 'friends laughing': [0, 1, 0], 'a tank of tigers': [0.3, 0.3, 0.3, 1] };
+const vectorOf: Record<string, number[]> = { 'a calm lake': [1, 0, 0], 'friends laughing': [0, 1, 0], 'a tank of tigers': [0.3, 0.3, 0.3, 5] };
 const deps: ReelsDeps = {
   api: {} as never,
   semantic: async (_id, visual, texts) => {
@@ -71,7 +71,7 @@ assert.match((await execReelsTool('reels_find_shots', { queries: ['x'] }, empty,
 // a splash heard is a swim as often as a jump: it does not lift the warning, nor stand in for it when the stills say no
 {
   const heardClips = [{ n: 1, features: { sounds: [{ tag: 'splash', from: 4, to: 5, peak: 0.8 }] } }];
-  vectorOf['jumping into a volcano'] = [0.3, 0.3, 0.3, 1];
+  vectorOf['jumping into a volcano'] = [0.3, 0.3, 0.3, 5];
   const r = await call({ queries: ['jumping into the lake', 'jumping into a volcano'], heardClips });
   assert.equal(r.results[0].heard.length, 1);
   assert.match(r.results[0].unseen, /the sound does not prove it either/);
@@ -79,5 +79,36 @@ assert.match((await execReelsTool('reels_find_shots', { queries: ['x'] }, empty,
   assert.match(r.results[1].unseen, /by ear only/);
   const deaf = await call({ queries: ['jumping into the lake'], heardClips }, { api: {} as never });
   assert.match(deaf.results[0].unseen, /by ear only/);
+}
+// RS-1332: the shot checker settles an action and a "maybe"; what it did not settle stays as it was
+{
+  vectorOf['a lake, sort of'] = [0.11, 0, 0, 1];
+  const asked: Array<{ src: string; phrase: string; scan?: boolean }> = [];
+  const withCheck = (answer: (phrase: string) => unknown): ReelsDeps => ({ ...deps, api: { checkClips: async (items: typeof asked) => { asked.push(...items); return items.map((i) => answer(i.phrase)); } } as never });
+  const queries = ['jumping into the lake', 'a lake, sort of', 'a calm lake', 'a tank of tigers'];
+  const yes = await call({ queries }, withCheck(() => ({ yes: true, said: 'Yes. A person jumps.', fromSec: 4, toSec: 7.5 })));
+  assert.deepEqual(asked.map((a) => [a.phrase, a.scan]), [['jumping into the lake', true], ['a lake, sort of', undefined], ['jumping into the lake', true]], 'an action on its best clips, a maybe on its best; not the sure one, not the weak one');
+  assert.equal(yes.results[0].shots[0].shows, 'sure');
+  assert.equal(yes.results[0].shots[0].ref, '#1@4', 'an action is pointed at where it was seen');
+  assert.match(yes.results[0].looked, /between 4 and 7.5 s/);
+  assert.equal(yes.results[0].unseen, undefined);
+  assert.equal(yes.results[1].shots[0].ref, '#1@1');
+  assert.match(yes.results[1].looked, /confirms it/);
+  const no = await call({ queries }, withCheck(() => ({ yes: false, said: 'No. Three men are in the pool.' })));
+  assert.equal(no.results[0].shots[0].shows, 'weak');
+  assert.match(no.results[0].looked, /does not show this \("Three men are in the pool\."\)/);
+  for (const open of [{ error: 'not installed' }, { yes: false, said: 'No.', partly: true }]) {
+    const r = await call({ queries }, withCheck(() => open));
+    assert.equal(r.results[0].shots[0].shows, 'maybe');
+    assert.match(r.results[0].unseen, /action is not confirmed/);
+  }
+  // the clip with the action ranks second: it is found and comes first
+  vectorOf['falling into the water'] = [1, 0.2, 0, 0];
+  const second = await call({ queries: ['falling into the water'] }, { ...deps, api: { checkClips: async (items: typeof asked) => items.map((i) => (i.src.endsWith('group') ? { yes: true, said: 'Yes.', fromSec: 0, toSec: 3.5 } : { yes: false, said: 'No.' })) } as never });
+  assert.deepEqual(second.results[0].shots.slice(0, 2).map((s: { ref: string; shows: string }) => [s.ref, s.shows]), [['#2@0', 'sure'], ['#1@8', 'weak']]);
+  assert.match(second.results[0].looked, /seen in #2/);
+  asked.length = 0;
+  await call({ queries, withinMs: 3000 }, withCheck(() => ({ error: 'x' })));
+  assert.equal(asked.length, 0, 'no time left: not asked');
 }
 console.log('directorSearchTool.verify: ok');

@@ -1,10 +1,4 @@
-import {
-  AutoProcessor,
-  AutoTokenizer,
-  ChineseCLIPModel,
-  RawImage,
-  env,
-} from '@huggingface/transformers';
+import { env } from '@huggingface/transformers';
 import type {
   DesktopInferenceBackend,
   DesktopInferenceProgress,
@@ -15,29 +9,8 @@ import {
   isDesktopInferenceRequestId,
   parseDesktopSemanticRequest,
 } from '../shared/desktop-inference.ts';
-import { SEMANTIC_INFERENCE_CONTRACT } from '../shared/vector-inference-contract.ts';
-import {
-  findDuplicateAssetsPackedInterruptible,
-  normalizeVector,
-} from '../src/media/semantic-search/vectorSearch.ts';
-
-const RGBA_CHANNELS = 4;
-
-type ModelInputs = Record<string, unknown>;
-type EmbeddingKey = 'text_embeds' | 'image_embeds';
-
-interface SemanticModel {
-  (inputs: ModelInputs): Promise<unknown>;
-  dispose(): Promise<void>;
-}
-
-interface SemanticProcessor {
-  (image: RawImage): Promise<unknown>;
-}
-
-interface SemanticTokenizer {
-  (texts: string[], options: { padding: boolean; truncation: boolean }): unknown;
-}
+import { loadVisualModel, type VisualModel } from '../shared/reelsmith/visualModel.ts';
+import { findDuplicateAssetsPackedInterruptible } from '../src/media/semantic-search/vectorSearch.ts';
 
 interface NativeSemanticWorkerConfig {
   readonly origin: string;
@@ -46,16 +19,9 @@ interface NativeSemanticWorkerConfig {
   readonly preferredBackend: DesktopInferenceBackend;
 }
 
-interface SharedSemanticInputs {
-  readonly processor: SemanticProcessor;
-  readonly tokenizer: SemanticTokenizer;
-  readonly dummyTextInputs: ModelInputs;
-  readonly dummyImageInputs: ModelInputs;
-}
-
-interface LoadedSemanticModel extends SharedSemanticInputs {
+interface LoadedSemanticModel {
   readonly backend: DesktopInferenceBackend;
-  readonly model: SemanticModel;
+  readonly model: VisualModel;
 }
 
 const port = process.parentPort;
@@ -129,53 +95,17 @@ function postProgress(requestId: string, value: unknown): void {
   port.postMessage({ type: 'progress', progress });
 }
 
-async function loadSharedInputs(requestId: string): Promise<SharedSemanticInputs> {
-  const progress = (value: unknown) => postProgress(requestId, value);
-  const options = { revision: SEMANTIC_INFERENCE_CONTRACT.revision, progress_callback: progress };
-  const [tokenizer, processor] = await Promise.all([
-    AutoTokenizer.from_pretrained(SEMANTIC_INFERENCE_CONTRACT.modelId, options),
-    AutoProcessor.from_pretrained(SEMANTIC_INFERENCE_CONTRACT.modelId, options),
-  ]);
-  const dummyTextInputs = tokenizer([''], { padding: true, truncation: true }) as unknown as ModelInputs;
-  const edge = SEMANTIC_INFERENCE_CONTRACT.inputEdge;
-  const blank = new RawImage(new Uint8ClampedArray(edge * edge * RGBA_CHANNELS), edge, edge, RGBA_CHANNELS);
-  const dummyImageInputs = await processor(blank) as unknown as ModelInputs;
-  return {
-    processor: processor as unknown as SemanticProcessor,
-    tokenizer: tokenizer as unknown as SemanticTokenizer,
-    dummyTextInputs,
-    dummyImageInputs,
-  };
-}
-
-async function loadModel(
-  requestId: string,
-  backend: DesktopInferenceBackend,
-  inputs: SharedSemanticInputs,
-): Promise<LoadedSemanticModel> {
-  const model = await ChineseCLIPModel.from_pretrained(SEMANTIC_INFERENCE_CONTRACT.modelId, {
-    revision: SEMANTIC_INFERENCE_CONTRACT.revision,
-    dtype: SEMANTIC_INFERENCE_CONTRACT.dtype,
-    device: backendDevice(backend),
-    progress_callback: (value: unknown) => postProgress(requestId, value),
-  });
-  try {
-    await (model as unknown as SemanticModel)({ ...inputs.dummyTextInputs, ...inputs.dummyImageInputs });
-  } catch (error) {
-    await model.dispose();
-    throw error;
-  }
-  return { backend, model: model as unknown as SemanticModel, ...inputs };
+async function loadModel(requestId: string, backend: DesktopInferenceBackend): Promise<LoadedSemanticModel> {
+  return { backend, model: await loadVisualModel(backendDevice(backend), (value) => postProgress(requestId, value)) };
 }
 
 async function createLoadedModel(requestId: string): Promise<LoadedSemanticModel> {
-  const inputs = await loadSharedInputs(requestId);
   const preferred = requireRuntime().preferredBackend;
-  if (preferred === 'native-cpu') return loadModel(requestId, preferred, inputs);
+  if (preferred === 'native-cpu') return loadModel(requestId, preferred);
   try {
-    return await loadModel(requestId, preferred, inputs);
+    return await loadModel(requestId, preferred);
   } catch {
-    return loadModel(requestId, 'native-cpu', inputs);
+    return loadModel(requestId, 'native-cpu');
   }
 }
 
@@ -192,36 +122,15 @@ async function ensureLoaded(requestId: string): Promise<LoadedSemanticModel> {
   return loading;
 }
 
-function readEmbedding(output: unknown, key: EmbeddingKey): ArrayLike<number> {
-  if (typeof output !== 'object' || output === null) {
-    throw new Error('native semantic model returned an invalid response');
-  }
-  const embedding = (output as Record<string, unknown>)[key];
-  if (typeof embedding !== 'object' || embedding === null) {
-    throw new Error('native semantic model returned no embedding');
-  }
-  const data = (embedding as Record<string, unknown>).data;
-  const numericView = ArrayBuffer.isView(data) && !(data instanceof DataView) && 'length' in data;
-  if (!Array.isArray(data) && !numericView) {
-    throw new Error('native semantic model returned invalid embedding data');
-  }
-  return data as ArrayLike<number>;
-}
-
 async function embedText(request: Extract<DesktopSemanticRequest, { action: 'embed-text' }>) {
   const active = await ensureLoaded(request.requestId);
-  const textInputs = active.tokenizer([request.text], { padding: true, truncation: true }) as ModelInputs;
-  const output = await active.model({ ...textInputs, ...active.dummyImageInputs });
-  return { backend: active.backend, vector: normalizeVector(readEmbedding(output, 'text_embeds')) };
+  return { backend: active.backend, vector: await active.model.embedText(request.text) };
 }
 
 async function embedImage(request: Extract<DesktopSemanticRequest, { action: 'embed-image' }>) {
   const active = await ensureLoaded(request.requestId);
   const { data, width, height } = request.frame;
-  const image = new RawImage(data, width, height, RGBA_CHANNELS);
-  const imageInputs = await active.processor(image) as ModelInputs;
-  const output = await active.model({ ...active.dummyTextInputs, ...imageInputs });
-  return { backend: active.backend, vector: normalizeVector(readEmbedding(output, 'image_embeds')) };
+  return { backend: active.backend, vector: await active.model.embedImage(data, width, height) };
 }
 
 async function respond(request: DesktopSemanticRequest): Promise<DesktopSemanticResponse> {

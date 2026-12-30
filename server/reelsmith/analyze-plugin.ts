@@ -64,6 +64,7 @@ import { faceThumb, nameFace, peopleFile, peopleOf } from './facePeople.ts';
 import { facesHelper } from './facePeopleHelper.ts';
 import { trackPoint } from './pointTrack.ts';
 import { findObjects, installObjectModel, objectModelStatus, objectTracks } from './objectTrack.ts';
+import { checkClips, checkModelStatus, installCheckModel } from './clipCheck.ts';
 import type { ObjectTrackRequest } from '../../shared/reelsmith/objectTrack.ts';
 import { geoGraphic, placesSummary } from './geoMap.ts';
 import { MAP_STYLES, type MapStyle } from '../../shared/reelsmith/geoMap.ts';
@@ -431,6 +432,19 @@ export function reelsmithAnalyzePlugin(): Plugin {
           return q;
         });
         return { tracks: await objectTracks(requests, (src) => { const file = localFile(src); return typeof file === 'string' ? { file, dir: uploadDir(), name: uploadNameOfSource(src)! } : { error: file.error }; }, (n) => `/media/uploads/${encodeURIComponent(n)}`) };
+      });
+      // RS-1332: does this clip really show the phrase? (a yes or no from a local vision model)
+      route('/api/reelsmith/clip-check', async (body, gone) => {
+        if (body.op === 'install') { void installCheckModel().catch(() => undefined); return { status: checkModelStatus() }; }
+        if (body.op !== 'check') return { status: checkModelStatus() };
+        const asks = (Array.isArray(body.items) ? body.items : []).slice(0, 12).map((entry) => {
+          const e = entry as Record<string, unknown>, file = localFile(e.src);
+          if (typeof file !== 'string') throw new Error(file.error);
+          const phrase = typeof e.phrase === 'string' ? e.phrase.trim().slice(0, 120) : '';
+          if (!phrase) throw new Error('each item needs src and phrase');
+          return { file, phrase, atSec: Math.max(0, Number(e.atSec) || 0), scan: e.scan === true };
+        });
+        return { answers: await checkClips(asks, { signal: gone, ...(Number(body.withinMs) > 0 ? { withinMs: Number(body.withinMs) } : {}) }) };
       });
       route('/api/reelsmith/song-model', async (body, gone) => {
         if (body.op === 'install') { void installSongModel().catch(() => undefined); return { status: songModelStatus() }; }

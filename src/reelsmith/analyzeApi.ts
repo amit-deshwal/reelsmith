@@ -1,4 +1,5 @@
 // Browser client for the local analysis routes in server/reelsmith/analyze-plugin.ts.
+import type { ClipCheckResult } from '../../shared/reelsmith/clipCheck';
 import type { ObjectBox, ObjectModelStatus, ObjectTrack } from '../../shared/reelsmith/objectTrack';
 import type { ClipFeatures } from './assembler/scoring';
 import { analyzeSubjects, mergeSubjectFeatures } from './subjectFeatures';
@@ -60,6 +61,16 @@ export function createAnalyzeApi(fetcher: typeof fetch = fetch, subjects: typeof
       const response = await fetcher('/api/reelsmith/objects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op }) });
       const r = await response.json().catch(() => ({})) as { status?: ObjectModelStatus; error?: string };
       return response.ok && r.status ? { status: r.status } : { error: r.error ?? `object model: ${response.status}` };
+    },
+    clipCheckModel: async (op) => {
+      const response = await fetcher('/api/reelsmith/clip-check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op }) });
+      const r = await response.json().catch(() => ({})) as { status?: ObjectModelStatus; error?: string };
+      return response.ok && r.status ? { status: r.status } : { error: r.error ?? `shot checker: ${response.status}` };
+    },
+    checkClips: async (items, withinMs, signal) => {
+      const response = await fetcher('/api/reelsmith/clip-check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'check', items, withinMs }), signal });
+      const r = await response.json().catch(() => ({})) as { answers?: ClipCheckResult[]; error?: string };
+      return response.ok && r.answers ? r.answers : { error: r.error ?? `checking the shots failed (${response.status})` };
     },
     lookFor: async (items) => {
       const response = await fetcher('/api/reelsmith/objects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'look', items }) });

@@ -228,6 +228,7 @@ assert.equal(isDesktopInferenceCapabilities({
 }), false);
 
 const semanticVector = Array(SEMANTIC_INFERENCE_CONTRACT.embeddingDimension).fill(0);
+const clapVector = Array(CLAP_INFERENCE_CONTRACT.embeddingDimension).fill(0);
 assert.equal(isDesktopSemanticResponse({
   requestId: 'semantic-1234',
   backend: 'native-cpu',
@@ -236,12 +237,12 @@ assert.equal(isDesktopSemanticResponse({
 assert.equal(isDesktopClapResponse({
   requestId: 'clap-embed-1234',
   backend: 'directml',
-  result: { type: 'embedding', vector: semanticVector },
+  result: { type: 'embedding', vector: clapVector },
 }), true);
 assert.equal(isDesktopClapResponse({
   requestId: 'clap-cuda-1234',
   backend: 'cuda',
-  result: { type: 'embedding', vector: semanticVector },
+  result: { type: 'embedding', vector: clapVector },
 }), true);
 assert.equal(isDesktopRhythmResponse({
   requestId: 'rhythm-analyze-1234',

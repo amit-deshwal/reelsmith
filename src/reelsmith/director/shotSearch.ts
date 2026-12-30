@@ -1,10 +1,10 @@
 // RS-1256: find the shots that show what a line says. The visual model already turned every sampled frame of every clip
 // into a vector (the same ones shot tags and media search use); a line of the story becomes a vector the same way, and
 // the frames nearest to it are the moments to cast. Whether a frame really shows the phrase is judged on the model's own
-// scale, measured on 20 phone clips (2026-11-03, Chinese-CLIP q4): phrases that are in the footage ("a person standing on
-// a mountain summit with a view", "a group photo of friends") best-match at 0.46-0.50; phrases that are not (a waterfall,
-// food, a car, a tent, a dog, a temple) best-match at 0.37-0.42. How much of the footage a frame beats does not tell them
-// apart (the best frame always beats all the rest), so it is reported only as context.
+// scale, measured on the Goa and Ghoradeshwar clips (2026-12-31, SigLIP 2, 341 frames): the 23 phrases that are in the
+// footage best-match at 0.097-0.183, the 22 that are not at 0.005-0.124 (only "a boat ride on the sea" and "jumping into a
+// swimming pool" above 0.095). How much of the footage a frame beats does not tell them apart (the best frame always
+// beats all the rest), so it is reported only as context.
 import { normalizeVector } from '../../media/semantic-search/vectorSearch';
 
 export interface FrameVector { assetId: string; sampleTime: number; vector: ArrayLike<number> }
@@ -26,15 +26,14 @@ const dot = (a: ArrayLike<number>, b: ArrayLike<number>) => {
 };
 
 /** At or above this a frame clearly shows the phrase; below MAYBE, nothing does. */
-export const MATCH_SURE = 0.45;
-export const MATCH_MAYBE = 0.42;
+export const MATCH_SURE = 0.125;
+export const MATCH_MAYBE = 0.095;
 export type Shows = 'sure' | 'maybe' | 'weak';
 export const showsOf = (match: number): Shows => (match >= MATCH_SURE ? 'sure' : match >= MATCH_MAYBE ? 'maybe' : 'weak');
 
 /**
  * Actions over in a moment. The model reads one still at a time, and a still of people standing in a pool matches
- * "jumping into the pool" (0.483) as well as "swimming in the pool" (0.477) or "a person in mid-air above a swimming
- * pool" (0.465): in three Goa runs of 2026-12-22 the signature was a pool jump no clip shows.
+ * "jumping into a swimming pool" (0.111) nearly as well as "swimming in a pool" (0.130): in three Goa runs of 2026-12-22 the signature was a pool jump no clip shows.
  */
 const MOMENTARY = new RegExp([
   String.raw`\b(?:jump(?:s|ed|ing)?|lea(?:p|ps|ped|pt|ping)|somersault(?:s|ed|ing)?|cannonball(?:s|ing)?|slip(?:s|ped|ping)|toss(?:es|ed|ing)?|threw|throw(?:s|n|ing)|mid-?\s?air)\b`,

@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { behindViolation, fromBehind, lookAtOpening, openingMoment } from './seenFromBehind';
 
-// back prompt on axis 0, front on axis 1; the model's real similarities run 0.3-0.43, so most of a picture is neither
+// back prompt on axis 0, front on axis 1; the model's real similarities run up to 0.18, so most of a picture is neither
 const back = [[1, 0, 0]], front = [[0, 1, 0]];
 const picture = (b: number, f: number) => [b, f, Math.sqrt(1 - b * b - f * f)];
-assert.ok(fromBehind(picture(0.466, 0.389), back, front), 'the trail walkers');
-assert.ok(!fromBehind(picture(0.4, 0.371), back, front), 'side on');
-assert.ok(!fromBehind(picture(0.37, 0.3), back, front), 'a view with nobody close');
-assert.ok(!fromBehind(picture(0.396, 0.36), back, front), 'a man facing the camera before a view');
-assert.ok(!fromBehind(picture(0.421, 0.389), back, front), 'a dance floor');
-assert.ok(!fromBehind(picture(0.39, 0.42), back, front), 'a group photo');
+assert.ok(fromBehind(picture(0.115, 0.085), back, front), 'the trail walkers');
+assert.ok(!fromBehind(picture(0.12, 0.1), back, front), 'side on');
+assert.ok(!fromBehind(picture(0.09, 0.05), back, front), 'a view with nobody close');
+assert.ok(!fromBehind(picture(0.1, 0.085), back, front), 'a man facing the camera before a view');
+assert.ok(!fromBehind(picture(0.108, 0.087), back, front), 'a dance floor');
+assert.ok(!fromBehind(picture(0.09, 0.12), back, front), 'a group photo');
 
 const plan = (first: string, o: object = {}): any => ({ sections: [{ move: 'cut', clips: [first, '#1'] }, { move: 'hold', clips: ['#2'] }], ...o });
 const input = { clipNumber: (r: string) => Number(/^#(\d+)/.exec(r)?.[1]), story: 'make a reel of our trek' };

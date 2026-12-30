@@ -49,7 +49,7 @@ const capabilities: DesktopInferenceCapabilities = {
   version: 3,
   platform: 'darwin',
   asr: { available: true, preferredBackend: 'native-cpu', contractId: 'whisper-q8-16khz-word-v1' },
-  semantic: { available: true, preferredBackend: 'native-cpu', contractId: 'chinese-clip-q4-224-v1' },
+  semantic: { available: true, preferredBackend: 'native-cpu', contractId: 'siglip2-b16-q4-224-v1' },
   clap: { available: true, preferredBackend: 'native-cpu', contractId: 'clap-q8-48khz-v1' },
   rhythm: { available: true, preferredBackend: 'coreml', contractId: RHYTHM_INFERENCE_CONTRACT.id },
 };

@@ -12,8 +12,9 @@ import { unpackedPath } from '../media-binaries.ts';
 import { SEMANTIC_INFERENCE_CONTRACT } from '../../shared/vector-inference-contract.ts';
 import { registerSqliteStoreConnectionCloser, sqliteStoreReady, storePath } from './sqlite-store.ts';
 
-const VEC_TABLE = 'semantic_vectors';
 const VEC_DIMENSION = SEMANTIC_INFERENCE_CONTRACT.embeddingDimension;
+// Reelsmith RS-1331: a vec0 column has one fixed size, so each vector size gets its own table (512 kept the first name)
+const VEC_TABLE = `semantic_vectors_${VEC_DIMENSION}`;
 const MODEL_VERSION = SEMANTIC_INFERENCE_CONTRACT.id;
 
 export interface SemanticVectorSample {

@@ -1,5 +1,6 @@
 // Turns what the Recipes panel has (pool assets + setup values) into an AssembleInput, runs the assembler,
 // and returns one batch action ready for `commands.batch`. Analysis calls are injected so this stays testable.
+import type { ClipCheckAsk, ClipCheckResult } from '../../shared/reelsmith/clipCheck';
 import type { ObjectBox, ObjectModelStatus, ObjectTrack, ObjectTrackRequest } from '../../shared/reelsmith/objectTrack';
 import type { NormBox, PointTrack } from '../../shared/reelsmith/pointTrack';
 import type { ReelPlan } from '../../shared/reelsmith/directorPlan';
@@ -78,6 +79,9 @@ export interface AnalyzeApi {
   taste?(body: TasteRequest): Promise<TasteResponse | { error: string }>;
   /** RS-1320: the object model's state, or its install */
   objectModel?(op: 'status' | 'install'): Promise<{ status: ObjectModelStatus } | { error: string }>;
+  /** RS-1332: the shot checker, and its yes or no for each clip and phrase */
+  clipCheckModel?(op: 'status' | 'install'): Promise<{ status: ObjectModelStatus } | { error: string }>;
+  checkClips?(items: ClipCheckAsk[], withinMs: number, signal?: AbortSignal): Promise<ClipCheckResult[] | { error: string }>;
   /** RS-1320: which named things a moment of a clip shows, and where */
   lookFor?(looks: Array<{ src: string; atSec: number; phrases: string[] }>): Promise<Array<Array<{ phrase: string; score: number; box: ObjectBox }>> | { error: string }>;
   /** RS-1320: named things followed with masks through a span of a clip, for the joins between shots */

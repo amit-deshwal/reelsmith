@@ -2,7 +2,7 @@ import { SEMANTIC_INFERENCE_CONTRACT } from '../../../shared/vector-inference-co
 
 export const SEMANTIC_MODEL_ID = SEMANTIC_INFERENCE_CONTRACT.modelId;
 export const SEMANTIC_MODEL_REVISION = SEMANTIC_INFERENCE_CONTRACT.revision;
-export const SEMANTIC_MODEL_VERSION = 'chinese-clip-vit-base-patch16-q4-v1';
+export const SEMANTIC_MODEL_VERSION = SEMANTIC_INFERENCE_CONTRACT.id;
 export const MAX_SEMANTIC_QUERY_LENGTH = 240;
 
 export interface SemanticVectorRecord {

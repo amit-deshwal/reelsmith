@@ -8,15 +8,14 @@ import { planEndsViolations } from './endsCheck';
 import { otherOpeners, type HookClip } from './hookRepair';
 import { atOf } from './planMoments';
 
-// Chinese, like the shot tags' prompts (the model's text tower is Chinese-RoBERTa)
-export const BACK_PROMPTS = ['人的背影', '几个人背对镜头走路', '背着背包的人的背影'];
-export const FRONT_PROMPTS = ['人的正面', '几个人面对镜头', '看着镜头的人脸'];
-/** Close enough to the back prompts, and closer to them than to the front ones by this much. Measured every half second
- *  on both test sets: the trail walkers 0.47 and 0.077-0.093, a Goa balance board from behind 0.40-0.435 and up to 0.052.
- *  Under either line sit a man facing the camera in front of a wide view (0.396, 0.036), a tiny far walker (0.389,
- *  0.041), a dance floor and a driver (up to 0.421, 0.032). */
-const BACK_MIN = 0.4;
-const BACK_MARGIN = 0.035;
+export const BACK_PROMPTS = ['a man walking away, seen from behind', 'the back of a hiker with a backpack', 'people walking away from the camera'];
+export const FRONT_PROMPTS = ['a person facing the camera', 'a face looking at the camera'];
+/** Close enough to the back prompts, and closer to them than to the front ones by this much. Measured with SigLIP 2 on
+ *  both test sets: the trail walkers 0.112-0.116 and 0.029-0.034, a Goa balance board from behind up to 0.122 and 0.041.
+ *  Under either line sit push-ups in a row (up to 0.111, 0.031), a man walking past side on (0.109, 0.022), a dance floor
+ *  (0.108, 0.021). A narrow gap, but the shot checker (RS-1332) is no better at it: 10 right of 14. */
+const BACK_MIN = 0.1115;
+const BACK_MARGIN = 0.028;
 
 const dot = (a: ArrayLike<number>, b: ArrayLike<number>) => { let s = 0, x = 0, y = 0; for (let i = 0; i < a.length; i++) { s += a[i]! * b[i]!; x += a[i]! ** 2; y += b[i]! ** 2; } return s / (Math.sqrt(x * y) || 1); };
 

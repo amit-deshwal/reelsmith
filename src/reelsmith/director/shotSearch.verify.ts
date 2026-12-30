@@ -46,9 +46,9 @@ const fitBad = lineFit(frames, v(1, 0, 0, 0), { assetId: 'dinner', fromSec: 2, t
 assert.ok(fitGood > 0.9 && fitBad < 0.5, `water line: lake ${fitGood}, dinner ${fitBad}`);
 assert.equal(lineFit(frames, v(1, 0, 0, 0), { assetId: 'lake', fromSec: 50, toSec: 52 }), null, 'no frame near the shot: no judgement');
 // the model's own scale, measured on real clips
-assert.equal(showsOf(0.481), 'sure');
-assert.equal(showsOf(0.43), 'maybe');
-assert.equal(showsOf(0.392), 'weak');
+assert.equal(showsOf(0.15), 'sure');
+assert.equal(showsOf(0.111), 'maybe');
+assert.equal(showsOf(0.085), 'weak');
 assert.ok(MATCH_MAYBE < MATCH_SURE);
 // actions a still cannot show, and the words that only look like one
 for (const q of ['friends jumping into the pool', 'a boy leaps off a rock', 'backflip on the beach', 'diving into the sea', 'someone falling in the water', 'he tripped over a bag', 'throwing a frisbee', 'kicking a ball', 'a man in mid-air', 'he dove into the lake', 'catching a ball'])

@@ -384,7 +384,7 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   // while the sheets are drawn; the clips were read for the shot tags above, so this only embeds the phrases
   const [sheets, shotsFound] = await Promise.all([
     contactSheets(visual, log.moments, ctx, deps),
-    findQueries.length && search ? within(search({ queries: findQueries, heardClips: logClips.map((c) => ({ n: c.n, features: c.features ?? null })) }, ctx, deps).catch(() => null), STAGE1_BUDGET.findMs).then((r) => r ?? { error: 'the visual model is still reading the clips: cast from the log and the sheets, or call reels_find_shots in a minute' }) : Promise.resolve(null),
+    findQueries.length && search ? within(search({ queries: findQueries, withinMs: STAGE1_BUDGET.findMs - 2000, heardClips: logClips.map((c) => ({ n: c.n, features: c.features ?? null })) }, ctx, deps).catch(() => null), STAGE1_BUDGET.findMs).then((r) => r ?? { error: 'the visual model is still reading the clips: cast from the log and the sheets, or call reels_find_shots in a minute' }) : Promise.resolve(null),
   ]);
   const firstSong = importedSongs[0];
   const sug = firstSong ? (beats.get(firstSong.id) as { bpm?: number; suggest?: { musicStart: number; beatsFor18s: number; dropAtBeat?: number; payoffAtBeat?: number; reelSections?: string; phrases?: { fourBar?: { reelBeat: number }[] } } } | undefined) : undefined;

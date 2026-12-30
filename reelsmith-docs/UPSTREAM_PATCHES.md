@@ -745,3 +745,13 @@ Everything is gated on the new `CaptionsData.rsSmart` (set by the Reels caption 
 - `src/captions/CaptionTrackLane.tsx`: the cues (page, manual cue, selection) come from `captionLaneCues` (`src/reelsmith/captionLaneCues.ts`) in a `useMemo` on the captions, clips and fps. Before, every render looked up each cue with `findCaptionPreviewTarget` without its rows, which built all the cues again for each cue. The selected cues are looked up in a `Set`. Check: `src/reelsmith/captionLaneCues.verify.tsx`.
 - `src/components/chat/Markdown.tsx`: `Markdown` is `memo`ised, so typing in the chat box does not parse every message again. Check: `Markdown.verify.tsx`.
 - `scripts/verify-discovery.mjs`: both suites run with `tsconfig.app.json`.
+
+## SigLIP 2 in place of Chinese-CLIP (RS-1331, 2026-12-31)
+
+- `shared/vector-inference-contract.ts`, `shared/model-packs/catalog.ts`: the visual model is SigLIP 2 base (q4 image half, q8 text half, 768-long vectors); the pack lists its 7 files.
+- `src/media/semantic-search/semantic.worker.ts`, `desktop/native-semantic-worker.ts`: both load it through `loadVisualModel` (`shared/reelsmith/visualModel.ts`, ours).
+- `src/media/semantic-search/types.ts`: `SEMANTIC_MODEL_VERSION` is the contract's id, so old vectors are not used.
+- `src/media/semantic-search/samplingConfig.ts` (+ verify): `relativeFloor` 0.65, for the new model's scores.
+- `server/storage/semantic-vectors.ts` (+ verify): one table for each vector size; the old 512 table is left alone. `server/storage/hybrid-search.ts` (+ verify): the picture lane takes the contract's vector size (it was a fixed 512).
+- `src/agent/tools/media-search.ts`, `src/agent/tools/schemas/transcript-tools.ts`, `assets/agent/openchatcut-tool-schemas.json`: the wording no longer names ChineseCLIP.
+- `shared/desktop-inference.verify.ts`, `src/audio/intelligence/nativeBeatThisWorkerAdapter.verify.ts`: the new id and sizes.

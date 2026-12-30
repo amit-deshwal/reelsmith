@@ -1,10 +1,13 @@
 export const SEMANTIC_INFERENCE_CONTRACT = Object.freeze({
-  id: 'chinese-clip-q4-224-v1',
-  modelId: 'Xenova/chinese-clip-vit-base-patch16',
-  revision: 'f26904860903e70e050b8f48255e5f48401816e9',
+  // Reelsmith RS-1331: SigLIP 2 in place of Chinese-CLIP (loaded by shared/reelsmith/visualModel.ts)
+  id: 'siglip2-b16-q4-224-v1',
+  modelId: 'onnx-community/siglip2-base-patch16-224-ONNX',
+  revision: 'dedd1e35000301332db9d8d769b3c0f9d5af72ad',
   dtype: 'q4',
+  textDtype: 'q8',
+  maxTextTokens: 64,
   inputEdge: 224,
-  embeddingDimension: 512,
+  embeddingDimension: 768,
   maxVectorsPerAsset: 96,
   duplicateResultLimit: 1_000,
 } as const);

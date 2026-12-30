@@ -7,6 +7,7 @@ import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSyn
 import { homedir } from 'node:os';
 import { basename, extname, join, resolve } from 'node:path';
 import { ffmpegBin, ffprobeBin } from '../../media-binaries.ts';
+import { SEMANTIC_INFERENCE_CONTRACT } from '../../../shared/vector-inference-contract.ts';
 import type { MediaAsset } from '../../../src/editor/types.ts';
 
 export const HOME = process.env.REELSMITH_AGENT_EVAL_DIR || join(homedir(), '.reelsmith', 'agent-eval');
@@ -84,26 +85,25 @@ export function cassetteFetch(real: (path: string, body: string) => Promise<{ st
   }) as typeof fetch;
 }
 
-// ---- the visual model (Chinese-CLIP, as the app's visual search), read from the installed model folder ----
-const MODEL = 'Xenova/chinese-clip-vit-base-patch16', EDGE = 224;
+// ---- the visual model (SigLIP 2, as the app's visual search), read from the installed model folder ----
+const EDGE = SEMANTIC_INFERENCE_CONTRACT.inputEdge;
 type Net = { text: (t: string) => Promise<number[]>; image: (rgba: Buffer) => Promise<number[]> };
 let net: Promise<Net> | undefined;
 const one = limiter(1);
 function model(): Promise<Net> {
   return net ??= (async () => {
-    const { AutoProcessor, AutoTokenizer, ChineseCLIPModel, RawImage, env } = await import('@huggingface/transformers');
+    const { env } = await import('@huggingface/transformers');
     env.allowLocalModels = true; env.allowRemoteModels = false; env.localModelPath = join(homedir(), '.reelsmith', 'asr-models');
-    const [tokenizer, processor, clip] = await Promise.all([AutoTokenizer.from_pretrained(MODEL), AutoProcessor.from_pretrained(MODEL), ChineseCLIPModel.from_pretrained(MODEL, { dtype: 'q4' })]);
-    const norm = (v: ArrayLike<number>) => { let m = 0; for (const x of Array.from(v)) m += x * x; const s = Math.sqrt(m) || 1; return Array.from(v, (x) => Math.round(x / s * 1e6) / 1e6); };
-    const run = async (texts: string[], rgba: Buffer) => await (clip as unknown as (x: unknown) => Promise<Record<string, { data: ArrayLike<number> }>>)({ ...tokenizer(texts, { padding: true, truncation: true }), ...await processor(new RawImage(new Uint8ClampedArray(rgba), EDGE, EDGE, 4)) });
+    const m = await (await import('../../../shared/reelsmith/visualModel.ts')).loadVisualModel('cpu');
+    const short = (v: number[]) => v.map((x) => Math.round(x * 1e6) / 1e6);
     return {
-      text: (t) => one(async () => norm((await run([t], Buffer.alloc(EDGE * EDGE * 4))).text_embeds!.data)),
-      image: (rgba) => one(async () => norm((await run([''], rgba)).image_embeds!.data)),
+      text: (t) => one(async () => short(await m.embedText(t))),
+      image: (rgba) => one(async () => short(await m.embedImage(new Uint8ClampedArray(rgba), EDGE, EDGE))),
     };
   })();
 }
 const vectorKept = async <T,>(key: string, make: () => Promise<T>): Promise<T> => {
-  const file = join(VECTORS, `${sha(key)}.json`);
+  const file = join(VECTORS, `${sha(`${SEMANTIC_INFERENCE_CONTRACT.id}:${key}`)}.json`);
   if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8')) as T;
   const v = await make();
   keep(file, v);

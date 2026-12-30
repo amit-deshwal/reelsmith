@@ -1,6 +1,6 @@
-// RS-109: what a clip shows, from the local visual model's image vectors (upstream semantic search, Chinese-CLIP).
+// RS-109: what a clip shows, from the local visual model's image vectors (upstream semantic search, SigLIP 2).
 // Zero-shot: each tag has a few text prompts; a sample's tag scores are a CLIP-style softmax over tags.
-// The prompts are Chinese because the model's text tower is Chinese-RoBERTa; English labels are for the UI.
+// RS-1331: English prompts, for SigLIP 2 (its learned scale is about 112, so the same softmax fits).
 import { normalizeVector, dot } from '../media/semantic-search/vectorSearch';
 
 // sunrise, forest and workout (2026-12-09): without them a hazy sunrise read 'night lights', a forest trail and a cave
@@ -11,24 +11,24 @@ export const CHARACTER_TAGS: readonly ShotTag[] = ['laughing', 'shouting', 'fall
 export type ShotTag = typeof SHOT_TAGS[number];
 
 export const SHOT_TAG_INFO: Record<ShotTag, { label: string; prompts: string[] }> = {
-  scenery: { label: 'wide scenery', prompts: ['一张广阔的自然风景照片', '远处的山脉和天空', '航拍的风景'] },
-  people: { label: 'group of people', prompts: ['一群朋友的合影', '几个人站在一起', '一群人在户外'] },
-  portrait: { label: 'face / selfie', prompts: ['一个人的自拍', '一个人的脸部特写'] },
-  action: { label: 'person moving', prompts: ['一个人在走路', '一个人在跑步或跳跃', '一个人在徒步登山'] },
-  food: { label: 'food and drink', prompts: ['一盘美食', '桌上的食物和饮料', '一杯咖啡'] },
-  detail: { label: 'close-up detail', prompts: ['物品的近距离特写', '手里拿着的东西', '花朵或植物的特写'] },
-  city: { label: 'buildings / temple / street', prompts: ['城市街道和建筑', '热闹的街头', '一座古老的建筑或寺庙'] },
-  water: { label: 'beach / water', prompts: ['海边的沙滩和海浪', '湖泊或河流', '瀑布'] },
-  night: { label: 'night lights', prompts: ['夜晚的城市灯光', '夜景', '篝火或烟花'] },
-  laughing: { label: 'laughing', prompts: ['一个人开怀大笑', '一群朋友笑得前仰后合'] },
-  shouting: { label: 'shouting / big reaction', prompts: ['一个人张大嘴巴大喊大叫', '夸张搞怪的表情'] },
-  falling: { label: 'falling / slipping', prompts: ['一个人摔倒在地', '有人滑倒或跌倒'] },
-  dancing: { label: 'dancing', prompts: ['一个人在跳舞', '几个人一起跳舞'] },
-  celebrating: { label: 'cheering / summit pose', prompts: ['登顶后高举双手欢呼庆祝', '一群人欢呼击掌'] },
-  posing: { label: 'posing', prompts: ['一个人摆拍姿势', '戴着墨镜的人在摆造型'] },
-  sunrise: { label: 'sunrise / sunset sky', prompts: ['日出时橙色的天空', '日落的晚霞', '清晨薄雾中的太阳'] },
-  forest: { label: 'forest / trail', prompts: ['树林中的小路', '森林里的徒步小径', '茂密的树木和灌木'] },
-  workout: { label: 'workout / exercise', prompts: ['一群人在做俯卧撑', '户外健身锻炼', '一个人在做运动训练'] },
+  scenery: { label: 'wide scenery', prompts: ['a wide landscape view', 'distant mountains and sky', 'an aerial view of a landscape'] },
+  people: { label: 'group of people', prompts: ['a group photo of friends', 'several people standing together', 'a group of people outdoors'] },
+  portrait: { label: 'face / selfie', prompts: ['a selfie of a man', "a close-up of a person's face"] },
+  action: { label: 'person moving', prompts: ['a person walking', 'a person running or jumping', 'a person hiking up a mountain'] },
+  food: { label: 'food and drink', prompts: ['a plate of food', 'food and drinks on a table', 'a cup of coffee'] },
+  detail: { label: 'close-up detail', prompts: ['a close-up of an object', 'a hand holding an object', 'a close-up of a flower or plant'] },
+  city: { label: 'buildings / temple / street', prompts: ['a city street with buildings', 'a busy street', 'an old building or temple'] },
+  water: { label: 'beach / water', prompts: ['a beach with waves', 'a lake or river', 'a swimming pool', 'the sea'] },
+  night: { label: 'night lights', prompts: ['city lights at night', 'a night view', 'a bonfire or fireworks'] },
+  laughing: { label: 'laughing', prompts: ['a person laughing out loud', 'a group of friends laughing'] },
+  shouting: { label: 'shouting / big reaction', prompts: ['a person shouting with mouth wide open', 'a person making a funny face'] },
+  falling: { label: 'falling / slipping', prompts: ['a person falling to the ground', 'someone slipping and falling'] },
+  dancing: { label: 'dancing', prompts: ['a person dancing', 'a crowd dancing in a nightclub'] },
+  celebrating: { label: 'cheering / summit pose', prompts: ['a person with arms raised in celebration on a summit', 'a group of people cheering and giving high fives'] },
+  posing: { label: 'posing', prompts: ['a person posing for a photo', 'a man in sunglasses posing'] },
+  sunrise: { label: 'sunrise / sunset sky', prompts: ['an orange sky at sunrise', 'a sunset sky', 'the sun in morning haze'] },
+  forest: { label: 'forest / trail', prompts: ['a path through a forest', 'a hiking trail in the woods', 'dense trees and bushes'] },
+  workout: { label: 'workout / exercise', prompts: ['a group of people doing push-ups', 'people exercising outdoors', 'a person doing a workout'] },
 };
 
 /** Normalised text vectors per tag (one per prompt). */
@@ -43,7 +43,7 @@ export interface ClipShotTags {
   samples: number;
 }
 
-/** CLIP's learned logit scale (≈100); keeps the softmax as sharp as the model was trained for. */
+/** the model's learned logit scale (≈100); keeps the softmax as sharp as the model was trained for. */
 const LOGIT_SCALE = 100;
 
 export async function embedTagPrompts(embedText: (text: string) => Promise<number[]>): Promise<TagPrompts> {

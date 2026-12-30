@@ -6,11 +6,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isolateVerifyHome } from '../../shared/verify-home.ts';
+import { SEMANTIC_INFERENCE_CONTRACT } from '../../shared/vector-inference-contract.ts';
 
 function vector(seed: number): number[] {
   // Unit vector biased toward `seed`: cosine/L2 ranking is deterministic.
-  const values = Array.from({ length: 512 }, (_, index) => Math.sin(seed * 1000 + index) * 0.05);
-  values[seed % 512] = 1;
+  const values = Array.from({ length: SEMANTIC_INFERENCE_CONTRACT.embeddingDimension }, (_, index) => Math.sin(seed * 1000 + index) * 0.05);
+  values[seed % SEMANTIC_INFERENCE_CONTRACT.embeddingDimension] = 1;
   const norm = Math.sqrt(values.reduce((sum, v) => sum + v * v, 0));
   return values.map((v) => v / norm);
 }
