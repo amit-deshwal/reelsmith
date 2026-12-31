@@ -51,7 +51,7 @@ const roundedRatio = (value: number): number => Math.round(value * 10_000) / 10_
 function activeCueIndex(rows: CueRow[], ms: number): number {
   for (let index = rows.length - 1; index >= 0; index -= 1) {
     if (ms < rows[index]!.start) continue;
-    const until = Math.min(rows[index + 1]?.start ?? Infinity, rows[index]!.end + LINGER_MS);
+    const until = Math.min(rows[index + 1]?.start ?? Infinity, rows[index]!.end + LINGER_MS, rows[index]!.until ?? Infinity);
     return ms < until ? index : -1;
   }
   return -1;

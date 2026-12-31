@@ -5,6 +5,7 @@ import { open, stat } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import type { ReelPreset } from '../../shared/reelsmith/instagramPreset.ts';
 import { appleDecodeCheck } from './appleDecode.ts';
+import { ffmpegBin, ffprobeBin } from '../media-binaries.ts';
 
 const run = promisify(execFile);
 const BIG = { maxBuffer: 64 * 1024 * 1024 };
@@ -69,7 +70,7 @@ export async function validateReel(file: string, opts: ValidateOptions): Promise
   else if (moov.offset > mdat.offset) add('V1', 'FAIL', 'moov is after mdat (not faststart)');
   else add('V1', 'PASS', 'mp4, faststart');
 
-  const probe = JSON.parse((await run('ffprobe', [
+  const probe = JSON.parse((await run(ffprobeBin(), [
     '-v', 'error', '-count_frames', '-show_streams', '-show_format', '-of', 'json', file,
   ], BIG).catch(() => ({ stdout: '{}' }))).stdout) as {
     streams?: Array<Record<string, string>>; format?: Record<string, string>;
@@ -123,7 +124,7 @@ export async function validateReel(file: string, opts: ValidateOptions): Promise
   } else add('V4', Math.abs(vdur - frames * frameDur) > frameDur + 1e-6 ? 'FAIL' : 'PASS', `video ${vdur.toFixed(3)}s`);
 
   // V5 full decode
-  const dec = await run('ffmpeg', ['-v', 'error', '-i', file, '-f', 'null', '-'], BIG).catch((e) => ({ stderr: String(e.stderr ?? e) }));
+  const dec = await run(ffmpegBin(), ['-v', 'error', '-i', file, '-f', 'null', '-'], BIG).catch((e) => ({ stderr: String(e.stderr ?? e) }));
   const decErr = String((dec as { stderr?: string }).stderr ?? '').trim();
   add('V5', decErr ? 'FAIL' : 'PASS', decErr ? decErr.split('\n')[0]!.slice(0, 160) : 'decodes cleanly');
 
@@ -137,7 +138,7 @@ export async function validateReel(file: string, opts: ValidateOptions): Promise
   if (!opts.quick) {
     // V6 loudness
     if (a && p.lufs !== null) {
-      const r = await run('ffmpeg', ['-nostats', '-i', file, '-af', 'ebur128=peak=true', '-vn', '-f', 'null', '-'], BIG).catch((e) => ({ stderr: String(e.stderr ?? '') }));
+      const r = await run(ffmpegBin(), ['-nostats', '-i', file, '-af', 'ebur128=peak=true', '-vn', '-f', 'null', '-'], BIG).catch((e) => ({ stderr: String(e.stderr ?? '') }));
       const txt = String((r as { stderr?: string }).stderr);
       const sum = txt.slice(txt.lastIndexOf('Summary:'));
       const I = Number(/I:\s+(-?[\d.]+) LUFS/.exec(sum)?.[1]);
@@ -150,7 +151,7 @@ export async function validateReel(file: string, opts: ValidateOptions): Promise
       }
     }
     // V7 unintended black
-    const bl = await run('ffmpeg', ['-nostats', '-i', file, '-vf', 'blackdetect=d=0.2:pix_th=0.1', '-an', '-f', 'null', '-'], BIG).catch((e) => ({ stderr: String(e.stderr ?? '') }));
+    const bl = await run(ffmpegBin(), ['-nostats', '-i', file, '-vf', 'blackdetect=d=0.2:pix_th=0.1', '-an', '-f', 'null', '-'], BIG).catch((e) => ({ stderr: String(e.stderr ?? '') }));
     const segs = [...String((bl as { stderr?: string }).stderr).matchAll(/black_start:([\d.]+) black_end:([\d.]+)/g)]
       .map((m) => [Number(m[1]), Number(m[2])] as [number, number]);
     const stray = segs.filter(([s, e]) => !(opts.intendedBlack ?? []).some(([is, ie]) => s >= is - 0.1 && e <= ie + 0.1));
@@ -202,7 +203,7 @@ export function repeatedFrames(ydif: readonly number[], freezes: ReadonlyArray<[
 
 /** V10 on a file: one ffmpeg pass for freezedetect and each frame's difference from the one before. */
 export async function frameRepeatCheck(file: string, fps: number, seconds: number, holds: ReadonlyArray<[number, number]> = []): Promise<Check> {
-  const fr = await run('ffmpeg', ['-nostats', '-i', file, '-vf', 'freezedetect=n=0.001:d=0.4,signalstats,metadata=print:key=lavfi.signalstats.YDIF', '-an', '-f', 'null', '-'], BIG)
+  const fr = await run(ffmpegBin(), ['-nostats', '-i', file, '-vf', 'freezedetect=n=0.001:d=0.4,signalstats,metadata=print:key=lavfi.signalstats.YDIF', '-an', '-f', 'null', '-'], BIG)
     .catch((e) => ({ stderr: String(e.stderr ?? '') }));
   const out = String((fr as { stderr?: string }).stderr);
   const ydif = [...out.matchAll(/lavfi\.signalstats\.YDIF=([\d.]+)/g)].map((m) => Number(m[1]));

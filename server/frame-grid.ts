@@ -132,7 +132,7 @@ async function stampWithDrawtext(
 ): Promise<void> {
   const text = escapeDrawtext(label || '');
   const font = fontFile();
-  const fontOpt = font ? `:fontfile=${font.replace(/:/g, '\\:').replace(/\\/g, '/')}` : '';
+  const fontOpt = font ? `:fontfile=${font.replace(/\\/g, '/').replace(/:/g, '\\:')}` : '';
   // fontsize scales lightly with cell width
   const fs = Math.max(14, Math.round(cellWidth * 0.07));
   // Reelsmith: fit, pad and stamp in one pass (it was three ffmpeg runs per cell)

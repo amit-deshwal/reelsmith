@@ -6,6 +6,7 @@
 import { execFile } from 'node:child_process';
 import { rename, rm } from 'node:fs/promises';
 import { promisify } from 'node:util';
+import { ffmpegBin, ffprobeBin } from '../media-binaries.ts';
 
 const run = promisify(execFile);
 const PRIMING_SAMPLES = 2048;
@@ -24,7 +25,7 @@ export function remotionLeavesPriming(comment: string): boolean {
 }
 
 export async function needsPrimingFix(file: string): Promise<number | null> {
-  const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,sample_rate:format_tags=comment', '-of', 'json', file]);
+  const { stdout } = await run(ffprobeBin(), ['-v', 'error', '-show_entries', 'stream=codec_type,codec_name,sample_rate:format_tags=comment', '-of', 'json', file]);
   const info = JSON.parse(stdout) as Probe;
   const comment = info.format?.tags?.comment ?? info.format?.tags?.COMMENT ?? '';
   if (!remotionLeavesPriming(comment) || comment.includes(MARKER)) return null;
@@ -40,8 +41,8 @@ export async function skipAacPriming(file: string): Promise<boolean> {
   if (seconds === null) return false;
   const tmp = file.replace(/(\.[a-z0-9]+)?$/i, '.priming-tmp.mp4');
   try {
-    const { stdout } = await run('ffprobe', ['-v', 'error', '-show_entries', 'format_tags=comment', '-of', 'csv=p=0', file]);
-    await run('ffmpeg', [
+    const { stdout } = await run(ffprobeBin(), ['-v', 'error', '-show_entries', 'format_tags=comment', '-of', 'csv=p=0', file]);
+    await run(ffmpegBin(), [
       '-v', 'error', '-y', '-i', file, '-ss', seconds.toFixed(7), '-i', file,
       '-map', '0:v', '-map', '1:a', '-c', 'copy', '-map_metadata', '0',
       '-metadata', `comment=${stdout.trim()} ${MARKER}`, '-movflags', '+faststart', tmp,

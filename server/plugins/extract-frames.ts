@@ -298,7 +298,7 @@ export function extractFramesPlugin(): Plugin {
             base64: sheet.toString('base64'),
             mediaType: 'image/jpeg',
             sampleCount: cells.length,
-            sourceTimesMs: times.slice(0, cells.length),
+            sourceTimesMs: times.filter((_, index) => slots[index] !== null),
             labels: cells.map((c) => c.label),
             renderedBy: 'ffmpeg',
             note: `contact sheet · ${cells.length} samples from ${name}`,

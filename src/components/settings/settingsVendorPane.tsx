@@ -164,7 +164,7 @@ function LocalModelsPane({ page, fields, ctx }: {
   page: SettingsVendorPage; fields: readonly SettingsField[]; ctx: FieldCtx;
 }) {
   const t = useT();
-  const title = page.key === 'local/asr' ? '本地转写' : page.key === 'local/music/packs' ? '节拍与音乐分析' : '画面语义搜索';
+  const title = page.key === 'local/asr' ? '本地转写' : page.key === 'local/music/packs' ? '节拍与音乐分析' : page.key === 'local/depth/packs' ? page.title : '画面语义搜索';
   return (
     <div style={pane}>
       <div>

@@ -11,6 +11,10 @@ export interface CueRow {
   start: number;
   end: number;
   text: string;
+  /** Visible words aligned with wordRefs; one may contain spaces. */
+  words: string[];
+  /** Set when a hard cut takes the line off screen early. */
+  until?: number;
   /** The key of the visible word in this sentence in the wordOverrides index space */
   srcIdxs: number[];
   /** Stable identities aligned with srcIdxs. */
@@ -32,6 +36,8 @@ export function buildCues(captions: CaptionsData, items: TimelineItem[], fps: nu
     start: identity.page.start,
     end: identity.page.end,
     text: joinCaptionWords(identity.page.words),
+    words: identity.page.words.map((word) => word.text),
+    ...(identity.page.until === undefined ? {} : { until: identity.page.until }),
     srcIdxs: identity.srcIdxs,
     wordRefs: identity.wordRefs,
   }));
@@ -51,50 +57,72 @@ export function cueTextPatch(
   const put = (source: number, wordRef: string, patch: CaptionWordOverride) => {
     next = setCaptionWordOverride(next, allIndices, source, wordRef, patch);
   };
-  const trimmed = text.trim();
-  const tokens = trimmed.match(/\S+/gu) ?? [];
-  const sourceWords = cue.wordRefs.map((ref) => {
-    const prior = captions.cueEdits?.[ref]?.words;
-    return prior?.find((word) => word.sourceRef === ref)?.text;
-  }).filter((word): word is string => !!word);
-  const matchingWords = sourceWords.length === cue.wordRefs.length
-    ? sourceWords
-    : cue.text.match(/\S+/gu) ?? [];
+  const tokens = text.trim().match(/\S+/gu) ?? [];
+  // Words an earlier edit inserted have no source word of their own.
+  const isSource = (ref: string) => !ref.includes(':insert:');
+  const sourceAt = new Map(cue.wordRefs.map((ref, position) => [ref, cue.srcIdxs[position]!]));
+  const rowRefs = cue.wordRefs.filter(isSource);
+  if (!rowRefs.length) return null;
+  const matching = cue.words.flatMap((word, position) => (isSource(cue.wordRefs[position]!)
+    ? (word.match(/\S+/gu) ?? []).map((token) => ({ token: token.toLocaleLowerCase(), ref: cue.wordRefs[position]! }))
+    : []));
   // LCS keeps exact source word timings where text is unchanged. Unmatched
   // tokens are assigned to the gap between their nearest preserved anchors.
-  const dp = Array.from({ length: matchingWords.length + 1 }, () => Array(tokens.length + 1).fill(0));
-  for (let i = matchingWords.length - 1; i >= 0; i--) for (let j = tokens.length - 1; j >= 0; j--) {
-    dp[i]![j] = matchingWords[i]!.toLocaleLowerCase() === tokens[j]!.toLocaleLowerCase()
-      ? dp[i + 1]![j + 1]! + 1 : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!);
+  const same = (i: number, j: number) => matching[i]!.token === tokens[j]!.toLocaleLowerCase();
+  const dp = Array.from({ length: matching.length + 1 }, () => Array(tokens.length + 1).fill(0));
+  for (let i = matching.length - 1; i >= 0; i--) for (let j = tokens.length - 1; j >= 0; j--) {
+    dp[i]![j] = same(i, j) ? dp[i + 1]![j + 1]! + 1 : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!);
   }
-  const pairs = new Map<number, number>();
-  for (let i = 0, j = 0; i < matchingWords.length && j < tokens.length;) {
-    if (matchingWords[i]!.toLocaleLowerCase() === tokens[j]!.toLocaleLowerCase()) { pairs.set(j, i); i++; j++; }
+  const paired: Array<string | undefined> = tokens.map(() => undefined);
+  for (let i = 0, j = 0; i < matching.length && j < tokens.length;) {
+    if (same(i, j)) { paired[j] = matching[i]!.ref; i++; j++; }
     else if (dp[i + 1]![j]! >= dp[i]![j + 1]!) i++; else j++;
   }
+  // A source word with spaces is several tokens: keep them together as one word.
+  const parts: Array<{ text: string; ref?: string }> = [];
+  const used = new Set<string>();
+  tokens.forEach((token, j) => {
+    const ref = paired[j];
+    const last = parts.at(-1);
+    if (ref !== undefined && last?.ref === ref) last.text += ` ${token}`;
+    else if (ref !== undefined && !used.has(ref)) { used.add(ref); parts.push({ text: token, ref }); }
+    else parts.push({ text: token });
+  });
   const editWords: CaptionCueEdit['words'] = [];
-  for (let j = 0; j < tokens.length; j++) {
-    const sourcePosition = pairs.get(j);
-    if (sourcePosition !== undefined) {
-      editWords.push({ text: tokens[j]!, sourceRef: cue.wordRefs[sourcePosition]! });
-      continue;
+  for (let j = 0; j < parts.length;) {
+    const part = parts[j]!;
+    if (part.ref !== undefined) { editWords.push({ text: part.text, sourceRef: part.ref }); j++; continue; }
+    let end = j;
+    while (end < parts.length && parts[end]!.ref === undefined) end++;
+    const beforeRef = parts[j - 1]?.ref;
+    const afterRef = parts[end]?.ref;
+    for (let k = j; k < end; k++) {
+      editWords.push({ text: parts[k]!.text, ...(beforeRef === undefined ? {} : { beforeRef }), ...(afterRef === undefined ? {} : { afterRef }), insertionIndex: k - j, insertionCount: end - j });
     }
-    let before: number | undefined; let after: number | undefined;
-    for (let k = j - 1; k >= 0 && before === undefined; k--) before = pairs.get(k);
-    for (let k = j + 1; k < tokens.length && after === undefined; k++) after = pairs.get(k);
-    const gap = editWords.filter((word) => !word.sourceRef && word.beforeRef === (before === undefined ? undefined : cue.wordRefs[before]) && word.afterRef === (after === undefined ? undefined : cue.wordRefs[after]));
-    editWords.push({ text: tokens[j]!, ...(before === undefined ? {} : { beforeRef: cue.wordRefs[before] }), ...(after === undefined ? {} : { afterRef: cue.wordRefs[after] }), insertionIndex: gap.length, insertionCount: tokens.slice(j).filter((_, tokenIndex) => !pairs.has(tokenIndex) && (after === undefined || tokenIndex < after)).length });
+    j = end;
   }
-  // Clearing a cue hides its source words; with no edit record they would otherwise reappear.
-  if (!tokens.length) cue.srcIdxs.forEach((source, position) => put(source, cue.wordRefs[position]!, { hidden: true }));
+
+  // Editing an edited line replaces its stretch of the earlier edit, which keeps
+  // every source word it covered (deleted ones included) and any other row's words.
   const cueEdits = { ...(captions.cueEdits ?? {}) };
-  const editKey = cue.wordRefs[0]!;
-  if (editKey) {
-    if (tokens.length) cueEdits[editKey] = { sourceRefs: [...cue.wordRefs], words: editWords };
-    else delete cueEdits[editKey];
-  }
-  const nextFirst = rows[index + 1]?.srcIdxs[0];
-  const nextRef = rows[index + 1]?.wordRefs[0];
-  if (nextFirst !== undefined && nextRef) put(nextFirst, nextRef, { forceBreak: true });
+  const priors = Object.entries(cueEdits).filter(([, edit]) => edit.sourceRefs.some((ref) => rowRefs.includes(ref)));
+  const sourceRefs = [...new Set(rowRefs.flatMap((ref) => priors.find(([, edit]) => edit.sourceRefs.includes(ref))?.[1].sourceRefs ?? [ref]))];
+  const onRow = new Set(cue.wordRefs);
+  const priorWords = priors.flatMap(([key, edit]) => edit.words.map((word, index) => ({ word, id: word.sourceRef ?? `${key}:insert:${index}` })));
+  const first = priorWords.findIndex((entry) => onRow.has(entry.id));
+  const lastOnRow = priorWords.reduce((found, entry, index) => (onRow.has(entry.id) ? index : found), -1);
+  const words = first < 0 ? editWords : [
+    ...priorWords.slice(0, first).map((entry) => entry.word),
+    ...editWords,
+    ...priorWords.slice(lastOnRow + 1).map((entry) => entry.word),
+  ];
+  // Clearing a cue hides its source words; with no edit record they would otherwise reappear.
+  if (!tokens.length) rowRefs.forEach((ref) => put(sourceAt.get(ref)!, ref, { hidden: true }));
+  for (const [key] of priors) delete cueEdits[key];
+  // With an earlier edit, even an empty result is kept: it is what hides the words that edit deleted.
+  if (words.length || priors.length) cueEdits[sourceRefs[0]!] = { sourceRefs, words };
+  const nextRow = rows[index + 1];
+  const nextPosition = nextRow?.wordRefs.findIndex(isSource) ?? -1;
+  if (nextRow && nextPosition >= 0) put(nextRow.srcIdxs[nextPosition]!, nextRow.wordRefs[nextPosition]!, { forceBreak: true });
   return { wordOverrides: next, cueEdits };
 }

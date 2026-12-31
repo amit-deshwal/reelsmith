@@ -755,3 +755,13 @@ Everything is gated on the new `CaptionsData.rsSmart` (set by the Reels caption 
 - `server/storage/semantic-vectors.ts` (+ verify): one table for each vector size; the old 512 table is left alone. `server/storage/hybrid-search.ts` (+ verify): the picture lane takes the contract's vector size (it was a fixed 512).
 - `src/agent/tools/media-search.ts`, `src/agent/tools/schemas/transcript-tools.ts`, `assets/agent/openchatcut-tool-schemas.json`: the wording no longer names ChineseCLIP.
 - `shared/desktop-inference.verify.ts`, `src/audio/intelligence/nativeBeatThisWorkerAdapter.verify.ts`: the new id and sizes.
+
+## Audit bug fixes (2027-01-01)
+
+- `server/agent-runs/codex-turn.ts`: a timed-out turn is aborted, not just abandoned.
+- `src/captions/captionCues.ts` (also `captionPreviewTarget.ts`): re-editing a line, several inserted words, words with spaces, and click targets after a cut.
+- `src/components/settings/settingsVendorPane.tsx`, `LocalAsrPane.tsx`: depth pane title; model action errors are shown.
+- `src/components/timeline/useTimelineShortcuts.ts`: trim-start keeps the source window of sequences and split motion graphics.
+- `src/media/semantic-search/SemanticSearchControls.tsx`: English hit labels.
+- `server/agent-runs/claude-code-turn.ts`, `server/claude-code/turn-runner.ts`, `shared/claude-code-agent.ts`: Ask mode pre-approves only read-only tools.
+- `server/frame-grid.ts`, `server/plugins/extract-frames.ts`, `src/agent/tools/edit-item-validate.ts`: Windows font path, frame times after a failed frame, unknown transition type refused.

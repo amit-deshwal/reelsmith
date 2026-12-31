@@ -52,7 +52,11 @@ export interface SignaturePlan { actions: AtomicAction[]; clips: number; cuts: n
 
 /** Main-track picture clips in time order: the shots a transition can join. */
 function shots(items: readonly TimelineItem[]): TimelineItem[] {
-  return items.filter((i) => (i.kind === 'video' || i.kind === 'image') && i.track === 'V1').sort((a, b) => a.startFrame - b.startFrame);
+  // Lane ids differ per project (and the director lays footage above a solid), so take the lane holding the most footage.
+  const lanes = new Map<string, TimelineItem[]>();
+  for (const i of items) if (i.kind === 'video' || i.kind === 'image') lanes.set(i.track, [...(lanes.get(i.track) ?? []), i]);
+  const frames = (lane: TimelineItem[]) => lane.reduce((sum, i) => sum + i.durationInFrames, 0);
+  return (Array.from(lanes.values()).sort((a, b) => frames(b) - frames(a))[0] ?? []).sort((a, b) => a.startFrame - b.startFrame);
 }
 
 /**

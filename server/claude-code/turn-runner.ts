@@ -304,7 +304,8 @@ export async function runClaudeCodeTurn(
       '--verbose',
       '--mcp-config', mcpConfigPath,
       '--strict-mcp-config',
-      '--allowedTools', ALLOWED_TOOLS,
+      // Ask mode: every tool left off the list is refused (--permission-prompts none).
+      '--allowedTools', request.readOnlyTools?.map((name) => ALLOWED_TOOLS.replace('*', name)).join(',') ?? ALLOWED_TOOLS,
       '--disallowedTools', DENIED_TOOLS,
       // Restricted mode ignores the user's own ~/.claude settings and hooks,
       // confines the file tools to the working directory and refuses

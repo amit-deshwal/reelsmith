@@ -265,9 +265,9 @@ function describeTextHit(ref: string): string {
   if (separator <= 0) return ref;
   const prefix = ref.slice(0, separator);
   const tail = ref.slice(separator + 1);
-  if (prefix.startsWith('chat:')) return `聊天第 ${Number(tail) + 1} 条`;
-  if (tail === 'captions') return '字幕';
-  if (tail === 'transcript') return '转写';
+  if (prefix.startsWith('chat:')) return `Chat message ${Number(tail) + 1}`;
+  if (tail === 'captions') return 'Captions';
+  if (tail === 'transcript') return 'Transcript';
   return ref;
 }
 

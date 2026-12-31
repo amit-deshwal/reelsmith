@@ -151,8 +151,10 @@ const PLAN_FIELDS = ['look', 'sfx', 'musicStart', 'overlays', 'graphics', 'tone'
 /** RS-1273 (3): the user's words ask for clips the reel left out, or another length. */
 export function needsRebuild(request: string): boolean {
   const r = request.toLowerCase();
-  const clips = /\b(clips?|videos?|footage|shots)\b/.test(r) && /\b(missing|missed|left out|leave out|all (of )?(my|the)|every|include|add|more|rest of)\b/.test(r);
-  const length = /\b(\d{1,3})\s*(s|sec|secs|seconds)\b/.test(r) && /\b(make|reel|long|length|seconds|up to|feel free)\b/.test(r) || /\b(longer|shorter)\b/.test(r);
+  const clips = /\b(clips?|videos?|footage|shots)\b/.test(r) && /\b(missing|missed|left out|leave out|all (of )?(my|the)|every (clip|video|shot)|include|rest of)\b|\b(add|use) (\w+ )?(more|other) /.test(r);
+  // a number of seconds is the reel's length only when said of the reel ("make the freeze 2 seconds" is a fix)
+  const secs = '\\d{1,3}\\s*(s|sec|secs|seconds)\\b';
+  const length = new RegExp(`\\b(reel|it|video|length)\\b[^.,;]{0,20}?\\b${secs}|\\b${secs}[\\s-]*(long|reel|video)\\b|\\b(up to|feel free)\\b.*\\b${secs}`).test(r) || /\b(longer|shorter)\b/.test(r);
   return clips || length;
 }
 

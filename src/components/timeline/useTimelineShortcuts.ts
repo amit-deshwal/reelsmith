@@ -2,6 +2,7 @@
 // Rendering rebuilds TimelineShortcutApi with latest closure into shortcutApiRef(effect no dependency array=forever
 // Fresh, literally equivalent to the original Timeline inline writing method). I/O zone (zoneIn/Out), JKL shuttle machine, fragment
 // The entire clipboard is owned by this hook; the fxClip clipboard is shared with the right-click menu and is passed in by Timeline.
+import { isWindowedMotionGraphic } from '../../editor/motionGraphicTime';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { PlayerRef } from '@remotion/player';
 import {
@@ -127,7 +128,7 @@ export function useTimelineShortcuts(deps: ShortcutDeps): { zoneIn: number | nul
             durationInFrames: it.durationInFrames - delta,
           };
           // Advance source in-point so the visible media stays aligned (split semantics).
-          if (it.kind === 'video' || it.kind === 'audio') {
+          if (it.kind === 'video' || it.kind === 'audio' || it.kind === 'sequence' || isWindowedMotionGraphic(it)) {
             timing.srcInFrame = sourceWindowForTimelineRange(
               it.kind === 'audio' && hasOperationalTranscript(it) ? { ...it, playbackRate: 1 } : it,
               delta,

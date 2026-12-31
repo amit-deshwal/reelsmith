@@ -15,8 +15,21 @@ export async function readTaste(file: string): Promise<TasteRule[]> {
   }
 }
 
+/** Before a change: a file that does not parse, or holds rules that would be dropped, is kept aside, not written over. */
+async function keepUnreadable(file: string) {
+  const text = await readFile(file, 'utf8').catch(() => null);
+  if (text === null) return;
+  try {
+    const raw = JSON.parse(text) as { rules?: unknown[] } | unknown[];
+    const list = Array.isArray(raw) ? raw : raw.rules;
+    if (Array.isArray(list) && normalizeTaste(raw).length === list.length) return;
+  } catch { /* not JSON */ }
+  await writeFile(`${file}.unreadable-${Date.now()}`, text);
+}
+
 async function writeTaste(file: string, rules: TasteRule[]) {
   await mkdir(dirname(file), { recursive: true });
+  await keepUnreadable(file);
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   await writeFile(tmp, `${JSON.stringify({ version: 1, rules }, null, 2)}\n`);
   await rename(tmp, file);

@@ -58,6 +58,28 @@ const byText = <T extends { text: string }>(words: T[], text: string): T => {
   assert.ok(and.end > and.start, 'inserted word has a positive duration');
 }
 
+// 2b. Several inserted words share the gap, and a second edit keeps the first.
+{
+  const out = editCue(base, 'Alpha beta and then gamma delta');
+  for (const text of ['and', 'then']) {
+    const word = byText(out, text);
+    assert.ok(word.start >= 1900 && word.end <= 2000 && word.end - word.start > 1, `"${text}" sits in the gap, got ${word.start}-${word.end}`);
+  }
+  let captions = base;
+  for (const text of ['Alpha beta and gamma delta', 'Alpha beta and gamma delta!', 'beta and gamma delta!', 'beta and gamma delta! end']) {
+    const patch = cueTextPatch(captions, buildCues(captions, [], fps), 0, text)!;
+    captions = { ...captions, ...patch };
+    assert.equal(buildCues(captions, [], fps)[0]!.text, text, 'an edit of an edited line applies');
+  }
+}
+
+// 2c. A word that contains a space keeps its own timing and its neighbours'.
+{
+  const spaced: CaptionsData = { ...base, words: base.words!.map((word) => (word.id === 'w1' ? { ...word, text: 'New York' } : word)) };
+  assert.deepEqual(timing(editCue(spaced, 'Alpha New York gamma DELTA')),
+    ['Alpha@0-900', 'New York@1000-1900', 'gamma@2000-2900', 'DELTA@3000-3900']);
+}
+
 // 3. Appending a word after the last word gets a word-length span, not 1 ms.
 {
   const out = editCue(base, 'Alpha beta gamma delta extra');

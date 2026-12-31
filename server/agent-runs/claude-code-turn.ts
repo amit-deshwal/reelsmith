@@ -311,6 +311,7 @@ export async function executeServerClaudeCodeTurn(
             : serializeMessagesForPrompt([...prepared.messages]),
           projectId: input.projectId,
           model: input.model,
+          ...(input.askOnly ? { readOnlyTools: input.schemas.map((schema) => schema.name) } : {}),
           ...(input.approvalMode ? { approvalMode: input.approvalMode } : {}),
           ...(sessionId ? { sessionId } : {}),
           ...(images.length ? { images } : {}),

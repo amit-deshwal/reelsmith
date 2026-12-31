@@ -57,6 +57,7 @@ export function LocalAsrPane({ fields, ctx }: { fields: readonly SettingsField[]
   const t = useT();
   const [models, setModels] = useState<AsrModelState[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const hasDesktopInference = Boolean(window.openChatCutDesktop?.inference);
   const [nativeInference, setNativeInference] = useState(desktopNativeInferenceEnabled);
@@ -144,9 +145,12 @@ export function LocalAsrPane({ fields, ctx }: { fields: readonly SettingsField[]
 
   const startDownload = useCallback(async (id: string) => {
     setBusyId(id);
+    setActionError(null);
     try {
       await mutateLocalAsrModel('download', id);
       await refresh();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
     } finally {
       setBusyId(null);
     }
@@ -154,9 +158,12 @@ export function LocalAsrPane({ fields, ctx }: { fields: readonly SettingsField[]
 
   const cancelDownload = useCallback(async (id: string) => {
     setBusyId(id);
+    setActionError(null);
     try {
       await mutateLocalAsrModel('cancel', id);
       await refresh();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
     } finally {
       setBusyId(null);
     }
@@ -164,9 +171,12 @@ export function LocalAsrPane({ fields, ctx }: { fields: readonly SettingsField[]
 
   const deleteModel = useCallback(async (id: string) => {
     setBusyId(id);
+    setActionError(null);
     try {
       await mutateLocalAsrModel('delete', id);
       await refresh();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
     } finally {
       setBusyId(null);
     }
@@ -246,6 +256,7 @@ export function LocalAsrPane({ fields, ctx }: { fields: readonly SettingsField[]
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
         {loadError && <div style={{ fontSize: 11.5, color: theme.danger }}>{t('无法读取模型列表：{err}', { err: loadError })}</div>}
+        {actionError && <div style={{ fontSize: 11.5, color: theme.danger }}>{actionError}</div>}
         {!loadError && !models && <div style={{ fontSize: 11.5, color: theme.textDim }}>{t('读取中…')}</div>}
         {(models ?? []).map((m) => {
           const row = localAsrModelRowState(m, engine);

@@ -245,6 +245,11 @@ export async function executeServerCodexTurn(
 
   let turnError: unknown = null;
   const runTurn = deps.runTurn ?? runServerCodexTurn;
+  // A timed-out turn is interrupted, not just abandoned.
+  const controller = new AbortController();
+  const forwardAbort = () => controller.abort();
+  input.signal.addEventListener('abort', forwardAbort, { once: true });
+  if (input.signal.aborted) controller.abort();
   try {
     await withTimeout(runTurn(
       {
@@ -257,10 +262,12 @@ export async function executeServerCodexTurn(
         tools: codexToolSpecs(schemas),
       },
       emit,
-      input.signal,
-    ), CODEX_TURN_TIMEOUT_MS);
+      controller.signal,
+    ), CODEX_TURN_TIMEOUT_MS, () => controller.abort());
   } catch (error) {
     turnError = error;
+  } finally {
+    input.signal.removeEventListener('abort', forwardAbort);
   }
   stream.close();
   pushRunEvent(input.run, 'text-end', serverRunTextMetadata(text));
@@ -285,9 +292,10 @@ export async function executeServerCodexTurn(
   };
 }
 
-function withTimeout(promise: Promise<void>, timeoutMs: number): Promise<void> {
+function withTimeout(promise: Promise<void>, timeoutMs: number, onTimeout: () => void): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => {
+      onTimeout();
       reject(new Error(`Codex turn timed out after ${Math.round(timeoutMs / 1000)}s.`));
     }, timeoutMs);
     promise.then(

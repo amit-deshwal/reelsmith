@@ -24,6 +24,6 @@ const denied = /const DENIED_TOOLS = \[([\s\S]*?)\]\.join/.exec(claude)?.[1] ?? 
 for (const t of ['Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'Task']) {
   assert.ok(denied.includes(`'${t}'`), `claude must deny ${t}`);
 }
-assert.match(claude, /--allowedTools', ALLOWED_TOOLS/);
+assert.match(claude, /--allowedTools', request\.readOnlyTools[^\n]*\?\? ALLOWED_TOOLS,/);
 assert.doesNotMatch(claude, /'--permission-mode'|'--dangerously-skip-permissions'/);
 console.log('agentConfinement.verify ok');

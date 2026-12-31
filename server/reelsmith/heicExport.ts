@@ -5,6 +5,7 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { ffmpegBin } from '../media-binaries.ts';
 
 const run = promisify(execFile);
 const HEIC = /\.(?:heic|heif)$/i;
@@ -13,7 +14,7 @@ export async function heicToJpeg(input: string, output: string): Promise<void> {
   try {
     await run('sips', ['-s', 'format', 'jpeg', '-s', 'formatOptions', '92', input, '--out', output]);
   } catch {
-    await run('ffmpeg', ['-v', 'error', '-y', '-i', input, '-frames:v', '1', '-q:v', '2', output]);
+    await run(ffmpegBin(), ['-v', 'error', '-y', '-i', input, '-frames:v', '1', '-q:v', '2', output]);
   }
 }
 

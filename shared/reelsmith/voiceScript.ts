@@ -71,7 +71,7 @@ const HINDI_RUPEES = 'रुपये';
 export function spokenText(line: string, lang: string): string {
   const rupees = lang === 'hi' ? HINDI_RUPEES : 'rupees';
   return line
-    .replace(/(?:₹|\bRs\.?|\bINR)\s?(\d[\d,]*(?:\.\d+)?)(\s?(?:lakh|lakhs|crore|crores|k|लाख|करोड़)\b)?(?:\s?(?:rupees|rupaye|रुपये|रुपए))?/gi,
+    .replace(/(?:₹|\bRs\.?|\bINR)\s?(\d[\d,]*(?:\.\d+)?)(\s?(?:lakh|lakhs|crore|crores|k|लाख|करोड़)(?![\p{L}\p{M}\p{N}]))?(?:\s?(?:rupees|rupaye|रुपये|रुपए))?/giu,
       (_m, n: string, unit: string | undefined) => `${n.replace(/,/g, '')}${unit ? ` ${unit.trim()}` : ''} ${rupees}`)
     .replace(/\s+/g, ' ')
     .trim();

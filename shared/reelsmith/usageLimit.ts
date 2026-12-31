@@ -36,7 +36,7 @@ export function friendlyAgentError(message: string, agent = 'Claude'): string {
   const when = resetHint(message);
   return [
     `Your ${agent} plan's usage limit is reached${when ? ` (it resets ${when})` : ''}.`,
-    'Nothing was changed by this turn. You can keep editing by hand: recipes, Assemble, trimming, snapping to beats and export all work without the agent.',
+    'Nothing was changed by this turn. You can keep editing by hand: trimming, snapping to beats and export all work without the agent.',
     'Try the chat again after the reset.',
     `(${agent} said: ${message.trim().slice(0, 200)})`,
   ].join(' ');

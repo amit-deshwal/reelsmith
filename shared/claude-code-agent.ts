@@ -37,6 +37,8 @@ export interface ClaudeCodeTurnRequest {
    * which is the pre-existing behaviour.
    */
   readonly approvalMode?: 'manual' | 'auto';
+  /** Ask mode: the only editor tools the turn may call. Omitted means all of them. */
+  readonly readOnlyTools?: readonly string[];
   /** Reelsmith RS-1277: stills sent beside the prompt (stream-json input); the circled frame the user pointed at. */
   readonly images?: readonly { readonly mediaType: 'image/jpeg'; readonly data: string; readonly label: string }[];
 }

@@ -9,7 +9,7 @@ import { LAYOUT_SLOTS, withGutter } from '../assembler/collageGrid';
 import { BAR_STEPS, isCloseUp, postcardOrder } from '../assembler/postcardCollage';
 import { FINALE, FINALE_GRID_FROM_SEC, FINALE_NEEDS_SEC, FINALE_ROLES, finaleWindows, stripWindows } from '../postcardGraphics';
 import { REVEAL_FRAG, REVEAL_LABELS, revealUniforms, type RevealKind } from '../travelDiaryReveal';
-import { kenBurnsActions, type KenBurnsPreset } from '../kenBurns';
+import { kenBurnsActions, pictureExtent, presetForFit, type KenBurnsPreset } from '../kenBurns';
 import { addRecipeTransition, RECIPE_TRANSITIONS } from '../assembler/transitions';
 import { focusForRange } from '../titleClear';
 import type { AssemblyClip } from '../assembler/types';
@@ -155,11 +155,14 @@ const photoDrift: MoveDef = {
   params: [{ id: 'every', type: 'number', label: 'Beats per photo', default: 4, min: 1, max: 16 }],
   clipCount: (beats, p) => Math.ceil(beats / num(p.every, 4) - 1e-6),
   build: (ctx) => {
-    const ids = shots(ctx, 0, steps(ctx.beats, num(ctx.params.every, 4)), 'drift');
-    ids.forEach((id, i) => {
+    const cuts = steps(ctx.beats, num(ctx.params.every, 4));
+    // each photo's push runs over its own time on screen, not the section's
+    const lengths = cuts.map((b, i) => Math.min(ctx.end, i + 1 < cuts.length ? ctx.beatFrame(cuts[i + 1]!) : ctx.end) - Math.max(ctx.start, ctx.beatFrame(b))).filter((d) => d > 0);
+    shots(ctx, 0, cuts, 'drift').forEach((id, i) => {
       const clip = ctx.clips[i % ctx.clips.length]!;
-      const dur = Math.max(1, ctx.end - ctx.start); // only the curve's shape matters; the editor keys it on the item
-      for (const a of kenBurnsActions({ id, durationInFrames: dur }, KB[(i + ctx.seed) % KB.length]!, { src: clip, canvas: { width: ctx.W, height: ctx.H } })) ctx.emit(a);
+      const canvas = { width: ctx.W, height: ctx.H };
+      const preset = presetForFit(KB[(i + ctx.seed) % KB.length]!, pictureExtent(clip, canvas));
+      for (const a of kenBurnsActions({ id, durationInFrames: lengths[i]! }, preset, { src: clip, canvas })) ctx.emit(a);
     });
   },
 };
@@ -404,12 +407,12 @@ export { SPEED_CURVES, SPEED_CURVE_IDS, speedCurveParts };
 const photoStack: MoveDef = {
   id: 'photo-stack', name: 'Photo stack', looks: 'Photos (or clips) drop in one by one as tilted white-bordered prints that pile up on a coloured background.',
   use: 'Memories, a photo dump, "best of the trip", group photos, food. 3-6 photos; works for stills best.',
-  clips: { min: 2, max: 8 }, beats: { min: 4, default: 8, max: 24 }, wants: ['people', 'food', 'detail'],
+  clips: { min: 2, max: 7 }, beats: { min: 4, default: 8, max: 24 }, wants: ['people', 'food', 'detail'],
   params: [
     { id: 'every', type: 'number', label: 'Beats between prints', default: 1, min: 0.5, max: 4 },
     { id: 'background', type: 'color', label: 'Background', default: '#1b1b1b' },
   ],
-  clipCount: (beats, p) => Math.min(8, Math.max(2, Math.floor(beats / num(p.every, 1)))),
+  clipCount: (beats, p) => Math.min(7, Math.max(2, Math.floor(beats / num(p.every, 1)))),
   build: (ctx) => {
     solid(ctx, 0, ['stack-bg'], 'Background', ctx.start, ctx.end, str(ctx.params.background, '#1b1b1b'));
     const every = num(ctx.params.every, 1);

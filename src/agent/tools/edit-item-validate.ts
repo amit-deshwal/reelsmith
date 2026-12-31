@@ -383,8 +383,9 @@ function validateTransitionUpdate(ctx: AgentContext, entry: Entry): OpResult {
     patch.type = type;
   }
   if (typeof entry.transitionType === 'string') {
-    const type = parseTransitionAssetId(entry.transitionType) ?? entry.transitionType as TransitionType;
-    if (type) patch.type = type;
+    const type = parseTransitionAssetId(entry.transitionType);
+    if (!type) return { error: `unknown transitionType ${entry.transitionType}` };
+    patch.type = type;
   }
   return { ok: true, kind: 'transition', plan: 'setTransition', id: transition.id, patch };
 }

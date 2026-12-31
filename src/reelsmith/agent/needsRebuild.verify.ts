@@ -10,6 +10,8 @@ for (const yes of [
 ]) assert.equal(needsRebuild(yes), true, yes);
 for (const no of [
   'slower ending',
+  'make the freeze on the jump 2 seconds',
+  'add a title over the pool clip',
   'make the title bigger',
   'swap the clip in section 3 for the pool jump',
   'the second line should say 3 days',

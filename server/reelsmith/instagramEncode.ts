@@ -3,6 +3,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { ReelPreset } from '../../shared/reelsmith/instagramPreset.ts';
+import { ffmpegBin, ffprobeBin } from '../media-binaries.ts';
 
 const run = promisify(execFile);
 
@@ -58,24 +59,24 @@ export function encodeArgs(input: string, output: string, p: ReelPreset, hasAudi
 }
 
 export async function encodeForInstagram(input: string, output: string, p: ReelPreset, opts: { copyVideo?: boolean } = {}): Promise<void> {
-  const probe = await run('ffprobe', ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', input]);
+  const probe = await run(ffprobeBin(), ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', input]);
   const hasAudio = probe.stdout.trim().length > 0;
   let measured: LoudnessMeasure | undefined;
   let durationSec: number | undefined;
   if (hasAudio && p.lufs !== null) {
-    const dur = await run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=duration', '-of', 'csv=p=0', input]);
+    const dur = await run(ffprobeBin(), ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=duration', '-of', 'csv=p=0', input]);
     durationSec = parseFloat(dur.stdout) || undefined;
   }
   let margin = TP_MARGIN;
   let limited: LimitedGain | undefined;
   for (let attempt = 0; ; attempt += 1) {
     if (hasAudio && p.lufs !== null && !limited) {
-      const pass1 = await run('ffmpeg', ['-hide_banner', '-nostats', '-i', input, '-vn', '-af', `loudnorm=I=${p.lufs}:TP=${p.truePeakDb - margin}:LRA=11:print_format=json`, '-f', 'null', '-'], { maxBuffer: 64 * 1024 * 1024 });
+      const pass1 = await run(ffmpegBin(), ['-hide_banner', '-nostats', '-i', input, '-vn', '-af', `loudnorm=I=${p.lufs}:TP=${p.truePeakDb - margin}:LRA=11:print_format=json`, '-f', 'null', '-'], { maxBuffer: 64 * 1024 * 1024 });
       const json = /\{[^{}]*"input_i"[^{}]*\}/.exec(pass1.stderr)?.[0];
       measured = json ? JSON.parse(json) as LoudnessMeasure : undefined;
       if (measured && needsLimiter(measured, p, margin)) limited = { gainDb: p.lufs - Number(measured.input_i), ceilingDb: p.truePeakDb - margin };
     }
-    await run('ffmpeg', encodeArgs(input, output, p, hasAudio, measured, durationSec, margin, limited, opts.copyVideo), { maxBuffer: 64 * 1024 * 1024 });
+    await run(ffmpegBin(), encodeArgs(input, output, p, hasAudio, measured, durationSec, margin, limited, opts.copyVideo), { maxBuffer: 64 * 1024 * 1024 });
     if (!hasAudio || p.lufs === null || attempt >= 3) return;
     const m = await loudnessOf(output);
     if (!m) return;
@@ -90,7 +91,7 @@ export async function encodeForInstagram(input: string, output: string, p: ReelP
 }
 
 async function loudnessOf(file: string): Promise<{ integrated: number; truePeak: number } | null> {
-  const r = await run('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-vn', '-af', 'ebur128=peak=true', '-f', 'null', '-'], { maxBuffer: 64 * 1024 * 1024 });
+  const r = await run(ffmpegBin(), ['-hide_banner', '-nostats', '-i', file, '-vn', '-af', 'ebur128=peak=true', '-f', 'null', '-'], { maxBuffer: 64 * 1024 * 1024 });
   const sum = r.stderr.slice(r.stderr.lastIndexOf('Summary:'));
   const integrated = Number(/I:\s+(-?[\d.]+) LUFS/.exec(sum)?.[1]);
   const truePeak = Number(/Peak:\s+(-?[\d.]+) dBFS/.exec(sum)?.[1]);
