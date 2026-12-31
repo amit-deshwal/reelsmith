@@ -235,6 +235,21 @@ async function main(): Promise<void> {
     assert.deepEqual(winMissing, { ok: false, error: 'codex-cli-failed', detail: 'codex CLI not found' });
     assert.equal(winNone.calls.length, 0);
 
+    // Reelsmith: a rewrite keeps the file's permissions, and a new one is the owner's alone (it holds the token).
+    if (process.platform !== 'win32') {
+      const claudeFile = path.join(home, '.claude.json');
+      const modeOf = async () => (await stat(claudeFile)).mode & 0o777;
+      for (const mode of [0o600, 0o640]) {
+        await writeFile(claudeFile, '{}');
+        await chmod(claudeFile, mode);
+        await connectExternalClient('claude', ENDPOINT, TOKEN, { baseDir: home });
+        assert.equal(await modeOf(), mode);
+      }
+      await rm(claudeFile);
+      await connectExternalClient('claude', ENDPOINT, TOKEN, { baseDir: home });
+      assert.equal(await modeOf(), 0o600);
+    }
+
     // 13. Validation: unknown client and malformed token are rejected.
     const badClient = await connectExternalClient('evil', ENDPOINT, TOKEN, { baseDir: home });
     assert.equal(badClient.ok, false);

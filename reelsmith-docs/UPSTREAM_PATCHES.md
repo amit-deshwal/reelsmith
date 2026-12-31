@@ -770,3 +770,6 @@ Everything is gated on the new `CaptionsData.rsSmart` (set by the Reels caption 
 Unused code deleted from upstream files; on a merge conflict, keep the deletion unless upstream started using it.
 The larger ones: the list layout in `ResourceBrowser.tsx`, the never-wired Translate menu in `CaptionTrackLane.tsx`
 (and `captionCueMenu.ts`), and `browserTimelineBlocker` in `browserExport.ts`, which always returned null.
+
+`server/external-agent/client-connect.ts` (2027-01-01): a config rewrite keeps the file's permissions and a new file
+is 0600; the temp-file rename had left `~/.claude.json`, which holds the editor token, world-readable.

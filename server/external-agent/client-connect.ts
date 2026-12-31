@@ -4,7 +4,7 @@
 // are merged atomically (write-to-temp + rename) and never clobbered when the
 // existing content fails to parse.
 import { spawn } from 'node:child_process';
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { codexCommand } from '../codex/command.ts';
@@ -76,7 +76,11 @@ function displayPath(baseDir: string, file: string): string {
 async function writeAtomic(file: string, text: string): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.occ-connect-tmp`;
-  await writeFile(tmp, text, 'utf8');
+  // Reelsmith: the new file replaces the old one, so it takes its permissions (~/.claude.json is 0600 and the
+  // rename left it world-readable); a file made here holds the editor's token and is the owner's alone.
+  const mode = await stat(file).then((s) => s.mode & 0o777, () => 0o600);
+  await writeFile(tmp, text, { encoding: 'utf8', mode });
+  await chmod(tmp, mode);
   await rename(tmp, file);
 }
 
