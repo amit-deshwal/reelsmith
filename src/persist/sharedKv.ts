@@ -94,7 +94,6 @@ async function localAgentRuntimeWrite(
   request: AgentRuntimeWriteRequest,
 ): Promise<ProjectStoreMutationResponse> {
   // CAS removed: local writes are serialized by the caller's enqueue/lock;
-  // the expected revision is no longer compared.
   await localSet(request.key, request.value);
   return { accepted: true, found: true, value: request.value };
 }

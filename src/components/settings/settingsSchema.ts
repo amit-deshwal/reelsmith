@@ -424,9 +424,6 @@ export function selectOptions(field: SettingsField): readonly SelectOption[] {
   return [{ value: '', label: t('默认（{name}）', { name: t(field.defaultLabel) }) }, ...base];
 }
 
-// Routing requirements live beside the provider groups so settings and capability
-// expansion share one focused provider-data surface.
-
 /** Routing drop-down option copy: Add the "(not configured)" suffix when the provider has not configured it, and it is still optional (there is a fallback inquiry guardrail on the Agent side).
  * Non-routing select (model drop-down) returns unchanged.*/
 export function selectOptionLabel(

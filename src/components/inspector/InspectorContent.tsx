@@ -61,15 +61,11 @@ export function InspectorContent(props: InspectorContentProps) {
     audio: selection.every((entry) => entry.kind === 'audio' || entry.kind === 'video'),
     animation: true,
   };
-  const activeAvailable =
-    activeTab === 'basic' ? available.basic
-    : activeTab === 'video' ? available.video
-    : activeTab === 'audio' ? available.audio
-    : available.animation;
+  const activeAvailable = available[activeTab];
   useEffect(() => {
     if (!activeAvailable) onTabChange('basic');
   }, [activeAvailable, onTabChange]);
-  const visibleTab = available[activeTab] ? activeTab : 'basic';
+  const visibleTab = activeAvailable ? activeTab : 'basic';
   return (
     <>
       <InspectorTabBar id={tabGroupId} activeTab={visibleTab} available={available} onChange={onTabChange} />

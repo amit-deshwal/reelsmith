@@ -1,10 +1,6 @@
 // Gate-coverage invariant: every *.verify.* file on disk must actually run in `npm test`.
 //
 // The suite is a hand-maintained `&&` chain in package.json with no glob discovery, so a
-// new verify file is only ever run because someone remembered to add it by name. Three
-// files had silently never run at all (src/media/drag.verify.ts, src/gl/clipFxExport.verify.mjs,
-// server/external-agent/external-skill.verify.mjs — the last one only via a separate CI step).
-// Tests that never run are worse than no tests: they read as coverage in review.
 //
 // This check has no allowlist on purpose. An exception here would be invisible in exactly
 // the way the original gap was, so a verify that genuinely cannot run in the suite should

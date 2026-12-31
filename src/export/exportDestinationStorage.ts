@@ -1,21 +1,11 @@
 import { DIRECTORY_PERMISSION, isBrowserDirectoryHandle, safeDirectoryLabel, type BrowserExportDirectoryHandle, type ExportDestination } from './exportDestinationModel';
 import { t as translate } from '../i18n/locale';
 
-interface PromiseResolvers<T> {
-  promise: Promise<T>;
-  resolve(value: T | PromiseLike<T>): void;
-  reject(reason?: unknown): void;
-}
-
-const promiseConstructor = Promise as unknown as {
-  withResolvers<T>(): PromiseResolvers<T>;
-};
-
 const DATABASE_NAME = 'openchatcut-export-destinations';
 const STORE_NAME = 'destinations';
 const LAST_BROWSER_DIRECTORY_KEY = 'last-browser-directory';
 function openDestinationDatabase(): Promise<IDBDatabase> {
-  const { promise, resolve, reject } = promiseConstructor.withResolvers<IDBDatabase>();
+  const { promise, resolve, reject } = Promise.withResolvers<IDBDatabase>();
   const request = indexedDB.open(DATABASE_NAME, 1);
   request.onupgradeneeded = () => {
     if (!request.result.objectStoreNames.contains(STORE_NAME)) {
@@ -29,7 +19,7 @@ function openDestinationDatabase(): Promise<IDBDatabase> {
 }
 
 function transactionComplete(transaction: IDBTransaction): Promise<void> {
-  const { promise, resolve, reject } = promiseConstructor.withResolvers<void>();
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
   transaction.oncomplete = () => resolve(undefined);
   transaction.onerror = () => reject(transaction.error ?? new Error(translate('无法保存导出目录')));
   transaction.onabort = () => reject(transaction.error ?? new Error(translate('导出目录保存已取消')));
@@ -42,7 +32,7 @@ async function readBrowserDirectory(): Promise<BrowserExportDirectoryHandle | nu
     database = await openDestinationDatabase();
     const transaction = database.transaction(STORE_NAME, 'readonly');
     const request = transaction.objectStore(STORE_NAME).get(LAST_BROWSER_DIRECTORY_KEY);
-    const { promise, resolve, reject } = promiseConstructor.withResolvers<unknown>();
+    const { promise, resolve, reject } = Promise.withResolvers<unknown>();
     request.onsuccess = () => resolve(request.result as unknown);
     request.onerror = () => reject(request.error ?? new Error(translate('无法读取导出目录')));
     const value = await promise;

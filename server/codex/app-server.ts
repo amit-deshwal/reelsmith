@@ -399,12 +399,6 @@ export class CodexAppServerClient {
     }, safeTimeout(options.timeoutMs));
     timer.unref();
     this.pending.set(id, { method, resolve, reject, timer, cleanupAbort });
-    if (options.signal?.aborted) {
-      this.rejectPending(id, options.signal.reason instanceof Error
-        ? options.signal.reason
-        : new Error('Request aborted.'));
-      return promise;
-    }
     if (!this.pending.has(id) || !this.writeMessage({ id, method, params })) {
       this.rejectPending(id, new CodexProcessError());
     }

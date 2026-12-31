@@ -22,14 +22,12 @@ export function ClipWrapper({ item, frameOffset = 0, hiddenByCaptions = false, c
       </AbsoluteFill>
     );
   }
-  const { clipPath, ...rest } = appearance.foregroundStyle;
   return (
     <AbsoluteFill
       data-rs-item={item.id}
       style={{
         opacity: appearance.opacity,
-        ...rest,
-        clipPath,
+        ...appearance.foregroundStyle,
       }}
     >
       {foreground}

@@ -167,7 +167,6 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
   const flowOrders: NonNullable<AssembleReport['flowOrders']> = [];
   resolved.forEach((r, i) => {
     const { s, move } = r!;
-    // RS-1249: a shot list moves only as the user asked
     const { b0, b1 } = spans[i]!;
     // RS-1249: a shot list moves only as the user asked, and a listed shot is one shot: a cut's time is shared by the
     // clips it names (a 3 s shot of one clip, not three 1 s cuts of the default grid)
@@ -176,7 +175,6 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
       : toneParams(rule, move.id, s.params, r!.params);
     const start = frame(b0);
     const end = Math.max(start + 1, frame(b1));
-    // clips
     let clips: AssemblyClip[] = [];
     // a section kept by a fix comes back with the clips it was cast last time
     const kept = plan.keep?.[i] ?? undefined;

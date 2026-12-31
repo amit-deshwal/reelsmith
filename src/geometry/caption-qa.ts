@@ -31,9 +31,6 @@ import { analyzeAssetGeometry, type AnalyzeResult, type VisualGeometryAsset } fr
 
 const DEFAULT_CAPTION_LAYOUT: CaptionLayoutLike = { anchor: 'bottom-center' };
 
-/** Caption sets used by geometry-aware QA and the avoidance tool. */
-export type CaptionSet = CaptionsData;
-
 export interface CaptionGeometryTarget {
   asset: MediaAsset;
   layout: CaptionLayoutLike;
@@ -52,8 +49,8 @@ interface CaptionPlacementInterval {
   placementSources: CaptionPlacementSource[];
 }
 
-function captionSetsOf(state: TimelineState): CaptionSet[] {
-  const sets: CaptionSet[] = [];
+function captionSetsOf(state: TimelineState): CaptionsData[] {
+  const sets: CaptionsData[] = [];
   for (const track of Object.values(state.tracks ?? {})) {
     if (track?.kind === 'caption' && track.captions) sets.push(track.captions);
   }
@@ -61,7 +58,7 @@ function captionSetsOf(state: TimelineState): CaptionSet[] {
   return sets.filter((set) => set.enabled !== false);
 }
 
-function effectiveLayout(set: CaptionSet, layout: CaptionLayout | undefined, stackCount: number): CaptionLayoutLike {
+function effectiveLayout(set: CaptionsData, layout: CaptionLayout | undefined, stackCount: number): CaptionLayoutLike {
   const hasExplicitLayout = !!layout && Object.values(layout).some((value) => value !== undefined);
   const placement = hasExplicitLayout
     ? layout
@@ -70,7 +67,7 @@ function effectiveLayout(set: CaptionSet, layout: CaptionLayout | undefined, sta
 }
 
 /** Distinct policy-resolved layouts, including stacking and the implicit default. */
-export function layoutsOf(set: CaptionSet): CaptionLayoutLike[] {
+export function layoutsOf(set: CaptionsData): CaptionLayoutLike[] {
   if (!set.sourceEntries?.length) return [effectiveLayout(set, set.layout, 1)];
   const entries = orderedCaptionSourceEntries(set.sourceEntries).filter((entry) => entry.visible !== false);
   const layouts = resolveEffectiveCaptionLanes(set, entries).map((group) =>
@@ -84,7 +81,7 @@ export function layoutsOf(set: CaptionSet): CaptionLayoutLike[] {
   });
 }
 
-function multiLaneBoundaries(set: CaptionSet, state: TimelineState, wordsPerPage: number | undefined): number[] {
+function multiLaneBoundaries(set: CaptionsData, state: TimelineState, wordsPerPage: number | undefined): number[] {
   const boundaries = new Set<number>();
   for (const entry of set.sourceEntries ?? []) {
     if (entry.visible === false) continue;
@@ -107,7 +104,7 @@ function multiLaneBoundaries(set: CaptionSet, state: TimelineState, wordsPerPage
   return [...boundaries].sort((a, b) => a - b);
 }
 
-function multiLaneIntervals(set: CaptionSet, state: TimelineState): CaptionPlacementInterval[] {
+function multiLaneIntervals(set: CaptionsData, state: TimelineState): CaptionPlacementInterval[] {
   const wordsPerPage = effectivePreset(set).wordsPerPage;
   const boundaries = multiLaneBoundaries(set, state, wordsPerPage);
   const intervals: CaptionPlacementInterval[] = [];
@@ -135,7 +132,7 @@ function multiLaneIntervals(set: CaptionSet, state: TimelineState): CaptionPlace
   return intervals;
 }
 
-function legacyIntervals(set: CaptionSet, state: TimelineState): CaptionPlacementInterval[] {
+function legacyIntervals(set: CaptionsData, state: TimelineState): CaptionPlacementInterval[] {
   const words = resolveCaptionWords(set, state.items, state.fps);
   const indices = resolveCaptionWordIndices(set, state.items, state.fps);
   const display = applyWordOverrides(words, indices, set.wordOverrides);
@@ -152,7 +149,7 @@ function legacyIntervals(set: CaptionSet, state: TimelineState): CaptionPlacemen
   });
 }
 
-function placementIntervals(set: CaptionSet, state: TimelineState): CaptionPlacementInterval[] {
+function placementIntervals(set: CaptionsData, state: TimelineState): CaptionPlacementInterval[] {
   return set.sourceEntries?.length ? multiLaneIntervals(set, state) : legacyIntervals(set, state);
 }
 
@@ -175,7 +172,7 @@ function visibleVideoItems(state: TimelineState): TimelineItem[] {
 
 /** Match every rendered caption interval to all composited video source windows beneath it. */
 export function captionGeometryTargets(
-  set: CaptionSet,
+  set: CaptionsData,
   state: TimelineState,
   doc: ProjectDoc,
 ): CaptionGeometryTarget[] {

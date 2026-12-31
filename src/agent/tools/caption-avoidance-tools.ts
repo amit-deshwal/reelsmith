@@ -1,7 +1,7 @@
 import type { AgentContext } from '../context';
 import type { AgentToolSchema } from '../tool-schema';
 import type { TimelineState } from '../../editor/types';
-import type { CaptionAnchor, CaptionLayoutPolicy } from '../../captions/types';
+import type { CaptionAnchor, CaptionLayoutPolicy, CaptionsData } from '../../captions/types';
 import {
   analyzeAssetGeometry,
   type VisualGeometryAsset,
@@ -17,7 +17,6 @@ import {
   captionGeometryTargets,
   visibleGeometryForCaptionTarget,
   type CaptionGeometryTarget,
-  type CaptionSet,
 } from '../../geometry/caption-qa';
 import type { CaptionPlacementSource } from '../../captions/lanes';
 
@@ -50,8 +49,8 @@ interface AnalyzedTarget {
   geometry: VisualGeometryAsset;
 }
 
-function captionSetsWithTracks(state: TimelineState): Array<{ set: CaptionSet; trackId: string | null }> {
-  const out: Array<{ set: CaptionSet; trackId: string | null }> = [];
+function captionSetsWithTracks(state: TimelineState): Array<{ set: CaptionsData; trackId: string | null }> {
+  const out: Array<{ set: CaptionsData; trackId: string | null }> = [];
   for (const [trackId, track] of Object.entries(state.tracks ?? {})) {
     if (track?.kind === 'caption' && track.captions) out.push({ set: track.captions, trackId });
   }
@@ -83,7 +82,7 @@ function replacementFor(
 }
 
 function writeLayout(
-  next: CaptionSet,
+  next: CaptionsData,
   sources: readonly CaptionPlacementSource[],
   layout: CaptionLayoutLike,
 ): boolean {
@@ -159,7 +158,7 @@ export async function applyCaptionAvoidance(
     const layoutPolicy: CaptionLayoutPolicy | null | undefined = set.layoutPolicy?.mode === 'manual-slots'
       ? { ...set.layoutPolicy, slots: set.layoutPolicy.slots.map((slot) => ({ ...slot })) }
       : set.layoutPolicy ? { ...set.layoutPolicy } : set.layoutPolicy;
-    const next: CaptionSet = {
+    const next: CaptionsData = {
       ...set,
       layout: set.layout ? { ...set.layout } : undefined,
       layoutPolicy,

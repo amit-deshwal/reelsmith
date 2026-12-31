@@ -40,15 +40,6 @@ interface StoredAnalysis {
   analysis: MusicAnalysis;
 }
 
-interface PromiseResolvers<T> {
-  promise: Promise<T>;
-  resolve: (value: T | PromiseLike<T>) => void;
-  reject: (reason?: unknown) => void;
-}
-
-const promiseConstructor = Promise as unknown as {
-  withResolvers<T>(): PromiseResolvers<T>;
-};
 const inRange = (value: unknown, low: number, high: number): value is number => (
   typeof value === 'number' && Number.isFinite(value) && value >= low && value <= high
 );
@@ -167,7 +158,7 @@ function validStored(value: unknown, key: string, assetId: string, sourceRevisio
 }
 
 function openDatabase(): Promise<IDBDatabase> {
-  const { promise, resolve, reject } = promiseConstructor.withResolvers<IDBDatabase>();
+  const { promise, resolve, reject } = Promise.withResolvers<IDBDatabase>();
   const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
   request.onupgradeneeded = () => {
     if (!request.result.objectStoreNames.contains(STORE_NAME)) request.result.createObjectStore(STORE_NAME, { keyPath: 'key' });
@@ -180,7 +171,7 @@ function openDatabase(): Promise<IDBDatabase> {
 async function idbRead(key: string): Promise<unknown> {
   const database = await openDatabase();
   try {
-    const { promise, resolve, reject } = promiseConstructor.withResolvers<unknown>();
+    const { promise, resolve, reject } = Promise.withResolvers<unknown>();
     const request = database.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get(key);
     request.onsuccess = () => resolve(request.result as unknown);
     request.onerror = () => reject(request.error ?? new Error('Unable to read music analysis cache'));
@@ -193,7 +184,7 @@ async function idbRead(key: string): Promise<unknown> {
 async function idbWrite(value: StoredAnalysis): Promise<void> {
   const database = await openDatabase();
   try {
-    const { promise, resolve, reject } = promiseConstructor.withResolvers<void>();
+    const { promise, resolve, reject } = Promise.withResolvers<void>();
     const transaction = database.transaction(STORE_NAME, 'readwrite');
     transaction.objectStore(STORE_NAME).put(value);
     transaction.oncomplete = () => resolve(undefined);
@@ -208,7 +199,7 @@ async function idbWrite(value: StoredAnalysis): Promise<void> {
 async function idbDelete(key: string): Promise<void> {
   const database = await openDatabase();
   try {
-    const { promise, resolve } = promiseConstructor.withResolvers<void>();
+    const { promise, resolve } = Promise.withResolvers<void>();
     const transaction = database.transaction(STORE_NAME, 'readwrite');
     transaction.objectStore(STORE_NAME).delete(key);
     transaction.oncomplete = () => resolve(undefined);

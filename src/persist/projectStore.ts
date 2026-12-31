@@ -5,10 +5,8 @@ import { CURRENT_PROJECT_VERSION } from '../../shared/project-version';
 import {
   kvDel as idbDel,
   kvGet,
-  kvGet as idbGet,
   kvKeys as idbKeys,
   kvSet,
-  kvSet as idbSet,
   kvPurgeProject,
   resetSharedKvMemory,
 } from './sharedKv';
@@ -46,7 +44,7 @@ async function persistProjectSnapshot(
   doc: ProjectDoc,
 ): Promise<{ saved: boolean; indexUpdated: boolean }> {
   try {
-    await idbSet(projectKey(id), doc);
+    await kvSet(projectKey(id), doc);
   } catch {
     return { saved: false, indexUpdated: false };
   }
@@ -235,7 +233,7 @@ const creativeModeKey = (id: string) => `creative-mode:${id}`;
 
 export async function loadCreativeMode(projectId: string): Promise<string | null> {
   try {
-    const raw = await idbGet<unknown>(creativeModeKey(projectId));
+    const raw = await kvGet<unknown>(creativeModeKey(projectId));
     return typeof raw === 'string' && raw ? raw : null;
   } catch {
     return null;
@@ -244,7 +242,7 @@ export async function loadCreativeMode(projectId: string): Promise<string | null
 
 export async function saveCreativeMode(projectId: string, skillId: string | null): Promise<void> {
   try {
-    if (skillId) await idbSet(creativeModeKey(projectId), skillId);
+    if (skillId) await kvSet(creativeModeKey(projectId), skillId);
     else await idbDel(creativeModeKey(projectId));
   } catch {
     /* ignore persist failures; the session still works in-memory */
@@ -253,13 +251,13 @@ export async function saveCreativeMode(projectId: string, skillId: string | null
 
 
 async function readIndexStore(): Promise<ProjectMeta[]> {
-  const raw = await idbGet<unknown>(INDEX_KEY);
+  const raw = await kvGet<unknown>(INDEX_KEY);
   return Array.isArray(raw) ? (raw as ProjectMeta[]).filter((m) => m && typeof m.id === 'string') : [];
 }
 
 export const projectIndexCoordinator = new ProjectIndexCoordinator(
   readIndexStore,
-  (index) => idbSet(INDEX_KEY, index),
+  (index) => kvSet(INDEX_KEY, index),
 );
 
 function readIndex(): Promise<ProjectMeta[]> {
@@ -299,7 +297,7 @@ export async function hasProjectHistory(): Promise<boolean> {
  */
 export async function loadRawProject(id: string): Promise<unknown> {
   try {
-    return await idbGet<unknown>(projectKey(id));
+    return await kvGet<unknown>(projectKey(id));
   } catch {
     return null;
   }
@@ -307,7 +305,7 @@ export async function loadRawProject(id: string): Promise<unknown> {
 
 export async function loadProject(id: string, options?: ProjectMigrationOptions): Promise<ProjectDoc | null> {
   try {
-    const raw = await idbGet<unknown>(projectKey(id));
+    const raw = await kvGet<unknown>(projectKey(id));
     return migrateProjectDoc(raw, options);
   } catch {
     return null;
@@ -329,7 +327,7 @@ export async function loadProjectForEditing(
 ): Promise<ProjectLoadResult> {
   let raw: unknown;
   try {
-    raw = await idbGet<unknown>(projectKey(id));
+    raw = await kvGet<unknown>(projectKey(id));
   } catch {
     // Transient read failure is NOT "no document" — block editing, retry later.
     return { status: 'unreadable' };
@@ -367,7 +365,7 @@ export async function createProject(
     updatedAt: now(),
     ...(opts?.description ? { description: opts.description } : {}),
   };
-  await idbSet(projectKey(meta.id), doc);
+  await kvSet(projectKey(meta.id), doc);
   await mutateProjectIndex((index) => ({
     next: [meta, ...index.filter((entry) => entry.id !== meta.id)],
     value: undefined,

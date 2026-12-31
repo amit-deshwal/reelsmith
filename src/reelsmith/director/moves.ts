@@ -62,7 +62,6 @@ export function flashFor(luma: number | undefined, len: number): { opacity: numb
 
 const steps = (len: number, every: number) => Array.from({ length: Math.max(1, Math.ceil(len / every - 1e-6)) }, (_, i) => i * every);
 
-// ---- the moves ---------------------------------------------------------------------------------------------------------
 
 /** RS-1280: a cut section's cut beats: on the song's hits with `on: "onsets"` (when the song has them), else every n beats. */
 export function cutBeats(beats: number, params: Record<string, PlanValue>, timing?: { onsets?: SectionOnset[]; sec: (b: number) => number }): number[] {
