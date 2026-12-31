@@ -76,7 +76,7 @@ export interface ExportJobStore {
   clearTerminal(): void;
 }
 
-const TERMINAL_PHASE: Partial<Record<ExportProgress['phase'], true>> = {
+export const TERMINAL_PHASE: Partial<Record<ExportProgress['phase'], true>> = {
   completed: true,
   failed: true,
   cancelled: true,

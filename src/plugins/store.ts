@@ -1,5 +1,5 @@
 // Native shared persistence of installed extensions + startup hydration (registered into the runtime registry).
-// Main storage is ~/.reelsmith/plugins; old IndexedDB data is only used for one migration and no browser service check fallback.
+// Main storage is ~/.reelsmith/plugins; the browser's store is used only without a server.
 // Always rerun validatePack when reading (persistent data is not trustworthy), and bad packets are silently discarded.
 // Timeline rendering does not depend on this - the applied content has been snapshotted into state(fxDefs/customFrag/code),
 // Hydration only serves repository and agent tool visibility.
@@ -8,70 +8,10 @@ import { pluginAssetId, type PluginFxItem, type PluginLutItem, type PluginPack, 
 import type { SerializableFxDef } from '../gl/fx/uniforms';
 import type { CustomTransitionDef } from '../gl/customTransitions';
 import { registerCustomZoom, unregisterCustomZoom } from '../editor/customZooms';
+import { localGet, localSet } from '../persist/sharedKvLocal';
 
-const DB_NAME = 'openchatcut';
-const STORE = 'kv';
 const PACKS_KEY = 'plugins:packs';
 const API_PATH = '/api/plugins';
-let memoryPacks: unknown[] = [];
-
-// Reuse successful connections; a failed open must remain retryable.
-let dbPromise: Promise<IDBDatabase> | undefined;
-function openDb(): Promise<IDBDatabase> {
-  dbPromise ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-    req.onsuccess = () => {
-      const db = req.result;
-      db.onversionchange = () => { db.close(); dbPromise = undefined; };
-      db.onclose = () => { dbPromise = undefined; };
-      resolve(db);
-    };
-    req.onerror = () => reject(req.error);
-  }).catch((error) => {
-    dbPromise = undefined;
-    throw error;
-  });
-  return dbPromise;
-}
-
-async function idbGet<T>(key: string): Promise<T | undefined> {
-  if (typeof indexedDB === 'undefined') return (key === PACKS_KEY ? memoryPacks : undefined) as T | undefined;
-  const db = await openDb();
-  return new Promise<T | undefined>((resolve, reject) => {
-    const req = db.transaction(STORE, 'readonly').objectStore(STORE).get(key);
-    req.onsuccess = () => resolve(req.result as T | undefined);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-async function idbSet(key: string, val: unknown): Promise<void> {
-  if (typeof indexedDB === 'undefined') {
-    if (key === PACKS_KEY) memoryPacks = Array.isArray(val) ? val : [];
-    return;
-  }
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put(val, key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
-
-async function idbDelete(key: string): Promise<void> {
-  if (typeof indexedDB === 'undefined') {
-    if (key === PACKS_KEY) memoryPacks = [];
-    return;
-  }
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).delete(key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-}
 
 const canUseServer = () => typeof window !== 'undefined' && typeof fetch === 'function';
 
@@ -121,9 +61,9 @@ export function subscribePlugins(fn: () => void): () => void {
   return () => { listeners.delete(fn); };
 }
 
-async function listLegacyPacks(): Promise<InstalledPack[]> {
+async function listLocalPacks(): Promise<InstalledPack[]> {
   try {
-    const raw = await idbGet<unknown>(PACKS_KEY);
+    const raw = await localGet<unknown>(PACKS_KEY);
     if (!Array.isArray(raw)) return [];
     return raw.map(toValidInstalled).filter((p): p is InstalledPack => p !== null);
   } catch {
@@ -131,11 +71,11 @@ async function listLegacyPacks(): Promise<InstalledPack[]> {
   }
 }
 
-async function saveLegacyPack(pack: InstalledPack): Promise<void> {
-  const packs = await listLegacyPacks();
+async function saveLocalPack(pack: InstalledPack): Promise<void> {
+  const packs = await listLocalPacks();
   const at = packs.findIndex((p) => p.id === pack.id);
   const next = at === -1 ? [...packs, pack] : packs.map((p, i) => (i === at ? pack : p));
-  await idbSet(PACKS_KEY, next);
+  await localSet(PACKS_KEY, next);
 }
 
 async function requestServer(path = '', init?: RequestInit): Promise<Response> {
@@ -162,43 +102,19 @@ async function saveServerPack(pack: InstalledPack): Promise<void> {
   });
 }
 
-let migration: Promise<boolean> | null = null;
-async function migrateLegacyPacks(remote: InstalledPack[]): Promise<boolean> {
-  migration ??= (async () => {
-    const legacy = await listLegacyPacks();
-    let changed = false;
-    for (const pack of legacy) {
-      if (!remote.some((item) => item.id === pack.id)) {
-        await saveServerPack(pack);
-        changed = true;
-      }
-    }
-    if (legacy.length) await idbDelete(PACKS_KEY);
-    return changed;
-  })();
-  try {
-    return await migration;
-  } catch (error) {
-    migration = null;
-    throw error;
-  }
-}
-
 export async function listPacks(): Promise<InstalledPack[]> {
-  if (!canUseServer()) return listLegacyPacks();
+  if (!canUseServer()) return listLocalPacks();
   try {
-    const remote = await listServerPacks();
-    const changed = await migrateLegacyPacks(remote);
-    return changed ? listServerPacks() : remote;
+    return await listServerPacks();
   } catch {
-    return listLegacyPacks();
+    return listLocalPacks();
   }
 }
 
 /** Press id upsert (reinstall = switch to the new version, the old version files are retained for subsequent rollback).*/
 export async function savePack(pack: InstalledPack): Promise<void> {
   if (canUseServer()) await saveServerPack(pack);
-  else await saveLegacyPack(pack);
+  else await saveLocalPack(pack);
   notify();
 }
 
@@ -225,7 +141,7 @@ export async function removePack(id: string): Promise<void> {
   if (canUseServer()) {
     await requestServer(`/${encodeURIComponent(id)}`, { method: 'DELETE' });
   } else {
-    await idbSet(PACKS_KEY, packs.filter((p) => p.id !== id));
+    await localSet(PACKS_KEY, packs.filter((p) => p.id !== id));
   }
   notify();
 }
@@ -244,7 +160,7 @@ export async function setPackEnabled(id: string, enabled: boolean): Promise<void
         body: JSON.stringify({ enabled }),
       });
     } else {
-      await idbSet(PACKS_KEY, packs.map((item) => (item.id === id ? { ...item, enabled } : item)));
+      await localSet(PACKS_KEY, packs.map((item) => (item.id === id ? { ...item, enabled } : item)));
     }
   } catch (error) {
     if (enabled) await unregisterPack(pack);

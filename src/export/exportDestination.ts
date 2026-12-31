@@ -119,17 +119,7 @@ async function browserWritable(
   signal?.throwIfAborted();
   await ensureBrowserWritePermission(handle, signal);
   signal?.throwIfAborted();
-  if (handle.kind === 'file') {
-    const writable = await handle.createWritable();
-    try {
-      signal?.throwIfAborted();
-      return writable;
-    } catch (error) {
-      await writable.abort?.(error).catch(() => undefined);
-      throw error;
-    }
-  }
-  const file = await handle.getFileHandle(filename, { create: true });
+  const file = handle.kind === 'file' ? handle : await handle.getFileHandle(filename, { create: true });
   signal?.throwIfAborted();
   const writable = await file.createWritable();
   try {

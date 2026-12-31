@@ -89,6 +89,25 @@ export function useTimelineShortcuts(deps: ShortcutDeps): { zoneIn: number | nul
   // Expose shortcut API to Editor (single global dispatcher lives there)
   useEffect(() => {
     if (!shortcutApiRef) return;
+    /** Put the selected items on the item clipboard; returns their ids ([] when nothing is selected). */
+    const copyItems = (): string[] => {
+      const ids = selectedIdsOf(state);
+      const items = ids.map((id) => state.items.find((x) => x.id === id)).filter(Boolean) as TimelineItem[];
+      if (!items.length) return [];
+      // store primary (last) for single paste; multi-paste pastes all relative to earliest
+      const snap = (it: TimelineItem): TimelineItem => ({
+        ...it,
+        props: it.props ? { ...it.props } : it.props,
+        effects: it.effects?.map((e) => ({ ...e, overrides: e.overrides ? { ...e.overrides } : undefined })),
+      });
+      itemClipRef.current = {
+        kind: 'item',
+        item: snap(items[items.length - 1]!),
+        multi: items.length > 1 ? items.map(snap) : undefined,
+      };
+      return ids;
+    };
+
     const api: TimelineShortcutApi = {
       getPlayhead: () => playheadRef.current,
       seekTo: (frame) => seekFrame(frame),
@@ -261,35 +280,11 @@ export function useTimelineShortcuts(deps: ShortcutDeps): { zoneIn: number | nul
       },
       copySelected: () => {
         if (copySelectedCaptions()) return;
-        const ids = selectedIdsOf(state);
-        const items = ids.map((id) => state.items.find((x) => x.id === id)).filter(Boolean) as TimelineItem[];
-        if (!items.length) return;
-        // store primary (last) for single paste; multi-paste pastes all relative to earliest
-        const snap = (it: TimelineItem): TimelineItem => ({
-          ...it,
-          props: it.props ? { ...it.props } : it.props,
-          effects: it.effects?.map((e) => ({ ...e, overrides: e.overrides ? { ...e.overrides } : undefined })),
-        });
-        itemClipRef.current = {
-          kind: 'item',
-          item: snap(items[items.length - 1]!),
-          multi: items.length > 1 ? items.map(snap) : undefined,
-        };
+        copyItems();
       },
       cutSelected: () => {
-        const ids = selectedIdsOf(state);
-        const items = ids.map((id) => state.items.find((x) => x.id === id)).filter(Boolean) as TimelineItem[];
-        if (!items.length) return;
-        const snap = (it: TimelineItem): TimelineItem => ({
-          ...it,
-          props: it.props ? { ...it.props } : it.props,
-          effects: it.effects?.map((e) => ({ ...e, overrides: e.overrides ? { ...e.overrides } : undefined })),
-        });
-        itemClipRef.current = {
-          kind: 'item',
-          item: snap(items[items.length - 1]!),
-          multi: items.length > 1 ? items.map(snap) : undefined,
-        };
+        const ids = copyItems();
+        if (!ids.length) return;
         // remove all in one history step
         const idSet = new Set(ids);
         commands.applyState({

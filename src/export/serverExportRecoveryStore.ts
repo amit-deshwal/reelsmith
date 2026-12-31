@@ -5,6 +5,7 @@ import type {
   ExportDestination,
 } from './exportDestination';
 import { t as translate } from '../i18n/locale';
+import { isBrowserDirectoryHandle, isBrowserFileHandle } from './exportDestinationModel';
 
 const DATABASE_NAME = 'openchatcut-server-export-recovery';
 const STORE_NAME = 'jobs';
@@ -69,26 +70,6 @@ function openDatabase(): Promise<IDBDatabase> {
     request.onerror = () => reject(request.error ?? new Error(translate('无法打开导出恢复存储')));
     request.onblocked = () => reject(new Error(translate('导出恢复存储被其他页面占用')));
   });
-}
-
-function isBrowserDirectoryHandle(value: unknown): value is BrowserExportDirectoryHandle {
-  if (!value || typeof value !== 'object') return false;
-  const handle = value as Partial<BrowserExportDirectoryHandle>;
-  return handle.kind === 'directory'
-    && typeof handle.name === 'string'
-    && typeof handle.getFileHandle === 'function'
-    && typeof handle.queryPermission === 'function'
-    && typeof handle.requestPermission === 'function';
-}
-
-function isBrowserFileHandle(value: unknown): value is BrowserExportFileHandle {
-  if (!value || typeof value !== 'object') return false;
-  const handle = value as Partial<BrowserExportFileHandle>;
-  return handle.kind === 'file'
-    && typeof handle.name === 'string'
-    && typeof handle.createWritable === 'function'
-    && typeof handle.queryPermission === 'function'
-    && typeof handle.requestPermission === 'function';
 }
 
 function validDestination(value: unknown): value is ServerExportRecoveryDestination {

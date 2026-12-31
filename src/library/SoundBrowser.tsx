@@ -29,16 +29,15 @@ interface SoundBrowserProps {
   onAdd: (asset: AudioAsset) => void;
 }
 
+const fold = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+
 function matchesQuery(s: SoundEffect, q: string): boolean {
   if (!q) return true;
-  const tokens = q
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase()
+  const tokens = fold(q)
     .split(/[^\p{Letter}\p{Number}]+/u)
     .filter(Boolean);
   if (!tokens.length) return true;
-  const hay = [
+  const hay = fold([
     s.name,
     tData(s.name),
     s.desc,
@@ -46,11 +45,7 @@ function matchesQuery(s: SoundEffect, q: string): boolean {
     ...s.keywords,
     SOUND_GROUPS.find((g) => g.id === s.group)?.name ?? '',
     SOUND_GROUPS.find((g) => g.id === s.group)?.nameEn ?? '',
-  ]
-    .join(' ')
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase();
+  ].join(' '));
   return tokens.every((t) => hay.includes(t));
 }
 

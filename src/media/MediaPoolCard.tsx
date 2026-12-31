@@ -158,13 +158,9 @@ export const MediaAssetCard = memo(function MediaAssetCard(props: MediaAssetCard
           props.onToggleSelected(asset.id);
           return;
         }
-        if (props.selected) {
-          props.onToggleSelected(asset.id);
-          props.onOpenMenu(asset.id, event.currentTarget as HTMLElement);
-        } else {
-          props.onSetSelected([asset.id]);
-          props.onOpenMenu(asset.id, event.currentTarget as HTMLElement);
-        }
+        if (props.selected) props.onToggleSelected(asset.id);
+        else props.onSetSelected([asset.id]);
+        props.onOpenMenu(asset.id, event.currentTarget as HTMLElement);
       }}
       onDoubleClick={() => { if (!missing && isTimelineMediaAssetKind(asset.kind)) props.onAdd(asset); }}
       onContextMenu={(event) => {

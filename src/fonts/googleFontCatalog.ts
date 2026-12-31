@@ -104,12 +104,7 @@ export function isLoadableFontFamily(family: string): boolean {
   return FONT_CATALOG.some((entry) => entry.family === canonical) || isInstalledFont(canonical ?? family);
 }
 
-export interface FontSearchHit {
-  family: string;
-  aliases: string[];
-  loadable: boolean;
-  source: FontSource;
-}
+export type FontSearchHit = FontCatalogEntry;
 
 export function searchFontCatalog(query: string, limit = 25): FontSearchHit[] {
   const normalized = normalizeFontKey(query);

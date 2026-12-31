@@ -26,31 +26,24 @@ import { depthDetail, visibleWindow } from '../reelsmith/depthView';
 
 // mattes of recent source frames, so echo trails segment each frame once while the playhead moves on
 const historyMasks = new LruCache<PersonMaskFrame>(24);
-// Reelsmith RS-1238: what depth effects read when the photo has no depth map (yet): flat, so the move is a plain push
-let flatDepthCanvas: HTMLCanvasElement | null = null;
-function flatDepth(): HTMLCanvasElement {
-  if (!flatDepthCanvas) {
-    flatDepthCanvas = document.createElement('canvas');
-    flatDepthCanvas.width = 2;
-    flatDepthCanvas.height = 2;
-    const ctx = flatDepthCanvas.getContext('2d');
-    if (ctx) { ctx.fillStyle = 'rgb(128,128,128)'; ctx.fillRect(0, 0, 2, 2); }
-  }
-  return flatDepthCanvas;
+/** A 2x2 canvas of one colour, made once: effects read it in place of a map they do not have. */
+function flatCanvas(color: string): () => HTMLCanvasElement {
+  let canvas: HTMLCanvasElement | null = null;
+  return () => {
+    if (!canvas) {
+      canvas = document.createElement('canvas');
+      canvas.width = 2;
+      canvas.height = 2;
+      const ctx = canvas.getContext('2d');
+      if (ctx) { ctx.fillStyle = color; ctx.fillRect(0, 0, 2, 2); }
+    }
+    return canvas;
+  };
 }
-
+// Reelsmith RS-1238: no depth map (yet) reads as flat, so the move is a plain push
+const flatDepth = flatCanvas('rgb(128,128,128)');
 // Reelsmith RS-1261: no sky (black) until the sky map is loaded, or when the clip has none
-let noSkyCanvas: HTMLCanvasElement | null = null;
-function noSky(): HTMLCanvasElement {
-  if (!noSkyCanvas) {
-    noSkyCanvas = document.createElement('canvas');
-    noSkyCanvas.width = 2;
-    noSkyCanvas.height = 2;
-    const ctx = noSkyCanvas.getContext('2d');
-    if (ctx) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 2, 2); }
-  }
-  return noSkyCanvas;
-}
+const noSky = flatCanvas('#000');
 
 const loadImage = (src: string, what: string): Promise<HTMLImageElement | null> => new Promise((resolve) => {
   const image = new Image();
@@ -114,7 +107,8 @@ export function ClipFx({ item, fit, width: boxWidth, height: boxHeight, frameOff
   const { fps, width: canvasWidth, height: canvasHeight } = useVideoConfig();
   // Reelsmith RS-1238: a depth move draws at the clip's scaled-up size (a photo filled into 9:16 is scaled up to 2.4x
   // after this box) and knows which part of the picture is on screen
-  const depthClip = useMemo(() => glEffects(item).some(({ def }) => def.needsDepth), [item]);
+  const active = useMemo(() => glEffects(item), [item]);
+  const depthClip = active.some(({ def }) => def.needsDepth);
   const detail = depthClip ? depthDetail(item, boxWidth, boxHeight) : 1;
   const width = Math.max(1, Math.round(boxWidth * detail));
   const height = Math.max(1, Math.round(boxHeight * detail));
@@ -145,7 +139,6 @@ export function ClipFx({ item, fit, width: boxWidth, height: boxHeight, frameOff
     return c;
   }, [width, height]);
 
-  const active = useMemo(() => glEffects(item), [item]);
   // Reelsmith: effects that need the person matte load the segmenter once; undefined = still loading, null = unavailable
   const wantsMask = useMemo(() => active.some(({ def, fx }) => def.needsMask || isPersonRegion(fx.mix?.region)), [active]);
   // the effects' "Find people" slider: 0 = one person, sharp edges (default); 1 = groups and people far away, rougher edges

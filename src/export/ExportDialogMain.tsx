@@ -7,6 +7,7 @@ import { ExportTabContent } from './ExportDialogTabs';
 import { EXPORT_TABS, type ExportDialogModel } from './useExportDialogModel';
 import type { ExportTab, RenderEngine } from './useExportWorkflow';
 import type { ExportEngineInfo } from './exportWorkflowTypes';
+import { TERMINAL_PHASE } from './backgroundExportStore';
 
 function RenderBadge({ tab, renderEngine, engine, reason }: {
   tab: ExportTab;
@@ -45,9 +46,7 @@ function BackgroundExportJobs({ model }: { model: ExportDialogModel }) {
         <span>{jobs.length}</span>
       </div>
       {jobs.map((job) => {
-        const terminal = job.progress.phase === 'completed'
-          || job.progress.phase === 'failed'
-          || job.progress.phase === 'cancelled';
+        const terminal = TERMINAL_PHASE[job.progress.phase] === true;
         return (
           <div className="cc-export-progress-meta" key={job.id}>
             <button type="button" onClick={() => viewJob(job.id)}

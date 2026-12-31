@@ -55,16 +55,10 @@ function finiteInt(value: unknown, fallback: number, min: number, max: number): 
   return Math.min(max, Math.max(min, parsed));
 }
 
-function finiteRatio(value: unknown, fallback: number): number {
+function finiteRatio(value: unknown, fallback: number, max = RATIO_MAX): number {
   const parsed = typeof value === 'number' ? value : Number(value);
   if (!Number.isFinite(parsed)) return fallback;
-  return Math.min(RATIO_MAX, Math.max(RATIO_MIN, parsed));
-}
-
-function finiteDuplicateThreshold(value: unknown, fallback: number): number {
-  const parsed = typeof value === 'number' ? value : Number(value);
-  if (!Number.isFinite(parsed)) return fallback;
-  return Math.min(DUPLICATE_THRESHOLD_MAX, Math.max(RATIO_MIN, parsed));
+  return Math.min(max, Math.max(RATIO_MIN, parsed));
 }
 
 export function normalizeSamplingConfig(value: unknown): SemanticSamplingConfig {
@@ -83,7 +77,7 @@ export function normalizeSamplingConfig(value: unknown): SemanticSamplingConfig 
       record.resultLimit, DEFAULT_SAMPLING_CONFIG.resultLimit, RESULT_LIMIT_MIN, RESULT_LIMIT_MAX,
     ),
     relativeFloor: finiteRatio(record.relativeFloor, DEFAULT_SAMPLING_CONFIG.relativeFloor),
-    duplicateThreshold: finiteDuplicateThreshold(record.duplicateThreshold, DEFAULT_SAMPLING_CONFIG.duplicateThreshold),
+    duplicateThreshold: finiteRatio(record.duplicateThreshold, DEFAULT_SAMPLING_CONFIG.duplicateThreshold, DUPLICATE_THRESHOLD_MAX),
     longVideoSeconds: finiteInt(
       record.longVideoSeconds, DEFAULT_SAMPLING_CONFIG.longVideoSeconds, LONG_VIDEO_MIN, LONG_VIDEO_MAX,
     ),
