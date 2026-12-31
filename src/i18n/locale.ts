@@ -22,12 +22,8 @@ const DOCUMENT_LANG: Record<Locale, string> = {
   ru: 'ru',
 };
 
-function readInitial(): Locale {
-  // Reelsmith is English-only: a saved choice from an older build is ignored.
-  return 'en';
-}
-
-let current: Locale = readInitial();
+// Reelsmith is English-only: a saved choice from an older build is ignored.
+let current: Locale = 'en';
 if (typeof document !== 'undefined') document.documentElement.lang = DOCUMENT_LANG[current];
 const subscribers = new Set<() => void>();
 

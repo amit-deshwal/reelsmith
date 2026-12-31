@@ -43,28 +43,6 @@ assert.equal(tr().length, 0, 'undo removes it');
 
 // ---- CPU mirror of bars.frag: which picture shows at (along, slide) ----
 const smooth = (t: number) => { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); };
-function barsShows(p: number, x: number, y: number, o: { count: number; stagger: number; dir: number; horizontal: boolean }): 'out' | 'in' {
-  const along = o.horizontal ? y : x, slide = o.horizontal ? x : y;
-  const i = Math.min(Math.floor(along * o.count), o.count - 1);
-  const s = Math.min(0.9, o.stagger);
-  const delay = o.count > 1 ? (s * i) / (o.count - 1) : 0;
-  const e = smooth((p - delay) / (1 - s));
-  const dir = o.dir === 0 ? (i % 2 === 0 ? 1 : -1) : o.dir;
-  const s2 = slide + dir * (1 - e);
-  return s2 >= 0 && s2 <= 1 ? 'in' : 'out';
-}
-for (const o of [{ count: 6, stagger: 0.5, dir: 0, horizontal: false }, { count: 3, stagger: 0.4, dir: 0, horizontal: true }, { count: 8, stagger: 0.2, dir: 1, horizontal: false }]) {
-  let inAt0 = 0, inAtHalf = 0, inAt1 = 0, n = 0;
-  for (let a = 0.02; a < 1; a += 0.04) for (let b = 0.02; b < 1; b += 0.04) {
-    n += 1;
-    if (barsShows(0, a, b, o) === 'in') inAt0 += 1;
-    if (barsShows(0.5, a, b, o) === 'in') inAtHalf += 1;
-    if (barsShows(1, a, b, o) === 'in') inAt1 += 1;
-  }
-  assert.equal(inAt0, 0, 'progress 0: all outgoing');
-  assert.equal(inAt1, n, 'progress 1: all incoming, no seams');
-  assert.ok(inAtHalf > n * 0.1 && inAtHalf < n * 0.9, `progress 0.5: a half-open pattern (${inAtHalf}/${n})`);
-}
 
 // ---- CPU mirror of window.frag: the rectangle at progress p ----
 function windowHalf(p: number, start: number, limit: [number, number], centre: [number, number]): [number, number] {

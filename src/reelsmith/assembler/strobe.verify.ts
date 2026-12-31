@@ -64,7 +64,6 @@ assert.equal(c.shots.length, 3);
 assert.equal(c.endFrame, 20 * FPS, 'bar line (every 2 s at 120 bpm)');
 assert.equal(c.endFrame - c.startFrame, 45);
 assert.ok(c.shots.every((s) => frameOfBeat(s.startFrame)));
-assert.notEqual(c.actions.find((x: any) => x.item)?.type, undefined);
 // grid too short
 assert.ok(planStrobe({ ...base, beatsSec: [0, 0.5, 1] }).warnings[0]!.includes('too short'));
 

@@ -254,14 +254,6 @@ export function editSessionOwnerMatches(
   return sessionOwnership.owns(ownerId, binding, editSessionId);
 }
 
-function requireOwnedEditSession(
-  ownerId: string,
-  binding: EditorBinding,
-  args: Record<string, unknown>,
-): void {
-  sessionOwnership.requireOwned(ownerId, binding, args.editSessionId);
-}
-
 function requireCurrentBinding(
   binding: EditorBinding,
   allowRevisionDrift: boolean,
@@ -301,7 +293,7 @@ export function invokeEditorTool(
   const allowRevisionDrift = name === 'get_edit_session';
   const recoveryTool = name === 'list_edit_sessions' || name === 'recover_edit_session';
   const ownsSession = name !== 'begin_edit_session' && !recoveryTool && 'editSessionId' in args;
-  if (ownsSession) requireOwnedEditSession(ownerId, binding, args);
+  if (ownsSession) sessionOwnership.requireOwned(ownerId, binding, args.editSessionId);
   const currentBinding = requireCurrentBinding(binding, allowRevisionDrift, !ownsSession);
   const callId = randomUUID();
   sessionOwnership.reserveRecovery({

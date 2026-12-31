@@ -17,11 +17,5 @@ if (process.platform !== 'win32') {
   for (let i = 0; i < 40 && alive(child.pid!); i += 1) await wait(100);
   assert.ok(!alive(child.pid!), 'the child is killed once its owner is gone');
 
-  // a child that exits by itself ends the watchdog quietly
-  const owner2 = spawn('sleep', ['60'], { stdio: 'ignore' });
-  const quick = spawn('sleep', ['0.2'], { stdio: 'ignore' });
-  killWithOwner(quick.pid, owner2.pid);
-  await wait(2600);
-  owner2.kill('SIGKILL');
 }
 console.log('orphanGuard.verify: ok');

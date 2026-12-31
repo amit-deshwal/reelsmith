@@ -15,8 +15,7 @@ import {
 } from './projectChatTransfer';
 import {
   createMediaBlobImportNamespace, discardMediaBlobImport, stageMediaBlobImport,
-  type StagedMediaBlobImportEntry,
-} from './mediaBlobStore';
+  type StagedMediaBlobImportEntry, commitMediaBlobImport, publishMediaBlobImport, rollbackMediaBlobImport } from './mediaBlobStore';
 import { sanitizeFileName } from '../media/fileName';
 import { sanitizePortableProjectDoc } from './portableProject';
 import {
@@ -29,9 +28,7 @@ import {
   includeProposalUploadSrcs, loadPortableProposal, portableProposalRecord, publishTransferredProposal,
 } from './projectProposalTransfer';
 import {
-  arrayBufferBlobPart, base64ToBytes, commitMediaBlobImport, MAX_MEDIA_ENTRY_BYTES,
-  projectExportChunks, publishMediaBlobImport, rollbackMediaBlobImport, stageProjectStream,
-  streamFrom,
+  arrayBufferBlobPart, base64ToBytes, MAX_MEDIA_ENTRY_BYTES, projectExportChunks, stageProjectStream, streamFrom,
 } from './projectTransferStream';
 import { t as translate } from '../i18n/locale';
 
@@ -420,18 +417,6 @@ function streamManifest(
   };
 }
 
-async function stageStreamPackage(
-  file: Blob,
-  options: ProjectImportOptions,
-): Promise<StagedProjectImport> {
-  return stageProjectStream(
-    file,
-    (value) => streamManifest(value, options.migrationOptions),
-    rewriteProjectMediaSrcs,
-    (proposal, replacements) => portableProposalRecord(proposal, replacements)!,
-  );
-}
-
 /**
  * Legacy envelope import is kept for old .ccproj.json files, but publication now
  * happens only after every carried media entry has decoded and staged.
@@ -485,7 +470,12 @@ export async function importProjectPackage(
 ): Promise<ProjectImportResult> {
   const prefix = (await file.slice(0, 192).text()).trimStart();
   if (prefix.startsWith(`{"format":"${PROJECT_STREAM_FORMAT}"`)) {
-    const staged = await stageStreamPackage(file, options);
+    const staged = await stageProjectStream(
+      file,
+      (value) => streamManifest(value, options.migrationOptions),
+      rewriteProjectMediaSrcs,
+      (proposal, replacements) => portableProposalRecord(proposal, replacements)!,
+    );
     return enqueueStreamPublication(() => publishStreamProjectImport(staged, options));
   }
   const parsed = parseProjectEnvelope(await file.text(), options.migrationOptions);

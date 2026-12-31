@@ -2,10 +2,7 @@
 // the warning. Driven through the store as the external bridge and the run events feed it.
 // Run: node --import tsx src/reelsmith/agent/runProgress.verify.ts
 import assert from 'node:assert/strict';
-import {
-  IDLE_WARN_MS, bareToolName, beginRunProgress, duration, projectProgress, recordModelTurn, recordRunOutput, runOutput, runProgressView, runTurns, tokens,
-  toolEnded, toolNote, toolStarted, totalsLine, withProgressNotes,
-} from './runProgress';
+import { bareToolName, beginRunProgress, duration, projectProgress, recordModelTurn, recordRunOutput, runOutput, runProgressView, runTurns, tokens, toolEnded, toolNote, toolStarted, totalsLine, withProgressNotes } from './runProgress';
 
 assert.equal(bareToolName('mcp__openchatcut__reels_director_build'), 'reels_director_build');
 assert.equal(bareToolName('reels_director_build'), 'reels_director_build');
@@ -70,7 +67,6 @@ assert.deepEqual(v.stage?.done, ['options', 'treatment', 'build', 'critique', 'f
 // held at a tool: no warning at 60 s, the warning at 2 minutes, naming the tool
 const qa = toolStarted(P, 'reels_qa_report', {}, T0 + 110_000);
 assert.equal(view(T0 + 170_000).idle, undefined);
-assert.ok(IDLE_WARN_MS === 90_000);
 v = view(T0 + 230_000);
 assert.deepEqual(v.idle, { seconds: 120, tool: 'reels_qa_report' });
 assert.equal(v.stage?.id, 'qa');

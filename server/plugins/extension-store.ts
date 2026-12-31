@@ -87,7 +87,8 @@ async function writeIndex(rootDir: string, entries: IndexEntry[]): Promise<void>
   await atomicWrite(join(rootDir, 'index.json'), entries);
 }
 
-async function listPacks(rootDir: string): Promise<StoredPack[]> {
+/** Installed packs as they sit on disk; headless editor sessions read the same catalog the renderer hydrates. */
+export async function readInstalledPacks(rootDir = DEFAULT_ROOT_DIR): Promise<StoredPack[]> {
   const entries = await readIndex(rootDir);
   const packs = await Promise.all(entries.map(async (entry) => {
     try {
@@ -98,15 +99,6 @@ async function listPacks(rootDir: string): Promise<StoredPack[]> {
     }
   }));
   return packs.filter((pack): pack is StoredPack => pack !== null);
-}
-
-/**
- * Installed packs as they sit on disk, for hosts that need the same catalog the
- * renderer hydrates (headless editor sessions). The envelope is validated here;
- * field-level narrowing happens where each pack is consumed.
- */
-export async function readInstalledPacks(rootDir = DEFAULT_ROOT_DIR): Promise<unknown[]> {
-  return listPacks(rootDir);
 }
 
 async function savePack(rootDir: string, pack: StoredPack): Promise<void> {
@@ -173,7 +165,7 @@ async function handleRequest(rootDir: string, req: IncomingMessage, res: ServerR
   if (id && !ID_RE.test(id)) { sendJson(res, 400, { error: 'invalid extension id' }); return; }
 
   if (req.method === 'GET' && !id) {
-    sendJson(res, 200, { packs: await listPacks(rootDir) });
+    sendJson(res, 200, { packs: await readInstalledPacks(rootDir) });
     return;
   }
   if (req.method === 'PUT' && id) {

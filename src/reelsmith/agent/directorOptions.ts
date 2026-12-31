@@ -206,12 +206,6 @@ async function analyseClips(assets: MediaAsset[], read: (asset: MediaAsset) => P
 const warmingTags = new Map<string, Promise<unknown>>();
 export const shotTagsWarming = (projectId: string): Promise<unknown> | undefined => warmingTags.get(projectId);
 
-/** The shot tags load the visual model and read every clip (about 10 s); the build waits for the same work. */
-function warmShotTags(assets: MediaAsset[], ctx: AgentContext, deps: ReelsDeps): Promise<unknown> {
-  const load = deps.shotTags?.(projectId(ctx));
-  return load ? warmShotTagsFor(projectId(ctx), assets, load) : Promise.resolve(undefined);
-}
-
 /**
  * The same work started from outside a run (RS-1258: the Director tab, while the user writes the story): one reading of
  * the clips per project at a time, which stage 1 and the build then wait on instead of starting their own.
@@ -306,7 +300,9 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   const known = new Map((before && before.fps === fps ? before.clips : []).flatMap((c) => (c.features?.assetId ? [[c.features.assetId, c.features] as const] : [])));
   const watch = analyseClips(candidates, (a) => (measure ?? deps.api.clipFeatures)(a, fps), 'Watching the clips', ctx, STAGE1_BUDGET.watchMs, known);
   let tags = new Map<string, ClipShotTags>();
-  const tagsWork = warmShotTags(candidates, ctx, deps).then((t) => { if (t instanceof Map) tags = t as Map<string, ClipShotTags>; });
+  // the shot tags load the visual model and read every clip (about 10 s); the build waits for the same work
+  const load = deps.shotTags?.(projectId(ctx));
+  const tagsWork = (load ? warmShotTagsFor(projectId(ctx), candidates, load) : Promise.resolve(undefined)).then((t) => { if (t instanceof Map) tags = t as Map<string, ClipShotTags>; });
   const findQueries = withGroupQuery(Array.isArray(args.find) ? args.find.filter((q): q is string => typeof q === 'string' && !!q.trim()) : []);
   // the phrases' vectors are read while the clips are watched (the model takes 2-8 s to load), so the search only compares
   if (findQueries.length && search && deps.semantic) void tagsWork.then(() => deps.semantic!(id, [], findQueries.slice(0, MAX_QUERIES).map((q) => q.trim().slice(0, MAX_QUERY_CHARS)))).catch(() => undefined);

@@ -35,8 +35,6 @@ const NUMBER_GAP_MS = 700;
 /** Items scaled below this are picture-in-picture or stickers, not the shot. */
 const FULL_FRAME = 0.7;
 
-const smartOf = (captions: CaptionsData): RsCaptionSmart | undefined => captions.rsSmart;
-
 /**
  * Hard cuts on the timeline, in ms: where a full-frame video or image starts or ends, except the very start and the
  * end of the reel. Smooth-cut overlays (a morph over a jump cut) are not cuts.
@@ -59,14 +57,14 @@ export function hardCutTimes(items: readonly TimelineItem[], fps: number): numbe
 
 /** The cuts the captions must respect, or null when cut breaks are off. */
 export function captionCuts(captions: CaptionsData, items: readonly TimelineItem[], fps: number): number[] | null {
-  return smartOf(captions)?.cutBreaks ? hardCutTimes(items, fps) : null;
+  return captions.rsSmart?.cutBreaks ? hardCutTimes(items, fps) : null;
 }
 
 interface Applied { words: TranscriptWord[]; indices: number[]; wordRefs: string[]; breakBefore: Set<number> }
 
 /** Number phrases merged into one word, Hindi romanized, and page breaks at the cuts. Returns `value` itself when off. */
 export function smartCaptionWords<T extends Applied>(value: T, captions: CaptionsData, cuts: readonly number[] | null): T {
-  const smart = smartOf(captions);
+  const smart = captions.rsSmart;
   if (!smart || !(smart.numbers || smart.script === 'roman' || cuts?.length)) return value;
   let { words, indices, wordRefs, breakBefore } = value;
   if (smart.numbers && words.length) {
@@ -112,7 +110,7 @@ export function holdUntilCuts(pages: CaptionPage[], cuts: readonly number[] | nu
 
 /** Whether the page gets the scrim (CaptionsLayer). */
 export function pageHasScrim(captions: CaptionsData, page: Pick<CaptionPage, 'start' | 'end'>): boolean {
-  const smart = smartOf(captions);
+  const smart = captions.rsSmart;
   if (!smart?.scrim || smart.scrim === 'off') return false;
   if (smart.scrim === 'always') return true;
   return (smart.scrimAt ?? []).some(([from, to]) => page.start >= from - 50 && page.start <= to);

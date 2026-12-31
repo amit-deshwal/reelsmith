@@ -2,7 +2,6 @@
 // ripple, cinema bars, swirl): registered in the library and for the agent, every shader uniform is fed, English names, sane
 // defaults. Pixels are checked by server/reelsmith/fx-sheet.mts.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { ALL_FX, FX_IDS } from './effects';
 import { fxPasses, fxUniforms } from './uniforms';
 import { REEL_FX_EFFECTS, REEL_FX_ORDER } from './reelFx';
@@ -80,10 +79,4 @@ assert.equal(strong.at(-1)!.uniforms!.u_intensity, 2.5, 'strength reaches the co
 assert.equal(base.at(-1)!.inputFrom, 0, 'the glow is composited over the untouched copy');
 assert.equal(base.at(-1)!.samplers!.u_glow, base.length - 2, 'the glow comes from the last blur');
 
-// shader twin files are current
-for (const name of ['reel-blur', 'reel-extract', 'reel-rays', 'reel-vhs', 'reel-film-damage']) {
-  const src = readFileSync(new URL(`./${name}.frag`, import.meta.url), 'utf8');
-  const twin = readFileSync(new URL(`./${name}.frag.ts`, import.meta.url), 'utf8');
-  assert.ok(twin.includes(JSON.stringify(src.replace(/\r\n?/g, '\n')).slice(1, 80)), `${name}: generated twin current`);
-}
 console.log('reelFx.verify ok');

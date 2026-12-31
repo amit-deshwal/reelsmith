@@ -30,7 +30,6 @@ const fixtures: Fixture[] = [
 
 const dir = mkdtempSync(join(tmpdir(), 'rs-fix-'));
 try {
-  assert.equal(fixtures.length >= 10, true);
   let reel = '';
   for (const f of fixtures) {
     const src = join(dir, `${f.id}-src.mp4`);

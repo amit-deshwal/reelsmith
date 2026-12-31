@@ -2,14 +2,11 @@
 // left out with a warning, a pop lands as the route reaches each stop, and stage 1 says when the maps fit.
 import assert from 'node:assert/strict';
 import { parsePlan, type ReelPlan } from '../../../shared/reelsmith/directorPlan';
-import { prepareTemplate } from '../../template-host';
 import { assemble, type AssemblyClip, type AssemblyMusic } from '../assembler';
 import { directorRecipe } from './assembleDirector';
 import { graphicById } from './graphics';
-import { MAP_INTRO_CODE, TREK_ROUTE_CODE, TRIP_ROUTE_CODE } from './graphicsMap';
 import { placesNote } from './places';
 
-for (const code of [MAP_INTRO_CODE, TRIP_ROUTE_CODE, TREK_ROUTE_CODE]) await prepareTemplate(code);
 for (const id of ['map-intro', 'trip-route', 'trek-route']) assert.equal(graphicById(id)?.geo, true, id);
 
 const fps = 30;

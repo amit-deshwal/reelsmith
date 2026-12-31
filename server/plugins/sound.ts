@@ -160,8 +160,6 @@ function validateSourceRevisions(value: unknown): string[] | undefined {
   return [...new Set(value.map((revision) => revision.trim()))];
 }
 
-const validate = validateSoundRequest;
-
 function rawInput(outputFormat: string): { format: string; rate: string } | undefined {
   const [codec, rate] = outputFormat.split('_');
   if (codec === 'pcm') return { format: 's16le', rate };
@@ -280,7 +278,7 @@ export function soundGenerationPlugin(options: SoundOptions): Plugin {
         if (req.method !== 'POST') { sendJson(res, 405, { error: 'method not allowed — use POST' }); return; }
         try {
           const raw = await readJson(req);
-          const input = validate(raw);
+          const input = validateSoundRequest(raw);
           if (input.provider === 'sonilo') {
             if (!options.soniloApiKey) throw new Error('Sonilo is not configured. Set SONILO_API_KEY in .env.local or 设置面板.');
             const submitArgs = Object.fromEntries(Object.entries(raw).filter(([key]) => key !== 'operationId'));

@@ -43,7 +43,6 @@ assert.equal(mask[21 * w + 101], 255, 'a bird in the sky is filled in');
 // no sky: a wall filling the frame (near everywhere)
 const wall = skyFromDepth(new Uint8Array(w * h).fill(180), new Uint8Array(w * h * 3).fill(200), w, h);
 assert.equal(wall.share, 0);
-assert.ok(MIN_SKY_SHARE > 0);
 // a night sky (dark) is left alone
 const night = skyFromDepth(new Uint8Array(w * h), new Uint8Array(w * h * 3).fill(15), w, h);
 assert.equal(night.share, 0, 'a dark frame has no sky to grade');

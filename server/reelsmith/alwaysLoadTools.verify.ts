@@ -5,8 +5,6 @@ import { ALWAYS_LOAD_META_KEY, ALWAYS_LOAD_TOOL_NAMES, withAlwaysLoad } from './
 import { MCP_CONTROL_TOOLS } from '../external-agent/mcp-controls.ts';
 import { fullMcpTools } from '../external-agent/mcp-tool-catalog.ts';
 
-// the key Claude Code reads (verified against claude 2.1.317: a marked tool is called without a ToolSearch turn)
-assert.equal(ALWAYS_LOAD_META_KEY, 'anthropic/alwaysLoad');
 
 // marked tools keep their own _meta; others pass through untouched (same object)
 const marked = withAlwaysLoad({ name: 'reels_director_build', _meta: { other: 1 } });

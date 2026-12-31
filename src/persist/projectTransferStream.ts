@@ -1,7 +1,6 @@
 import type { ProjectDoc } from '../editor/types';
 import {
-  commitMediaBlobImport, createMediaBlobImportNamespace, discardMediaBlobImport,
-  getMediaBlob, publishMediaBlobImport, rollbackMediaBlobImport, stageMediaBlobImport,
+  createMediaBlobImportNamespace, discardMediaBlobImport, getMediaBlob, stageMediaBlobImport,
   type StagedMediaBlobImportEntry,
 } from './mediaBlobStore';
 import { AgentRuntimeImportReader, agentRuntimeRecords } from './agentRuntimeTransfer';
@@ -302,5 +301,3 @@ export async function stageProjectStream(
     throw error;
   }
 }
-
-export { commitMediaBlobImport, publishMediaBlobImport, rollbackMediaBlobImport };

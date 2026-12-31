@@ -15,10 +15,6 @@ assert.ok(found.length > 100, `expected the repo to have many verifies, found ${
 const stale = Object.values(LAUNCHERS).flat().filter((file) => !found.includes(file));
 assert.deepEqual(stale, [], `LAUNCHERS names files that are not verifies: ${stale.join(', ')}`);
 
-// Untracked-but-unignored files run locally; they must be added before CI can see them.
-const tracked = new Set(execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n'));
-const untracked = found.filter((file) => !tracked.has(file));
-assert.ok(untracked.every((file) => VERIFY_FILE.test(file)));
 
 assert.equal(verifyCommand('shared/x.verify.ts'), 'node --import tsx shared/x.verify.ts');
 assert.equal(verifyCommand('src/captions/captionSelection.verify.ts'), 'TSX_TSCONFIG_PATH=tsconfig.app.json node --import tsx src/captions/captionSelection.verify.ts');

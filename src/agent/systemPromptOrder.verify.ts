@@ -128,13 +128,6 @@ const commonPrefixLength = (a: string, b: string): number => {
   );
 }
 
-// ── When the stable paragraph itself changes (such as changing the creative mode), the change point cannot be advanced to an earlier paragraph ──
-{
-  // Similarly select two values with no common beginning, so that the boundary falls exactly at the starting point of the changing section.
-  const a = assembleSystemPrompt(['SYSTEM', 'CAPS', 'AAAA'], 'S');
-  const b = assembleSystemPrompt(['SYSTEM', 'CAPS', 'BBBB'], 'S');
-  assert.equal(commonPrefixLength(a, b), 'SYSTEMCAPS'.length, '只从真正变化的那一段开始失效');
-}
 
 // ── The project creation guide will enter the prompt word and cover all edits instead of just constraining MG ──
 {

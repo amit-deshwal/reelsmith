@@ -191,19 +191,6 @@ async function verifyOfflineTakeoverMerge(
   assert.equal(fencedRun?.leaseToken, restartedServer.lease.leaseToken);
 }
 
-async function verifyCasCannotReplaceActiveLease(fixture: LeaseFixture): Promise<void> {
-  const { projectId, runId } = fixture;
-  const canonical = await loadAgentRuntimeSidecar(projectId);
-  const active = canonical.runs.find((run) => run.runId === runId);
-  assert(active);
-  // An unauthorized replacement attempt must not disturb the active lease;
-  // the retained sidecar still shows the running run with its own token.
-  const retained = await loadAgentRuntimeSidecar(projectId);
-  const retainedRun = retained.runs.find((run) => run.runId === runId);
-  assert.equal(retainedRun?.status, 'running');
-  assert.equal(retainedRun?.leaseToken, active.leaseToken);
-}
-
 async function verifyTerminalMonotonicity(fixture: LeaseFixture): Promise<void> {
   const { projectId, runId } = fixture;
   await patchAgentRun(projectId, runId, { status: 'completed' });
@@ -230,7 +217,6 @@ async function verifyAuthoritativeLeaseFence(): Promise<void> {
   const fixture = await createLeaseRace();
   const takeover = await verifyExpiredLeaseTakeover(fixture);
   await verifyOfflineTakeoverMerge(fixture, takeover);
-  await verifyCasCannotReplaceActiveLease(fixture);
   await verifyTerminalMonotonicity(fixture);
 }
 

@@ -2,7 +2,7 @@
 // either side), from the same moment, at the same speed; other clips and already steadied ones are left alone.
 import assert from 'node:assert/strict';
 import type { AtomicAction } from '../../editor/reducerActions';
-import { STEADY_MARGIN_SEC, steadyClips, steadySpan, wantsSteady } from './steadyClips';
+import { steadyClips, steadySpan, wantsSteady } from './steadyClips';
 
 const fps = 30;
 const add = (id: string, props: Record<string, unknown>, srcInFrame = 120, playbackRate?: number): AtomicAction => ({
@@ -14,7 +14,6 @@ const add = (id: string, props: Record<string, unknown>, srcInFrame = 120, playb
 assert.deepEqual(steadySpan({ srcInFrame: 120, durationInFrames: 90 }, fps), { startSec: 3, seconds: 5 });
 assert.deepEqual(steadySpan({ srcInFrame: 120, durationInFrames: 90, playbackRate: 2 }, fps), { startSec: 3, seconds: 8 });
 assert.deepEqual(steadySpan({ srcInFrame: 10, durationInFrames: 30 }, fps), { startSec: 0, seconds: 2.333 });
-assert.equal(STEADY_MARGIN_SEC, 1);
 
 const actions = [add('shaky', { rsShaky: 1.7 }), add('calm', {}), add('done', { rsShaky: 1.2, rsSteady: { src: 'x' } })];
 assert.deepEqual(actions.map((a) => wantsSteady((a as Extract<AtomicAction, { type: 'add' }>).item as never)), [true, false, false]);

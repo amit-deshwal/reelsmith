@@ -149,17 +149,11 @@ export interface RunProgressView {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
-/** The tool's result as an object (an external result may arrive as MCP content with JSON text). */
-function resultObject(result: unknown): Record<string, unknown> | undefined {
-  if (isRecord(result)) return result;
-  return undefined;
-}
-
 /** A call that ended and did its work: a build or fix only when its result says ok (a refusal returns, it does not throw). */
 function landed(t: ToolEntry): boolean {
   if (!t.endedAt || !t.ok) return false;
   if (t.name !== 'reels_director_build' && t.name !== 'reels_director_fix') return true;
-  return resultObject(t.result)?.ok === true;
+  return (t.result as Record<string, unknown> | undefined)?.ok === true;
 }
 
 /**
@@ -178,10 +172,10 @@ export function runProgressView(p: ProjectProgress | undefined, modelTurns: read
     if (!id) continue;
     if (id === 'fix') fixes += 1;
     // the critique is done once the agent moves on from it
-    if (id !== 'build' && id !== 'critique' && done.includes('build') && tools.some((b) => b.name === 'reels_director_build' && b.startedAt < t.startedAt && resultObject(b.result)?.critique) && !done.includes('critique')) done.push('critique');
+    if (id !== 'build' && id !== 'critique' && done.includes('build') && tools.some((b) => b.name === 'reels_director_build' && b.startedAt < t.startedAt && (b.result as Record<string, unknown> | undefined)?.critique) && !done.includes('critique')) done.push('critique');
     if (landed(t) && !done.includes(id)) done.push(id);
     // the first build of a run returns its critique: once it lands, the agent is judging it
-    const shown: StageId = id === 'build' && landed(t) && resultObject(t.result)?.critique ? 'critique' : id;
+    const shown: StageId = id === 'build' && landed(t) && (t.result as Record<string, unknown> | undefined)?.critique ? 'critique' : id;
     stage = { id: shown, label: STAGE_LABEL[shown], done: [], ...(id === 'fix' ? { round: fixes } : {}) };
   }
   if (stage) stage.done = done;
