@@ -47,18 +47,3 @@ export async function executeExternalSessionRecovery(
   return dependencies.info(session);
 }
 
-export async function discardOrphanedExternalSessions(
-  sessionIds: readonly string[],
-  sessions: Map<string, ExternalEditSession>,
-  discard: (session: ExternalEditSession) => Promise<unknown>,
-): Promise<void> {
-  for (const sessionId of sessionIds) {
-    const session = sessions.get(sessionId);
-    if (!session || !EXTERNAL_ACTIVE_STATUSES.has(session.status)) continue;
-    try {
-      await discard(session);
-    } catch {
-      // Best-effort: a disconnected transport must not wedge begin_edit_session.
-    }
-  }
-}

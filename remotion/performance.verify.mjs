@@ -9,7 +9,6 @@ import {
   resolveH264VideoBitrate,
   resolveOffthreadVideoThreads,
   resolveRenderConcurrency,
-  withHardwareEncoderFallback,
   withEncoderProfileFallback,
 } from './performance.mjs';
 
@@ -129,36 +128,6 @@ assert.deepEqual(
   );
   assert.equal(attempts, 1);
 }
-
-{
-  const attempts = [];
-  let cleaned = 0;
-  const result = await withHardwareEncoderFallback({
-    render: async (options) => {
-      attempts.push(options);
-      if (attempts.length === 1) throw new Error('No NVENC capable devices found');
-      return 'ok';
-    },
-    hardwareOptions: { hardwareAcceleration: 'required', videoBitrate: '10000k' },
-    softwareOptions: { hardwareAcceleration: 'disable', videoBitrate: null },
-    cleanup: async () => { cleaned += 1; },
-  });
-  assert.equal(result, 'ok');
-  assert.equal(cleaned, 1);
-  assert.deepEqual(attempts, [
-    { hardwareAcceleration: 'required', videoBitrate: '10000k' },
-    { hardwareAcceleration: 'disable', videoBitrate: null },
-  ]);
-}
-
-await assert.rejects(
-  withHardwareEncoderFallback({
-    render: async () => { throw new Error('asset returned HTTP 404'); },
-    hardwareOptions: { hardwareAcceleration: 'required' },
-    softwareOptions: { hardwareAcceleration: 'disable' },
-  }),
-  /HTTP 404/,
-);
 
 console.log('remotion performance verification passed');
 

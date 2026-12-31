@@ -41,7 +41,6 @@ import {
 interface ExternalCallRuntime {
   execute: ExternalBridgeRuntime['execute'];
   binding?: ExternalBridgeRuntime['binding'];
-  discardOwnerSessions?: (sessionIds: string[]) => Promise<void>;
 }
 
 export type ExternalResultSender = (
@@ -179,7 +178,6 @@ async function pollEditor(
 async function pollCancellations(
   projectId: string,
   editorInstanceId: string,
-  runtime: ExternalCallRuntime,
   cancellations: ExternalCallCancellationRegistry,
   registrationCapability: string,
   signal: AbortSignal,
@@ -193,10 +191,6 @@ async function pollCancellations(
     if (response.status === 204) continue;
     if (!response.ok) throw new EditorBridgeRequestError('cancellation poll', response.status);
     const cancellation = parseCancellation(await response.json());
-    if (cancellation.ownerGone?.length) {
-      await runtime.discardOwnerSessions?.(cancellation.ownerGone);
-      continue;
-    }
     cancellations.cancel(cancellation.id, cancellation.message);
   }
 }
@@ -215,7 +209,6 @@ async function pollRegisteredBridge(
     pollCancellations(
       projectId,
       editorInstanceId,
-      runtime,
       cancellations,
       ownership.registrationCapability,
       signal,

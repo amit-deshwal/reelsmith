@@ -336,7 +336,7 @@ const cardsFinale: MoveDef = {
   build: (ctx) => {
     const clock = finaleClock((ctx.end - ctx.start) / ctx.fps);
     const cover = ctx.previous?.bandCover ?? 0;
-    const windows = finaleWindows(ctx.W, ctx.H, 0, () => cover, 'subject').map((w) => ({ ...w, from: clock(w.from), to: clock(w.to), keys: w.keys.map((key) => ({ ...key, t: clock(key.t) })) }));
+    const windows = finaleWindows(ctx.W, ctx.H, 0, () => cover).map((w) => ({ ...w, from: clock(w.from), to: clock(w.to), keys: w.keys.map((key) => ({ ...key, t: clock(key.t) })) }));
     const sources = Object.fromEntries(FINALE_ROLES.map((role, i) => {
       const from = role.startsWith('grid') ? FINALE_GRID_FROM_SEC : 0;
       return [role, source(ctx, ctx.clips[i % ctx.clips.length]!, clock(from + FINALE_NEEDS_SEC[role]) - clock(from), clock(from))];

@@ -246,20 +246,3 @@ export async function withEncoderProfileFallback({
   }
 }
 
-/** Backward-compatible fallback helper for Remotion's native hardware mode. */
-export async function withHardwareEncoderFallback({
-  render,
-  hardwareOptions,
-  softwareOptions,
-  cleanup = async () => {},
-  onFallback = () => {},
-}) {
-  try {
-    return await render(hardwareOptions);
-  } catch (error) {
-    if (hardwareOptions.hardwareAcceleration === 'disable' || !isHardwareEncoderFailure(error)) throw error;
-    await cleanup();
-    onFallback(error);
-    return render(softwareOptions);
-  }
-}

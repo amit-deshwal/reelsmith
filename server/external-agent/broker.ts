@@ -47,8 +47,6 @@ export interface ExternalEditorCancellation {
   id: string;
   outcome: Exclude<ExternalCallTerminalOutcome, 'applied'>;
   message: string;
-  /** Legacy field accepted by older editors. New brokers preserve orphaned drafts for recovery. */
-  ownerGone?: string[];
 }
 
 /** Total time a single editor long-poll waits for an incoming call. */

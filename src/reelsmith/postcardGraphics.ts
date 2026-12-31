@@ -114,12 +114,6 @@ export function stripWindows(W: number, H: number, at: readonly number[], until:
 // ---- the finale ----------------------------------------------------------------------------------------------------
 
 export type FinaleRole = 'middle' | 'top' | 'closer' | 'grid1' | 'grid2' | 'grid3';
-/**
- * How the finale frames its clips. 'crop': every window crops one full-frame picture (made for 16:9 postcards).
- * 'subject': every window shows its clip scaled to cover it and centred on the person; on a 9:16 reel a grid tile is a
- * third of the width, and a crop of the full frame there was a torso, half a face or sky.
- */
-export type FinaleFit = 'crop' | 'subject';
 export const FINALE_ROLES: readonly FinaleRole[] = ['middle', 'top', 'closer', 'grid1', 'grid2', 'grid3'];
 
 /** Finale beats in graphic seconds (the graphic starts at 13.3 s of the film). */
@@ -140,9 +134,9 @@ export const FINALE_NEEDS_SEC: Record<FinaleRole, number> = { middle: 3.7, top: 
  * 3 x 2 grid whose pictures swap; the top-right window grows into a panorama while the rest fade; the panorama shuts
  * into a thin line. `bandCover(s)` is the fraction of the height each band bar covers at film second s.
  */
-export function finaleWindows(W: number, H: number, startSec: number, bandCover: (s: number) => number, fit: FinaleFit = 'crop'): GraphicWindow[] {
+export function finaleWindows(W: number, H: number, startSec: number, bandCover: (s: number) => number): GraphicWindow[] {
   const F = FINALE;
-  const cover = fit === 'subject' ? 'window' : 'frame';
+  const cover = 'window';
   const margin = W * 0.025;
   const gap = W * 0.007;
   const cw = (W - 2 * margin - 2 * gap) / 3;
@@ -185,16 +179,12 @@ export function finaleWindows(W: number, H: number, startSec: number, bandCover:
     [['middle', F.grid, S.top1a], ['grid2', S.top1a, S.top1b], ['grid3', S.top1b, F.pano[1]]],
     [['closer', F.grid, F.pano[0]]],
   ];
-  // 'subject': each bottom window trades pictures with a top one at the same moment, so no clip is ever on screen twice
+  // each bottom window trades pictures with a top one at the same moment, so no clip is ever on screen twice
   // (with six clips in six windows, every one-way swap repeated one; framed on the person, the repeat stood next to itself)
-  const bottomSchedule: Array<Array<[FinaleRole, number, number]>> = fit === 'subject' ? [
+  const bottomSchedule: Array<Array<[FinaleRole, number, number]>> = [
     [['grid3', F.grid, S.top1b], ['grid2', S.top1b, F.pano[1]]],
     [['grid1', F.grid, S.top0], ['top', S.top0, F.pano[1]]],
     [['grid2', F.grid, S.top1a], ['middle', S.top1a, F.pano[1]]],
-  ] : [
-    [['grid3', F.grid, S.bottom0], ['top', S.bottom0, F.pano[1]]],
-    [['grid1', F.grid, S.bottom1], ['grid2', S.bottom1, F.pano[1]]],
-    [['grid2', F.grid, S.bottom2], ['grid1', S.bottom2, F.pano[1]]],
   ];
   const fade = (r: Rect): WindowKey[] => [{ t: F.fadeOthers[0], win: r }, { t: F.fadeOthers[1], win: r, opacity: 0 }];
   [0, 1, 2].forEach((i) => {

@@ -26,7 +26,7 @@ import { formatToolApprovalDetails, type ApprovalDetail } from './approval-detai
 import { redactTextForAgentRuntime } from './runtime-artifact';
 import { effectiveToolInvocationArgs } from './execution-policy';
 import { executeExternalGlobalReadTool } from './external-global-read';
-import { discardOrphanedExternalSessions, executeExternalSessionRecovery } from './external-session-recovery';
+import { executeExternalSessionRecovery } from './external-session-recovery';
 export interface ExternalProposalSnapshot { proposal: Proposal | null; stale: boolean }
 /** Confirmation request for a real-project tool (generation/export/import/…)
  * issued from an external session; the user decides in the OpenChatCut UI. */
@@ -288,13 +288,6 @@ export class ExternalBridgeRuntime {
     }
     if (!indexUpdated) warning = warning ? `${warning} ${EXTERNAL_PROJECT_INDEX_WARNING}` : EXTERNAL_PROJECT_INDEX_WARNING;
     if (warning) this.sessionWarnings.set(session.id, warning);
-  }
-
-  /** Discard the edit sessions orphaned by a disconnected MCP transport. */
-  discardOwnerSessions(sessionIds: readonly string[]): Promise<void> {
-    return discardOrphanedExternalSessions(
-      sessionIds, this.sessions, (session) => this.discard(session),
-    );
   }
 
   async reject(): Promise<void> {
