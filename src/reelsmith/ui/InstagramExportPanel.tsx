@@ -10,6 +10,14 @@ const NAMES: Record<string, string> = {
   V5: 'Decodes without errors', V6: 'Loudness -14 LUFS, peak -1 dBTP', V7: 'No unintended black frames', V8: 'Export matches the preview', V9: 'File size and bitrate', V10: 'No frozen or stuttering picture', V11: "Plays on Apple's player (QuickTime, iPhone)",
 };
 
+const OPTIONS = [
+  ['silent', 'No music (I will add Instagram audio later)'],
+  ['srt', 'Also save the captions as an .srt file next to the video'],
+  ['sheet', 'Also save a contact sheet of the export (.sheet.jpg)'],
+  ['cover', 'Also save a cover image for Instagram (.cover.jpg)'],
+  ['post', 'Also save a caption, hashtags and alt text for the post (.post.txt)'],
+] as const;
+
 export function InstagramExportPanel({ state }: { state: TimelineState }) {
   const [pref, setPref] = useState(loadInstagramPreference);
   const report = useSyncExternalStore(instagramReportStore.subscribe, instagramReportStore.get, instagramReportStore.get);
@@ -28,36 +36,12 @@ export function InstagramExportPanel({ state }: { state: TimelineState }) {
           ? `${shape} (${state.width}×${state.height}), H.264 High, AAC 48 kHz, -14 LUFS, faststart. Checked after rendering; fixed with a safe re-encode only if needed. Change the shape with the ratio control on the timeline.`
           : `The canvas is ${state.width}×${state.height}, which is not one of the supported shapes (9:16, 3:4, 4:5, 1:1, 16:9, 4:3), so this step is skipped.`}
       </span>
-      {pref.enabled && (
-        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}>
-          <input type="checkbox" checked={pref.silent} onChange={(e) => update({ ...pref, silent: e.target.checked })} />
-          No music (I will add Instagram audio later)
+      {pref.enabled && OPTIONS.map(([key, label]) => (
+        <label key={key} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}>
+          <input type="checkbox" checked={pref[key]} onChange={(e) => update({ ...pref, [key]: e.target.checked })} />
+          {label}
         </label>
-      )}
-      {pref.enabled && (
-        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}>
-          <input type="checkbox" checked={pref.srt} onChange={(e) => update({ ...pref, srt: e.target.checked })} />
-          Also save the captions as an .srt file next to the video
-        </label>
-      )}
-      {pref.enabled && (
-        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}>
-          <input type="checkbox" checked={pref.sheet} onChange={(e) => update({ ...pref, sheet: e.target.checked })} />
-          Also save a contact sheet of the export (.sheet.jpg)
-        </label>
-      )}
-      {pref.enabled && (
-        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}>
-          <input type="checkbox" checked={pref.cover} onChange={(e) => update({ ...pref, cover: e.target.checked })} />
-          Also save a cover image for Instagram (.cover.jpg)
-        </label>
-      )}
-      {pref.enabled && (
-        <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}>
-          <input type="checkbox" checked={pref.post} onChange={(e) => update({ ...pref, post: e.target.checked })} />
-          Also save a caption, hashtags and alt text for the post (.post.txt)
-        </label>
-      )}
+      ))}
       {pref.enabled && !pref.silent && (
         <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}>
           <input type="checkbox" checked={pref.noSound} onChange={(e) => update({ ...pref, noSound: e.target.checked })} />

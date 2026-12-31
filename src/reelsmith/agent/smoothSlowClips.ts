@@ -10,6 +10,7 @@ import type { RelinkableTimelineItem } from '../../editor/reducerTimelineHelpers
 import type { TimelineItem } from '../../editor/types';
 import { isSlowMotion } from '../../../shared/reelsmith/smoothSlow';
 import type { AnalyzeApi } from '../runRecipe';
+import { forwardsOf } from '../clipOps';
 
 type Add = Extract<AtomicAction, { type: 'add' }>;
 
@@ -51,12 +52,8 @@ export function motionBlurStrength(amount: number | undefined): number {
  * `motionBlur`: the copy carries the blur, so the motion-blur effect comes off and its amount is remembered.
  */
 export function smoothedItem<T extends TimelineItem>(item: T, copy: SmoothedSource, motionBlur?: number): T {
-  const { sourceAssetId, sourceContentHash, originalFilePath, sourceSize, sourceModifiedAt, playbackRate, ...rest } = item as T & RelinkableTimelineItem;
-  const from: SmoothedFrom = {
-    src: item.src!, srcInFrame: item.srcInFrame, playbackRate: playbackRate ?? 1, width: item.width, height: item.height,
-    ...(sourceAssetId ? { assetId: sourceAssetId } : {}), sourceRevision: item.sourceRevision, sourceContentHash, sourceSize, sourceModifiedAt,
-    sourceFilename: item.sourceFilename, originalFilePath, ...(motionBlur !== undefined ? { motionBlur } : {}),
-  };
+  const { sourceAssetId: _asset, sourceContentHash: _hash, originalFilePath: _path, sourceSize: _size, sourceModifiedAt: _modified, playbackRate, ...rest } = item as T & RelinkableTimelineItem;
+  const from: SmoothedFrom = { ...forwardsOf(item), playbackRate: playbackRate ?? 1, ...(motionBlur !== undefined ? { motionBlur } : {}) };
   const effects = motionBlur !== undefined ? rest.effects?.filter((e) => e.assetId !== MOTION_BLUR_FX) : rest.effects;
   return {
     ...rest, src: copy.src, srcInFrame: 0, width: copy.width, height: copy.height,

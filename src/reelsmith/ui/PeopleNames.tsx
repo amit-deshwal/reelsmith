@@ -5,12 +5,8 @@
 import { useCallback, useState } from 'react';
 import type { MediaAsset } from '../../editor/types';
 import { theme } from '../../theme';
+import { button, small } from './panelStyles';
 import { peopleApi, type FoundPerson, type PeopleApi } from './peopleApi';
-
-const small: React.CSSProperties = { fontSize: 11.5, color: theme.textDim };
-const button: React.CSSProperties = {
-  background: 'transparent', color: theme.textDim, border: `0.5px solid ${theme.border}`, borderRadius: 4, padding: '1px 6px', fontSize: 11, cursor: 'pointer',
-};
 
 export function PeopleNames({ assets, api = peopleApi }: { assets: MediaAsset[]; api?: PeopleApi }) {
   const [people, setPeople] = useState<FoundPerson[] | null>(null);

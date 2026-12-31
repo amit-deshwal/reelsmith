@@ -5,11 +5,7 @@ import { analyzeApi } from '../analyzeApi';
 import type { AnalyzeApi } from '../runRecipe';
 import type { TasteRule } from '../../../shared/reelsmith/taste';
 import { theme } from '../../theme';
-
-const small: React.CSSProperties = { fontSize: 11.5, color: theme.textDim };
-const button: React.CSSProperties = {
-  background: 'transparent', color: theme.textDim, border: `0.5px solid ${theme.border}`, borderRadius: 4, padding: '1px 6px', fontSize: 11, cursor: 'pointer',
-};
+import { button, small } from './panelStyles';
 
 export function TasteRules({ api = analyzeApi }: { api?: Pick<AnalyzeApi, 'taste'> }) {
   const [rules, setRules] = useState<TasteRule[] | null>(null);

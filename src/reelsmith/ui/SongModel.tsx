@@ -5,11 +5,7 @@ import { analyzeApi } from '../analyzeApi';
 import type { AnalyzeApi } from '../runRecipe';
 import { songModelLine, type SongModelStatus } from '../../../shared/reelsmith/songStructure';
 import { theme } from '../../theme';
-
-const small: React.CSSProperties = { fontSize: 11.5, color: theme.textDim };
-const button: React.CSSProperties = {
-  background: 'transparent', color: theme.textDim, border: `0.5px solid ${theme.border}`, borderRadius: 4, padding: '1px 6px', fontSize: 11, cursor: 'pointer',
-};
+import { button, small } from './panelStyles';
 
 export function SongModel({ api = analyzeApi, pollMs = 3000 }: { api?: Pick<AnalyzeApi, 'songModel'>; pollMs?: number }) {
   const [status, setStatus] = useState<SongModelStatus | null>(null);

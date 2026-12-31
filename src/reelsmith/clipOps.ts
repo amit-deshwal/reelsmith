@@ -67,7 +67,7 @@ export function reverseSpanOf(item: Pick<TimelineItem, 'srcInFrame' | 'durationI
  * Play the clip backwards: relink it to the reversed copy of its span (from frame 0 of that copy, since the copy is
  * exactly the span) and remember the forwards source. Place, speed, look, effects and keyframes stay; one undo step.
  */
-function forwardsOf(clip: TimelineItem): ReversedFrom {
+export function forwardsOf(clip: TimelineItem): ReversedFrom {
   const item = clip as RelinkableTimelineItem;
   return {
     src: item.src!, srcInFrame: item.srcInFrame, width: item.width, height: item.height, ...(item.sourceAssetId ? { assetId: item.sourceAssetId } : {}),
