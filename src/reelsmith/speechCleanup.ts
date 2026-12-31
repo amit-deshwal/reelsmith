@@ -127,22 +127,6 @@ export function speechCuts(words: readonly TranscriptWord[], deleted: ReadonlySe
   return merged.map((p) => ({ srcInFrame: p.from, srcFrames: p.to - p.from }));
 }
 
-/** Where each kept word lands once the clip is cut into `cuts` laid back to back from frame 0 (frames, rate 1). */
-export function placeWords(words: readonly TranscriptWord[], deleted: ReadonlySet<number>, cuts: readonly SpeechCut[], fps: number): Array<{ index: number; text: string; startFrame: number; endFrame: number }> {
-  const out: Array<{ index: number; text: string; startFrame: number; endFrame: number }> = [];
-  let offset = 0;
-  const starts = cuts.map((c) => { const at = offset; offset += c.srcFrames; return at; });
-  words.forEach((w, index) => {
-    if (deleted.has(index)) return;
-    const s = msToFrame(w.start, fps), e = msToFrame(w.end, fps);
-    const k = cuts.findIndex((c) => c.srcInFrame <= s && s < c.srcInFrame + c.srcFrames);
-    if (k < 0) return;
-    const c = cuts[k]!;
-    out.push({ index, text: w.text, startFrame: starts[k]! + s - c.srcInFrame, endFrame: starts[k]! + Math.min(e, c.srcInFrame + c.srcFrames) - c.srcInFrame });
-  });
-  return out;
-}
-
 /** The clip's source window in source frames at the project rate. */
 export function sourceWindow(item: Pick<TimelineItem, 'srcInFrame' | 'durationInFrames' | 'playbackRate'>): { srcInFrame: number; srcFrames: number } {
   return { srcInFrame: item.srcInFrame ?? 0, srcFrames: item.durationInFrames * (item.playbackRate ?? 1) };

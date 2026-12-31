@@ -7,7 +7,7 @@ import type { ReelPlan } from '../../shared/reelsmith/directorPlan';
 import type { Recipe } from '../../shared/reelsmith/recipe';
 import type { AtomicAction, BatchAction } from '../editor/reducerActions';
 import type { MediaAsset } from '../editor/types';
-import { assemble, type AssembleInput, type AssembleResult, type AssemblyClip, type AssemblyMusic, type RecipeRunRecord } from './assembler';
+import { assemble, type AssembleInput, type AssembleResult, type AssemblyClip, type AssemblyMusic } from './assembler';
 import type { AssemblyVoiceover } from './assembler/types';
 import { toAssemblyClips, type ClipFeatures } from './assembler/scoring';
 import type { ClipShotTags } from './shotTags';
@@ -45,8 +45,6 @@ export interface AnalyzeApi {
   geoGraphic?(req: { graphic: string; clips: MediaAsset[]; width: number; height: number; tiles?: string; gpx?: string; follow?: string; at?: number }): Promise<{ props: Record<string, unknown>; notes: string[] } | { error: string }>;
   /** RS-1284: where the clips were filmed, in short (null when none has GPS) */
   places?(assets: MediaAsset[]): Promise<PlacesSummary | null>;
-  /** 2x enhanced copy of a small photo (null when enhancement is not installed or fails); the original is left alone */
-  upscale?(asset: MediaAsset): Promise<{ src: string; width: number; height: number } | null>;
   musicGrid(asset: MediaAsset): Promise<Omit<AssemblyMusic, 'assetId' | 'name' | 'src'> | null>;
   /** A still image of one moment of a video, saved as a new upload (freeze frames); null when it cannot be read */
   stillFrame?(asset: Pick<MediaAsset, 'src'>, atSec: number): Promise<{ src: string; width: number; height: number } | null>;
@@ -128,8 +126,6 @@ export interface RunOutcome {
   /** batch to dispatch, with canvas set and (optionally) the timeline cleared */
   action: BatchAction | null;
   messages: string[];
-  /** what to save with the project (RS-108) */
-  run: RecipeRunRecord;
   /** director@1: the plan that was built */
   plan?: ReelPlan;
 }
@@ -144,11 +140,6 @@ const ANALYSIS_CONCURRENCY = 3;
 const timelineKind = (a: MediaAsset): 'video' | 'image' | null => (a.kind === 'video' ? 'video' : a.kind === 'image' ? 'image' : null);
 
 /** Analyse the chosen media and build the assembler input (no timeline changes). */
-/** Recipe param (boolean): enhance photos that would be enlarged a lot (2x, slower). */
-export const ENHANCE_PHOTOS_PARAM = 'enhanceSmallPhotos';
-export const ENHANCE_ABOVE = 1.4;
-export const coverEnlargement = (w: number, h: number, canvas: { width: number; height: number }) => (w > 0 && h > 0 ? Math.max(canvas.width / w, canvas.height / h) : 0);
-
 export async function prepareAssembly(api: AnalyzeApi, o: RunOptions): Promise<Prepared> {
   const recipe: Recipe = { ...o.recipe, canvas: { ...o.recipe.canvas, fps: { num: o.fps, den: 1 } } };
   const byId = new Map(o.assets.map((a) => [a.id, a]));
@@ -212,17 +203,6 @@ export async function prepareAssembly(api: AnalyzeApi, o: RunOptions): Promise<P
   }
   const scored = toAssemblyClips(base.map(({ input: _i, ...rest }) => rest), features, minShot, undefined, recipe.canvas.width / recipe.canvas.height);
   // optional: enhance photos that would be enlarged a lot, so they stay full-bleed and sharper instead of soft or blurred-fit
-  if (o.values.params[ENHANCE_PHOTOS_PARAM] === true && api.upscale) {
-    let enhanced = 0;
-    for (let i = 0; i < scored.length; i += 1) {
-      const c = scored[i]!;
-      if (c.kind !== 'image' || coverEnlargement(c.width ?? 0, c.height ?? 0, recipe.canvas) <= ENHANCE_ABOVE) continue;
-      o.onProgress?.(`Enhancing small photos ${enhanced + 1}`);
-      const up = await api.upscale(byId.get(c.baseAssetId ?? c.assetId)!).catch(() => null);
-      if (up) { scored[i] = { ...c, src: up.src, width: up.width, height: up.height }; enhanced += 1; }
-    }
-    if (enhanced) messages.push(`Enhanced ${enhanced} small photo${enhanced === 1 ? '' : 's'} 2x (copies; your originals are unchanged).`);
-  }
   // clips without features keep a neutral score so they are still usable
   const clips = scored.map((c) => {
     const t = tags.get(c.assetId);
@@ -257,12 +237,6 @@ export async function prepareAssembly(api: AnalyzeApi, o: RunOptions): Promise<P
       ...(o.voiceover ? { voiceover: o.voiceover } : {}),
     },
   };
-}
-
-/** The saved run: the assembler's record plus which assets went into which input. */
-export function runRecord(result: AssembleResult, values: SetupValues): RecipeRunRecord {
-  const media = Object.fromEntries(Object.entries(values.media).map(([k, v]) => [k, v.map((m) => m.assetId)]));
-  return { ...result.run, media };
 }
 
 /** Put the song's beat grid on the music clip so snapping (RS-403) works without re-analysis. */
@@ -407,8 +381,7 @@ export async function runRecipe(api: AnalyzeApi, o: RunOptions): Promise<RunOutc
   o.onProgress?.('Assembling');
   const result = assemble(input);
   messages.push(...result.report.warnings);
-  const run = runRecord(result, o.values);
-  if (!result.action) return { result, action: null, messages, run };
+  if (!result.action) return { result, action: null, messages };
 
   const prefix: AtomicAction[] = [
     ...(o.replaceTimeline ? [{ type: 'clear' } as AtomicAction] : []),
@@ -417,7 +390,7 @@ export async function runRecipe(api: AnalyzeApi, o: RunOptions): Promise<RunOutc
     { type: 'setCanvas', width: input.recipe.canvas.width, height: input.recipe.canvas.height, fit: 'contain' } as AtomicAction,
   ];
   return {
-    result, messages, run, ...(input.plan ? { plan: input.plan } : {}),
+    result, messages, ...(input.plan ? { plan: input.plan } : {}),
     action: { type: 'batch', label: result.action.label, actions: [...prefix, ...withFrontCutouts(withRecipeLook(withTitleClear(withCropFocus(withBeatGrid(result.action.actions, input.music), [...input.clips, ...(input.broll ?? [])], input.recipe.canvas, mismatchFitOf(o.values.params), messages, input.recipe.canvas.fps.num / input.recipe.canvas.fps.den), [...input.clips, ...(input.broll ?? [])], input.recipe.canvas), input.recipe))] },
   };
 }

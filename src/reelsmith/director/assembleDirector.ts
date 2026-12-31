@@ -51,8 +51,7 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
   const fps = fpsOf(recipe);
   const W = recipe.canvas.width, H = recipe.canvas.height;
   const warnings: string[] = [];
-  const run = { recipeId: recipe.id, recipeVersion: recipe.version, assembler: recipe.assembler.strategy, seed, params: input.params, texts: input.texts, assetIds: input.clips.map((c) => c.assetId).sort() };
-  const fail = (msg: string): AssembleResult => ({ action: null, run, report: { shots: 0, usedAssetIds: [], musicStartSec: 0, totalFrames: 0, warnings: [...warnings, msg] } });
+  const fail = (msg: string): AssembleResult => ({ action: null, report: { shots: 0, usedAssetIds: [], musicStartSec: 0, totalFrames: 0, warnings: [...warnings, msg] } });
   if (!plan) return fail('director@1 needs a plan');
 
   // 1. moves, params, texts and lengths
@@ -479,7 +478,7 @@ export function assembleDirector(input: AssembleInput): AssembleResult {
   const unusedClips = input.clips.filter((c) => !usedIds.has(c.baseAssetId ?? c.assetId)).length;
   if (unusedClips) warnings.push(`${unusedClips} clip${unusedClips === 1 ? ' was' : 's were'} not used.`);
   return {
-    action: { type: 'batch', actions: plan.tone ? applyMotionRules(actions, plan.tone, fps) : actions, label: 'Director: build reel' }, run,
+    action: { type: 'batch', actions: plan.tone ? applyMotionRules(actions, plan.tone, fps) : actions, label: 'Director: build reel' },
     report: { shots: shotsCount, usedAssetIds: [...usedIds], musicStartSec: startSec, totalFrames: total, warnings, sectionClips: Array.from({ length: resolved.length }, (_, k) => sectionClips[k] ?? []), sectionMoments: Array.from({ length: resolved.length }, (_, k) => sectionMoments[k] ?? []), momentUse, shotSec, ...(eyeJumps.length ? { eyeJumps } : {}), ...(flips.length ? { flips } : {}), ...(voices.length ? { voices } : {}), ...(heard.length ? { heard } : {}), ...(musicHeard.length ? { musicHeard } : {}), ...(lineEntries.length ? { lineEntries } : {}), ...(actionFits.length ? { actionFits } : {}), ...(flowOrders.length ? { flowOrders } : {}) },
   };
 }

@@ -4,7 +4,6 @@
 //   POST /api/reelsmith/instagram-finalize { src, presetId } -> validation report; re-encodes in place when needed
 //   POST /api/reelsmith/export-parity  { src, state } -> V8 check: 5 editor stills vs the same frames of the exported file
 //   POST /api/reelsmith/selection-sheet { items: [{ src, kind, atSec, label }] } -> numbered contact sheets for agent shot selection
-//   POST /api/reelsmith/upscale        { src, width, height } -> 2x enhanced copy of a small photo (`{ available:false }` when not installed)
 //   POST /api/reelsmith/still-frame    { src, atSec } -> a still of that moment saved next to the video (freeze frames)
 //   POST /api/reelsmith/frame-jpeg     { src, atSec } -> that frame at full size as base64 JPEG (the export's cover)
 //   POST /api/reelsmith/frame-scores   { src, times } -> { scores } of those frames as a cover (sharp subject, calm band)
@@ -43,7 +42,6 @@ import { extractClipFeatures, extractReferenceCuts, speechShareOf } from './clip
 import { contentKey, keptByContent, readFeatures, writeFeatures } from './featureDiskCache.ts';
 import { readFrameRate } from './mediaFps.ts';
 import { finalizeForInstagram } from './instagramFinalize.ts';
-import { upscaleAvailable, upscalePhoto } from './upscale.ts';
 import { extractStill, frameJpeg } from './stillFrame.ts';
 import { frameScores } from './frameScore.ts';
 import { reverseSpan } from './reverseClip.ts';
@@ -317,15 +315,6 @@ export function reelsmithAnalyzePlugin(): Plugin {
         const r = await personMatteFor(file, fromSec, toSec, rate, uploadDir(), uploadNameOfSource(String(body.src))!);
         if ('error' in r) return { available: false, reason: r.error };
         return { available: true, src: `/media/uploads/${encodeURIComponent(r.name)}`, rate: r.meta.rate, made: r.made.length, ms: r.ms };
-      });
-      route('/api/reelsmith/upscale', async (body) => {
-        if (!upscaleAvailable()) return { available: false };
-        const file = localFile(body.src);
-        if (typeof file !== 'string') throw new Error(file.error);
-        const width = Number(body.width); const height = Number(body.height);
-        if (!(width > 0 && height > 0)) throw new Error('width and height are required');
-        const r = await upscalePhoto(file, { width, height }, uploadDir(), uploadNameOfSource(String(body.src))!);
-        return { available: true, src: `/media/uploads/${encodeURIComponent(r.name)}`, width: r.width, height: r.height, cached: r.cached };
       });
       route('/api/reelsmith/no-sound-copy', async (body) => {
         const file = localFile(body.src);

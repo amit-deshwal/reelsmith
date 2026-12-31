@@ -35,7 +35,6 @@ for (const ratio of ['9:16', '4:5', '1:1', '16:9'] as const) {
   if (!out.action) assert.fail(`${ratio}: did not assemble (${out.messages.join('; ')} ${out.result.report.warnings.join('; ')})`);
   const canvas = out.action.actions.find((a) => a.type === 'setCanvas') as { width: number; height: number };
   assert.deepEqual([canvas.width, canvas.height], [RATIO_SIZES[ratio].width, RATIO_SIZES[ratio].height], `${ratio}: canvas`);
-  assert.equal(out.run.ratio, ratio, `${ratio}: the run remembers its shape`);
   for (const a of out.action.actions) {
     if (a.type !== 'add' || a.item.kind !== 'text') continue;
     assert.ok((a.item as { width: number }).width <= RATIO_SIZES[ratio].width, `${ratio}: text box ${a.item.name} fits the canvas width`);

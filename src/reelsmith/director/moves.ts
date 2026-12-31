@@ -471,7 +471,6 @@ const compare: MoveDef = {
 
 export const MOVES: readonly MoveDef[] = [cut, flashCuts, zoomPunch, hold, speedRamp, ...CREATOR_MOVES, worldSwap, photoDrift, photoParallax, photoStack, filmStrip, split, pictureInPicture, breakIn, compare, stripsReveal, postcardBand, cardsFinale, black];
 export const moveById = (id: string) => MOVES.find((m) => m.id === id);
-export const ALL_STRIP_TIMES = STRIP_AT;
 
 // ---- text styles ---------------------------------------------------------------------------------------------------------
 
