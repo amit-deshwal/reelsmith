@@ -32,6 +32,13 @@ export function isSafeUploadName(name: string): boolean {
   return true;
 }
 
+/** The file name of a `/media/uploads/<name>` src, or null for anything else or an unsafe name. */
+export function uploadNameFromSrc(src: string): string | null {
+  const clean = decodeURIComponent((src.split('?')[0] ?? '').trim());
+  const name = /^\/media\/uploads\/([^/]+)$/.exec(clean)?.[1];
+  return name !== undefined && isSafeUploadName(name) ? name : null;
+}
+
 /** Safe upload name addressed by a `/media/uploads/<name>` source (query/hash dropped, %-decoded); null otherwise. */
 export function uploadNameOfSource(source: string): string | null {
   const rawPathname = source.split(/[?#]/, 1)[0] ?? '';

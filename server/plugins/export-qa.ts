@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { isSafeUploadName, resolveUploadFile } from '../media-dir.ts';
+import { resolveUploadFile, uploadNameFromSrc } from '../media-dir.ts';
 import { ffmpegBin, ffprobeBin } from '../media-binaries.ts';
 import { formatTimeLabel, tileContactSheet } from '../frame-grid.ts';
 import {
@@ -66,13 +66,6 @@ function readJson(req: IncomingMessage): Promise<unknown> {
     });
     req.on('error', reject);
   });
-}
-
-function uploadNameFromSrc(src: string): string | null {
-  const clean = decodeURIComponent((src.split('?')[0] ?? '').trim());
-  const match = clean.match(/^\/media\/uploads\/([^/]+)$/);
-  if (!match) return null;
-  return isSafeUploadName(match[1]) ? match[1] : null;
 }
 
 function runProcess(command: string, args: string[], timeoutMs = PROCESS_TIMEOUT_MS): Promise<ProcessResult> {

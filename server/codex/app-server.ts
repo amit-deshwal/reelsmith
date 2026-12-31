@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { CodexLoginMode } from '../../shared/codex-agent.ts';
 import { codexCommand } from './command.ts';
+import { pickEnv } from '../child-env.ts';
 
 const INITIALIZE_TIMEOUT_MS = 10_000;
 const MAX_REQUEST_TIMEOUT_MS = 60_000;
@@ -125,12 +126,7 @@ function record(value: unknown): Record<string, unknown> | null {
 }
 
 function childEnvironment(): NodeJS.ProcessEnv {
-  const environment: NodeJS.ProcessEnv = { CODEX_HOME };
-  for (const name of CHILD_ENV_NAMES) {
-    const value = process.env[name];
-    if (value !== undefined) environment[name] = value;
-  }
-  return environment;
+  return { CODEX_HOME, ...pickEnv(CHILD_ENV_NAMES) };
 }
 
 function safeTimeout(value: number | undefined): number {

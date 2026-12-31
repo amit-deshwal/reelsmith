@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, rename, unlink, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
-import { ffmpegBin, ffprobeBin } from '../media-binaries.ts';
+import { ffmpegBin, probeDuration } from '../media-binaries.ts';
 import { uploadDir } from '../media-dir.ts';
 import { fetchGeneratedResult } from './result-download.ts';
 
@@ -47,20 +47,6 @@ async function pitchShift(file: string, semitones: number, sampleRate: number): 
   await rename(output, file);
 }
 
-function probeDuration(file: string): Promise<number> {
-  return new Promise((resolvePromise, reject) => {
-    const child = spawn(ffprobeBin(), ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file]);
-    let output = '';
-    child.stdout.on('data', (data) => { output += String(data); });
-    child.on('error', reject);
-    child.on('close', (code) => {
-      const duration = Number(output.trim());
-      if (code === 0 && Number.isFinite(duration) && duration > 0) resolvePromise(duration);
-      else reject(new Error('unable to probe generated audio'));
-    });
-  });
-}
-
 function extension(codec: string): string {
   if (codec === 'pcmu_wav' || codec === 'wav') return 'wav';
   if (codec === 'flac') return 'flac';
@@ -80,7 +66,7 @@ export async function saveVoiceAudio(bytes: Buffer, codec: string, sampleRate: n
     await writeFile(file, bytes);
   }
   await pitchShift(file, pitch, sampleRate);
-  return { path: `/media/uploads/${basename(file)}`, durationSeconds: await probeDuration(file) };
+  return { path: `/media/uploads/${basename(file)}`, durationSeconds: await probeDuration(file, 'unable to probe generated audio') };
 }
 
 export async function saveVoiceSubtitle(url: string): Promise<string> {

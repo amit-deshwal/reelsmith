@@ -4,10 +4,9 @@
 // 134-160x the steady tone, the 10 ms edge fade of RS-1265 1.3x). Measured against the neighbourhood, not the whole
 // reel, so a drum hit in the song beside the cut raises the bar instead of reading as a click.
 import { execFile } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { promisify } from 'node:util';
 import { ffmpegBin } from '../media-binaries.ts';
+import { sha256File } from '../../shared/node-content-hash.ts';
 
 const run = promisify(execFile);
 
@@ -17,12 +16,6 @@ export const CLICK_RATIO = 3;
 /** quieter than this around the cut (dBFS RMS) there is nothing to hear */
 const QUIET_DB = -50;
 const MAX_SEAMS = 200;
-
-export async function sha256File(file: string): Promise<string> {
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
-  return hash.digest('hex');
-}
 
 export interface SeamScan { atSec: number; ratio: number; click: boolean }
 

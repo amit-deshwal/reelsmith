@@ -3,23 +3,20 @@ import { codexTurnManager } from '../codex/turn-manager';
 import { runServerCodexTurn } from '../plugins/codex-agent';
 import type { CodexTurnRequest, CodexTurnStreamEvent } from '../../shared/codex-agent';
 import {
-  estimateTextTokens,
-  prepareContext,
   serializeMessagesForPrompt,
 } from '../../src/agent/context-compaction';
-import { summarizeConversation } from '../../src/agent/context-summary';
 import type { AgentToolSchema } from '../../src/agent/tool-schema';
 import { codexToolHistoryEntry } from '../../src/agent/codex/tool-history';
 import { isFailedToolResult, toolFailureReason } from '../../src/agent/toolFailure';
 import type { AgentContextUsage } from '../../src/agent/context-compaction';
 import {
-  persistServerCheckpoint,
   pushRunEvent,
   recordServerContextUsage,
   type ServerRun,
 } from './store';
 import { executeBrowserTool, serverRunTextMetadata, type ActivationState } from './executor';
 import { createRunTextStream } from '../reelsmith/runTextStream.ts';
+import { prepareTurnContext, withTurnTimeout } from './turn-common';
 
 const CODEX_TURN_TIMEOUT_MS = 600_000;
 
@@ -93,35 +90,6 @@ async function summarizeWithCodex(
   return text.slice(0, maxOutputTokens * 4);
 }
 
-async function prepareCodexContext(
-  input: ServerCodexTurnInput,
-): Promise<Awaited<ReturnType<typeof prepareContext>>> {
-  const prepared = await prepareContext({
-    messages: [...input.messages],
-    system: input.instructions,
-    modelId: input.model,
-    contextWindowTokens: input.contextWindowTokens,
-    contextWindowEstimated: input.contextWindowEstimated,
-    maxInputTokens: input.maxInputTokens,
-    maxOutputTokens: input.maxOutputTokens,
-    requestOverheadTokens: estimateTextTokens(JSON.stringify(input.schemas)),
-    summarize: (messages) => summarizeConversation(
-      messages,
-      input.contextWindowTokens,
-      input.maxInputTokens,
-      input.maxOutputTokens,
-      (prompt: string, maxOutputTokens: number, systemPrompt?: string) => {
-        if (!systemPrompt) throw new Error('Context summary system prompt is unavailable.');
-        return summarizeWithCodex(input, prompt, maxOutputTokens, systemPrompt);
-      },
-    ),
-  });
-  if (prepared.checkpoint) {
-    await persistServerCheckpoint(input.run, prepared.checkpoint);
-  }
-  return prepared;
-}
-
 export interface ServerCodexTurnDeps {
   /** Overridable for verification; defaults to the real server Codex runner. */
   readonly runTurn?: (
@@ -149,7 +117,8 @@ export async function executeServerCodexTurn(
   followupText: string | null;
   hitMaxTokens: boolean;
 }> {
-  const prepared = await prepareCodexContext(input);
+  const prepared = await prepareTurnContext(input, (prompt, maxOutputTokens, systemPrompt) =>
+    summarizeWithCodex(input, prompt, maxOutputTokens, systemPrompt));
   const activeSchemas = input.activation.current.schemas();
   const schemas = input.activation.current.allSchemas();
   const requestId = `run-${input.run.id}-${input.requestIndex}`;
@@ -251,7 +220,7 @@ export async function executeServerCodexTurn(
   input.signal.addEventListener('abort', forwardAbort, { once: true });
   if (input.signal.aborted) controller.abort();
   try {
-    await withTimeout(runTurn(
+    await withTurnTimeout(runTurn(
       {
         requestId,
         system: input.instructions,
@@ -263,7 +232,7 @@ export async function executeServerCodexTurn(
       },
       emit,
       controller.signal,
-    ), CODEX_TURN_TIMEOUT_MS, () => controller.abort());
+    ), CODEX_TURN_TIMEOUT_MS, 'Codex', () => controller.abort());
   } catch (error) {
     turnError = error;
   } finally {
@@ -290,17 +259,4 @@ export async function executeServerCodexTurn(
     followupText: input.activation.followupText,
     hitMaxTokens: false,
   };
-}
-
-function withTimeout(promise: Promise<void>, timeoutMs: number, onTimeout: () => void): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      onTimeout();
-      reject(new Error(`Codex turn timed out after ${Math.round(timeoutMs / 1000)}s.`));
-    }, timeoutMs);
-    promise.then(
-      () => { clearTimeout(timer); resolve(); },
-      (error) => { clearTimeout(timer); reject(error); },
-    );
-  });
 }

@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, rename, stat, unlink, utimes, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { extname, join } from 'node:path';
-import { isSafeUploadName, resolveUploadFile, serveDiskFile, uploadDir, uploadReadDirs } from '../media-dir.ts';
+import { resolveUploadFile, serveDiskFile, uploadDir, uploadReadDirs, isSafeUploadName, uploadNameFromSrc } from '../media-dir.ts';
 import { derivativeQueue, type DerivativeWork } from '../derivative-queue.ts';
 import { handlePreviewProxy, handlePreviewProxyFile } from '../preview-proxy.ts';
 import { capturePreviewGenerationEpoch, invalidatePreviewGenerations, isPreviewGenerationCurrent } from '../preview-cache-epoch.ts';
@@ -28,12 +28,7 @@ function requireEditorRead(req: IncomingMessage, res: ServerResponse): boolean {
   sendJson(res, 403, { error: 'local editor request required' });
   return false;
 }
-function uploadNameFromSrc(src: string): string | null {
-  const clean = decodeURIComponent((src.split('?')[0] ?? '').trim());
-  const m = clean.match(/^\/media\/uploads\/([^/]+)$/);
-  if (!m) return null;
-  return isSafeUploadName(m[1]) ? m[1] : null;
-}
+
 function previewDir(root = uploadDir()): string {
   return join(root, '.preview');
 }

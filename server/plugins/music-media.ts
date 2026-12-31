@@ -1,4 +1,3 @@
-import { proxyDispatcher } from '../outbound-proxy.ts';
 import { createWriteStream } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -11,12 +10,7 @@ import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import { ffprobeBin } from '../media-binaries.ts';
 import { isSafeUploadName, resolveUploadFile, uploadDir } from '../media-dir.ts';
 import type { MusicAudioFormat } from './music-types.ts';
-// Proxy-aware fetch: attaches the configured outbound proxy (keystore
-// PROXY_URL or HTTPS_PROXY/HTTP_PROXY env) via undici dispatcher.
-type FetchInit = Parameters<typeof fetch>[1] & { dispatcher?: unknown };
-const fetchWithProxy = (url: RequestInfo | URL, init?: FetchInit): Promise<Response> =>
-  fetch(url, { ...init, dispatcher: proxyDispatcher() } as RequestInit);
-
+import { fetchWithProxy } from './firecrawl-shared.ts';
 
 export async function musicProviderError(response: Response): Promise<string> {
   const text = await response.text();

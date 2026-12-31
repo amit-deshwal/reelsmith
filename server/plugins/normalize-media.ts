@@ -2,9 +2,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import { basename, extname, join } from 'node:path';
-import {
-  isSafeUploadName, resolveUploadFile, resolveUploadReference, uploadDir,
-} from '../media-dir.ts';
+import { resolveUploadFile, resolveUploadReference, uploadDir, uploadNameFromSrc } from '../media-dir.ts';
 import {
   NormalizeAdmissionFullError,
   type NormalizeAdmission,
@@ -104,13 +102,6 @@ function readJson(req: IncomingMessage, max = MAX_JSON): Promise<unknown> {
   req.on('error', deferred.reject);
   req.on('aborted', () => deferred.reject(new Error('request body aborted')));
   return deferred.promise;
-}
-
-function uploadNameFromSrc(src: string): string | null {
-  const clean = decodeURIComponent((src.split('?')[0] ?? '').trim());
-  const match = clean.match(/^\/media\/uploads\/([^/]+)$/);
-  if (!match) return null;
-  return isSafeUploadName(match[1]) ? match[1] : null;
 }
 
 function bindRequestAbort(req: IncomingMessage, res: ServerResponse): {

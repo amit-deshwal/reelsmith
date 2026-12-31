@@ -1,6 +1,4 @@
-import { proxyDispatcher } from '../outbound-proxy.ts';
 import { createWriteStream, openAsBlob } from 'node:fs';
-import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
@@ -8,14 +6,9 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 
-import { ffprobeBin } from '../media-binaries.ts';
 import { isSafeUploadName, resolveUploadFile, uploadDir } from '../media-dir.ts';
-// Proxy-aware fetch: attaches the configured outbound proxy (keystore
-// PROXY_URL or HTTPS_PROXY/HTTP_PROXY env) via undici dispatcher.
-type FetchInit = Parameters<typeof fetch>[1] & { dispatcher?: unknown };
-const fetchWithProxy = (url: RequestInfo | URL, init?: FetchInit): Promise<Response> =>
-  fetch(url, { ...init, dispatcher: proxyDispatcher() } as RequestInit);
-
+import { fetchWithProxy } from './firecrawl-shared.ts';
+import { probeDuration } from '../media-binaries.ts';
 // Sonilo scores the finished cut: /v1/video-to-music (≤6-minute video) and
 // /v1/video-to-sfx (≤3-minute video). Both are async: multipart submit →
 // poll GET /v1/tasks/{task_id} → presigned audio URL + per-track license_id.
@@ -109,24 +102,10 @@ function localVideoUpload(uploadPath: string): { file: string; name: string } {
   return { file, name };
 }
 
-export function probeMediaDurationSeconds(file: string): Promise<number> {
-  return new Promise((resolvePromise, reject) => {
-    const child = spawn(ffprobeBin(), ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file]);
-    let output = '';
-    child.stdout.on('data', (data) => { output += String(data); });
-    child.on('error', reject);
-    child.on('close', (code) => {
-      const duration = Number(output.trim());
-      if (code === 0 && Number.isFinite(duration) && duration > 0) resolvePromise(duration);
-      else reject(new Error('unable to probe Sonilo source video'));
-    });
-  });
-}
-
 /** Fail fast locally before uploading a cut the provider would reject. */
 export async function assertSoniloVideoDuration(uploadPath: string, maxSeconds: number, label: string): Promise<void> {
   const { file } = localVideoUpload(uploadPath);
-  const duration = await probeMediaDurationSeconds(file);
+  const duration = await probeDuration(file, 'unable to probe Sonilo source video');
   if (duration > maxSeconds) {
     throw new Error(`Sonilo ${label} supports videos up to ${Math.round(maxSeconds / 60)} minutes; the source is ${Math.ceil(duration)}s`);
   }
@@ -231,7 +210,7 @@ export async function saveSoniloAudioResponse(
       createWriteStream(partial, { flags: 'wx' }),
     );
     if (!(await stat(partial)).size) throw new Error('Sonilo returned empty audio');
-    const durationSeconds = await probeMediaDurationSeconds(partial);
+    const durationSeconds = await probeDuration(partial, 'unable to probe Sonilo source video');
     await rename(partial, file);
     return { path: `/media/uploads/${filename}`, durationSeconds };
   } catch (error) {

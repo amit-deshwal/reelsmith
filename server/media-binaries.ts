@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { join, sep } from 'node:path';
@@ -67,4 +68,19 @@ export function whisperCliBin(): string {
     if (existsSync(candidate)) return candidate;
   }
   return join(candidates[0]!);
+}
+
+/** The file's duration in seconds; rejects with `failure` when ffprobe gives no positive number. */
+export function probeDuration(file: string, failure: string): Promise<number> {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn(ffprobeBin(), ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file]);
+    let output = '';
+    child.stdout.on('data', (data) => { output += String(data); });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      const duration = Number(output.trim());
+      if (code === 0 && Number.isFinite(duration) && duration > 0) resolvePromise(duration);
+      else reject(new Error(failure));
+    });
+  });
 }

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { CopilotClient, RuntimeConnection, type ModelInfo } from '@github/copilot-sdk';
 import type { CopilotAccountSummary, CopilotAgentModel } from '../../shared/copilot-agent.ts';
 import { resolveCopilotCli } from './installation.ts';
+import { pickEnv } from '../child-env.ts';
 
 /**
  * Isolated Copilot home, mirroring `CODEX_HOME = ~/.reelsmith/codex`. Keeps
@@ -40,12 +41,7 @@ export class CopilotProcessError extends Error {
 }
 
 function childEnvironment(): Record<string, string> {
-  const environment: Record<string, string> = {};
-  for (const name of CHILD_ENV_NAMES) {
-    const value = process.env[name];
-    if (value !== undefined) environment[name] = value;
-  }
-  return environment;
+  return pickEnv(CHILD_ENV_NAMES);
 }
 
 let started: Promise<CopilotClient> | null = null;

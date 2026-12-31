@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import type { ClaudeCodeTurnRequest, ClaudeCodeTurnStreamEvent } from '../../shared/claude-code-agent.ts';
 import { claudeCodeCommand } from './command.ts';
 import { evictMcpSessionsForRun } from '../external-agent/mcp.ts';
+import { pickEnv } from '../child-env.ts';
 
 /**
  * Unlike Codex's app-server (a long-lived JSON-RPC process with a
@@ -100,15 +101,10 @@ const RUNTIME_RULES = [
 
 /** The allow-listed environment every Claude Code child gets (turns and the model query). */
 export function childEnvironment(): NodeJS.ProcessEnv {
-  const environment: NodeJS.ProcessEnv = {};
-  for (const name of CHILD_ENV_NAMES) {
-    const value = process.env[name];
-    if (value !== undefined) environment[name] = value;
-  }
-  return environment;
+  return pickEnv(CHILD_ENV_NAMES);
 }
 
-function record(value: unknown): Record<string, unknown> | null {
+export function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
     : null;

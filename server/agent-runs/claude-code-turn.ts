@@ -2,17 +2,13 @@ import type { ModelMessage } from 'ai';
 import { runServerClaudeCodeTurn } from '../plugins/claude-code-agent';
 import type { ClaudeCodeTurnRequest, ClaudeCodeTurnStreamEvent } from '../../shared/claude-code-agent';
 import {
-  estimateTextTokens,
-  prepareContext,
   serializeMessagesForPrompt,
 } from '../../src/agent/context-compaction';
-import { summarizeConversation } from '../../src/agent/context-summary';
 import { compactToolResultForModel } from '../../src/agent/tool-result-compaction';
 import type { AgentToolSchema } from '../../src/agent/tool-schema';
 import { codexToolHistoryEntry } from '../../src/agent/codex/tool-history';
 import type { AgentContextUsage } from '../../src/agent/context-compaction';
 import {
-  persistServerCheckpoint,
   pushRunEvent,
   recordServerContextUsage,
   type ServerRun,
@@ -27,6 +23,7 @@ import {
 } from '../claude-code/resume-store.ts';
 import { pointStillImages } from '../reelsmith/pointStills.ts';
 import { createRunTextStream } from '../reelsmith/runTextStream.ts';
+import { prepareTurnContext, withTurnTimeout } from './turn-common';
 
 const CLAUDE_CODE_TURN_TIMEOUT_MS = 1_800_000; // Reelsmith: a whole-reel turn over ~35 clips needs more than 10 minutes
 
@@ -110,35 +107,6 @@ export function claudeCodeMessageSeparator(tail: string): string {
   return tail.endsWith('\n') ? '\n' : '\n\n';
 }
 
-async function prepareClaudeCodeContext(
-  input: ServerClaudeCodeTurnInput,
-): Promise<Awaited<ReturnType<typeof prepareContext>>> {
-  const prepared = await prepareContext({
-    messages: [...input.messages],
-    system: input.instructions,
-    modelId: input.model,
-    contextWindowTokens: input.contextWindowTokens,
-    contextWindowEstimated: input.contextWindowEstimated,
-    maxInputTokens: input.maxInputTokens,
-    maxOutputTokens: input.maxOutputTokens,
-    requestOverheadTokens: estimateTextTokens(JSON.stringify(input.schemas)),
-    summarize: (messages) => summarizeConversation(
-      messages,
-      input.contextWindowTokens,
-      input.maxInputTokens,
-      input.maxOutputTokens,
-      (prompt: string, maxOutputTokens: number, systemPrompt?: string) => {
-        if (!systemPrompt) throw new Error('Context summary system prompt is unavailable.');
-        return summarizeWithClaudeCode(input, prompt, maxOutputTokens, systemPrompt);
-      },
-    ),
-  });
-  if (prepared.checkpoint) {
-    await persistServerCheckpoint(input.run, prepared.checkpoint);
-  }
-  return prepared;
-}
-
 export interface ServerClaudeCodeTurnDeps {
   /** Overridable for verification; defaults to the real server Claude Code runner. */
   readonly runTurn?: (
@@ -179,7 +147,8 @@ export async function executeServerClaudeCodeTurn(
   followupText: string | null;
   hitMaxTokens: boolean;
 }> {
-  const prepared = await prepareClaudeCodeContext(input);
+  const prepared = await prepareTurnContext(input, (prompt, maxOutputTokens, systemPrompt) =>
+    summarizeWithClaudeCode(input, prompt, maxOutputTokens, systemPrompt));
   // Reelsmith RS-1277: the still of a circled frame goes with the turn that carries the user's message.
   const images = input.requestIndex === 1 ? await pointStillImages(input.run.references ?? []) : [];
   const activeSchemas = input.activation.current.schemas();
@@ -302,7 +271,7 @@ export async function executeServerClaudeCodeTurn(
     const forwardAbort = () => controller.abort();
     input.signal.addEventListener('abort', forwardAbort, { once: true });
     try {
-      await withTimeout(runTurn(
+      await withTurnTimeout(runTurn(
         {
           requestId,
           system: input.instructions,
@@ -318,7 +287,7 @@ export async function executeServerClaudeCodeTurn(
         },
         emit,
         controller.signal,
-      ), CLAUDE_CODE_TURN_TIMEOUT_MS, () => controller.abort());
+      ), CLAUDE_CODE_TURN_TIMEOUT_MS, 'Claude Code', () => controller.abort());
     } catch (error) {
       turnError = error;
     } finally {
@@ -362,19 +331,4 @@ export async function executeServerClaudeCodeTurn(
     followupText: input.activation.followupText,
     hitMaxTokens: false,
   };
-}
-
-function withTimeout(promise: Promise<void>, timeoutMs: number, onTimeout: () => void): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      // Stop the work, do not just stop waiting for it: a timed-out turn must
-      // not leave the CLI holding a live MCP token and editing the project.
-      onTimeout();
-      reject(new Error(`Claude Code turn timed out after ${Math.round(timeoutMs / 1000)}s.`));
-    }, timeoutMs);
-    promise.then(
-      () => { clearTimeout(timer); resolve(); },
-      (error) => { clearTimeout(timer); reject(error); },
-    );
-  });
 }

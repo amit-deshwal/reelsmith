@@ -9,6 +9,7 @@ import {
   parseAgentSessionGenerationRecord,
   requireAgentSessionProjectId,
   type AgentSessionGenerationRecord,
+  agentSessionArtifactKey,
 } from '../../shared/agent-session-generation.ts';
 import { isProjectStoreRecord } from '../../shared/project-store-validation.ts';
 import type { ProjectStoreMutationResponse } from '../../shared/project-store-transport.ts';
@@ -125,17 +126,12 @@ function storedSessionKeys(
   generation: string,
   artifactIds: readonly string[],
 ): string[] {
-  const legacy = generation === LEGACY_AGENT_SESSION_GENERATION;
-  const keys = legacy
-    ? [`chat:${projectId}`, `proposal:${projectId}`, `agent-runtime:${projectId}`]
-    : [
-      `agent-session-chat:${projectId}:${generation}`,
-      `agent-session-proposal:${projectId}:${generation}`,
-      `agent-session-runtime:${projectId}:${generation}`,
-    ];
-  return keys.concat(artifactIds.map((artifactId) => legacy
-    ? `agent-artifact:${projectId}:${artifactId}`
-    : `agent-session-artifact:${projectId}:${generation}:${artifactId}`));
+  return [
+    agentSessionChatKey(projectId, generation),
+    agentSessionProposalKey(projectId, generation),
+    agentSessionRuntimeKey(projectId, generation),
+    ...artifactIds.map((artifactId) => agentSessionArtifactKey(projectId, artifactId, generation)),
+  ];
 }
 
 function scopedValue(value: unknown, generation: string): unknown {

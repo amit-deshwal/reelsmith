@@ -192,14 +192,13 @@ export function parsePlan(raw: unknown): { ok: true; plan: ReelPlan } | { ok: fa
   else if (ly !== undefined && ly !== false) {
     if (typeof ly !== 'object' || ly === null || Array.isArray(ly)) errors.push('lyrics must be true or { style?, text?, color?, language? }');
     else {
-      if (!raw.music) errors.push('lyrics need a song: set music');
       for (const k of ['style', 'text', 'color', 'language'] as const) if (ly[k] !== undefined && typeof ly[k] !== 'string') errors.push(`lyrics.${k} must be a string`);
       if (typeof ly.color === 'string' && !/^#[0-9a-f]{6}$/i.test(ly.color)) errors.push('lyrics.color must be #rrggbb');
       if (typeof ly.language === 'string' && !/^[a-z]{2}$/.test(ly.language)) errors.push('lyrics.language must be a two-letter code (hi, mr, en)');
       lyrics = Object.fromEntries((['style', 'text', 'color', 'language'] as const).filter((k) => typeof ly[k] === 'string' && (ly[k] as string).trim()).map((k) => [k, (ly[k] as string).trim()]));
     }
   }
-  if (ly === true && !raw.music) errors.push('lyrics need a song: set music');
+  if (lyrics && !raw.music) errors.push('lyrics need a song: set music');
   if (raw.look !== undefined && typeof raw.look !== 'string') errors.push('look must be a look id');
   if (raw.sfx !== undefined && raw.sfx !== 'auto' && raw.sfx !== 'subtle' && raw.sfx !== 'off') errors.push('sfx must be auto, subtle or off');
   if (raw.tone !== undefined && !(TONES as readonly unknown[]).includes(raw.tone)) errors.push(`tone must be one of ${TONES.join(', ')}`);

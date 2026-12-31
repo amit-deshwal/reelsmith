@@ -9,7 +9,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { existsSync } from 'node:fs';
 import { rename, stat, unlink } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { isSafeUploadName, resolveUploadFile, uploadDir } from '../media-dir.ts';
+import { resolveUploadFile, uploadDir, uploadNameFromSrc } from '../media-dir.ts';
 import { ffmpegBin, ffprobeBin } from '../media-binaries.ts';
 import { ffmpegThreadArgs, spawnMediaProcess } from '../media-process.ts';
 
@@ -46,14 +46,6 @@ function readJson(req: IncomingMessage, max = MAX_JSON): Promise<unknown> {
     });
     req.on('error', reject);
   });
-}
-
-/** `/media/uploads/foo.mp4` → `foo.mp4` or null if unsafe. */
-function uploadNameFromSrc(src: string): string | null {
-  const clean = decodeURIComponent((src.split('?')[0] ?? '').trim());
-  const m = clean.match(/^\/media\/uploads\/([^/]+)$/);
-  if (!m) return null;
-  return isSafeUploadName(m[1]) ? m[1] : null;
 }
 
 function asrStem(sourceName: string): string {

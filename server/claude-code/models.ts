@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { createInterface } from 'node:readline';
 import type { ClaudeCodeAgentModel, ClaudeCodeAgentModelsResponse } from '../../shared/claude-code-agent.ts';
 import { claudeCodeCommand } from './command.ts';
-import { childEnvironment } from './turn-runner.ts';
+import { childEnvironment, record } from './turn-runner.ts';
 
 /**
  * The model list comes from the CLI itself. `claude -p --input-format
@@ -33,12 +33,6 @@ export const FALLBACK_CLAUDE_CODE_MODELS: readonly ClaudeCodeAgentModel[] = [
   { id: 'claude-opus-5', label: 'Claude Opus 5', isDefault: false },
   { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5', isDefault: false },
 ];
-
-function record(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : null;
-}
 
 function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';

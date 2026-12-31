@@ -7,7 +7,6 @@
 // OPENCHATCUT_TEXT names a ready-built helper, or `off` (then text is not read; bars and shake still are).
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -18,7 +17,7 @@ import { HDR_TO_SDR_FILTERS, probeVideo } from '../media-normalization.ts';
 import { burnedText, contentRect, shakeOf, type FootageFlaws, type TextFrame, type TextLine } from '../../shared/reelsmith/footageFlaws.ts';
 import { contentKey } from './featureDiskCache.ts';
 import { TEXT_SWIFT } from './footageTextSwift.ts';
-import { buildSwiftHelper, reason } from './retimeHelper.ts';
+import { swiftHelper } from './swiftHelper.ts';
 
 const run = promisify(execFile);
 /** Bump when the readings change, so cached clips are read again. */
@@ -33,29 +32,18 @@ const SHAKE_SEC = 20;
 const even = (v: number) => Math.max(2, Math.round(v / 2) * 2);
 const hw = () => (process.platform === 'darwin' && process.env.REELSMITH_ANALYSIS_HWACCEL !== '0' ? ['-hwaccel', 'videotoolbox'] : []);
 
-export function textBinPath(dir = join(homedir(), '.reelsmith', 'bin')): string {
-  return join(dir, `rs-text-${createHash('sha256').update(TEXT_SWIFT).digest('hex').slice(0, 12)}`);
-}
-
-let ready: Promise<{ bin: string } | { error: string }> | null = null;
-/** The built text helper, or why there is none. Decided once per process. */
-export function textHelper(): Promise<{ bin: string } | { error: string }> {
-  ready ??= (async () => {
-    const override = process.env.OPENCHATCUT_TEXT;
-    if (override === 'off') return { error: 'reading text in clips is turned off (OPENCHATCUT_TEXT=off)' };
-    if (!override && process.platform !== 'darwin') return { error: 'reading text in clips needs a Mac' };
-    const bin = override || textBinPath();
-    if (override && !existsSync(override)) return { error: `OPENCHATCUT_TEXT names a missing file (${override})` };
-    if (!existsSync(bin)) {
-      try { await buildSwiftHelper(bin, TEXT_SWIFT); } catch (e) { return { error: `the text helper could not be set up: ${reason(e)}` }; }
-    }
-    try {
-      const { stdout } = await run(bin, ['--probe'], { timeout: 15_000 });
-      return (JSON.parse(stdout) as { supported?: unknown }).supported === true ? { bin } : { error: 'reading text needs macOS 12 or later' };
-    } catch (e) { return { error: `the text helper is not available: ${reason(e)}` }; }
-  })();
-  return ready;
-}
+const rs = swiftHelper({
+  name: 'text',
+  source: TEXT_SWIFT,
+  env: 'OPENCHATCUT_TEXT',
+  off: 'reading text in clips is turned off',
+  notMac: 'reading text in clips needs a Mac',
+  setup: 'the text helper could not be set up',
+  unavailable: 'the text helper is not available',
+  unsupported: 'reading text needs macOS 12 or later',
+});
+export const textBinPath = rs.binPath;
+export const textHelper = rs.helper;
 
 interface Probe { width: number; height: number; duration: number; hdr: boolean; iphone: boolean }
 

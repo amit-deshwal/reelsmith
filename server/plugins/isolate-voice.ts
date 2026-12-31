@@ -12,7 +12,7 @@ import { copyFile, stat, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { basename, join } from 'node:path';
 import { ffmpegBin } from '../media-binaries.ts';
-import { isSafeUploadName, resolveUploadFile, uploadDir } from '../media-dir.ts';
+import { resolveUploadFile, uploadDir, uploadNameFromSrc } from '../media-dir.ts';
 import { ffmpegThreadArgs, spawnMediaProcess } from '../media-process.ts';
 
 const MAX_JSON = 8 * 1024;
@@ -47,13 +47,6 @@ function readJson(req: IncomingMessage, max = MAX_JSON): Promise<unknown> {
     });
     req.on('error', reject);
   });
-}
-
-function uploadNameFromSrc(src: string): string | null {
-  const clean = decodeURIComponent((src.split('?')[0] ?? '').trim());
-  const m = clean.match(/^\/media\/uploads\/([^/]+)$/);
-  if (!m) return null;
-  return isSafeUploadName(m[1]) ? m[1] : null;
 }
 
 function denoiseStem(sourceName: string): string {

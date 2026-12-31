@@ -6,7 +6,7 @@ import { basename, join } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 
-import { ffmpegBin, ffprobeBin } from '../media-binaries.ts';
+import { ffmpegBin, probeDuration } from '../media-binaries.ts';
 import { uploadDir } from '../media-dir.ts';
 import {
   createGenerationJob,
@@ -162,20 +162,6 @@ function validateSourceRevisions(value: unknown): string[] | undefined {
 
 const validate = validateSoundRequest;
 
-async function probeDuration(file: string): Promise<number> {
-  return new Promise((resolvePromise, reject) => {
-    const child = spawn(ffprobeBin(), ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file]);
-    let output = '';
-    child.stdout.on('data', (data) => { output += String(data); });
-    child.on('error', reject);
-    child.on('close', (code) => {
-      const duration = Number(output.trim());
-      if (code === 0 && Number.isFinite(duration) && duration > 0) resolvePromise(duration);
-      else reject(new Error('unable to probe generated sound'));
-    });
-  });
-}
-
 function rawInput(outputFormat: string): { format: string; rate: string } | undefined {
   const [codec, rate] = outputFormat.split('_');
   if (codec === 'pcm') return { format: 's16le', rate };
@@ -216,7 +202,7 @@ async function saveAudio(bytes: Buffer, outputFormat: string): Promise<{ path: s
     await writeFile(file, bytes);
   }
   const filename = basename(file);
-  return { path: `/media/uploads/${filename}`, durationSeconds: await probeDuration(file) };
+  return { path: `/media/uploads/${filename}`, durationSeconds: await probeDuration(file, 'unable to probe generated sound') };
 }
 
 async function generateSoniloSoundTracks(
