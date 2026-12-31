@@ -77,31 +77,6 @@ export function browserFailureCause(error: unknown): string {
   return line.length > 160 ? `${line.slice(0, 157)}...` : line;
 }
 
-/**
- * Decide whether a timeline can use the in-browser WebCodecs fast-export path.
- *
- * Historically this returned a reason to bar timelines containing WebGL clip
- * effects (`item.effects`) and GLSL transitions, because the web-renderer
- * frame grabber was not proven to capture a manually-drawn WebGL <canvas>.
- *
- * That assumption has been verified in this branch: a real `TimelineComposition`
- * containing multiple WebGL effects (bloom/pixelate/duotone/vignette/fisheye/crt)
- * and several GLSL transitions rendered through `@remotion/web-renderer` at
- * 1080p × 360f produces a valid H264 MP4 with 360 distinct frames and zero black
- * frames (ffprobe + blackdetect + per-frame sampling). WebCodecs therefore
- * carries these timelines, so they are no longer barred here. The fallback in
- * `exportVideoWithFallback` still routes any per-hardware failure to the server.
- *
- * Non-raster sources (svg/gif) and frame-rate retiming are handled separately by
- * `staticBrowserBlocker`.
- */
-export function browserTimelineBlocker(state: TimelineState, project?: ProjectDoc, timelineId?: string): string | null {
-  void state;
-  void project;
-  void timelineId;
-  return null;
-}
-
 /** Use the shared codec-safe dimensions for capability checks and rendering. */
 export function browserScaledExportDimensions(
   state: Pick<TimelineState, 'width' | 'height'>,
@@ -189,8 +164,7 @@ function staticBrowserBlocker(
       issues: [`timeline=${options.state.fps}fps, requested=${options.fps}fps`],
     };
   }
-  const blocker = browserTimelineBlocker(options.state, options.project, options.timelineId);
-  return blocker ? { status: 'unsupported', reason: blocker, issues: [blocker] } : null;
+  return null;
 }
 
 async function isBrowserEncodingPowerEfficient(

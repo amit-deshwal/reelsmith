@@ -301,7 +301,6 @@ export function LibraryPanel({ semanticScopeId, canvasRatio, templates, onAddTem
                 {t('音频转场 · Audio Cross Fade')}
               </div>
               <ResourceBrowser
-                layout="grid"
                 dragKind="transition"
                 hint="点击应用到选中音频（需同轨前一段相邻音频）。出点渐弱、入点渐强。"
                 items={AUDIO_TRANSITION_ITEMS}
@@ -314,7 +313,6 @@ export function LibraryPanel({ semanticScopeId, canvasRatio, templates, onAddTem
               {t('画面转场 · Video')}
             </div>
             <ResourceBrowser
-              layout="grid"
               dragKind="transition"
               hint="悬停预览 · 点击应用到选中画面片段（入场，需前一个相邻同轨片段）"
               items={transitionItems}
@@ -326,7 +324,6 @@ export function LibraryPanel({ semanticScopeId, canvasRatio, templates, onAddTem
           </div>
         ) : subTab === '特效' ? (
           <ResourceBrowser
-            layout="grid"
             dragKind="fx"
             hint="悬停预览 · 点击应用到选中视频/图片"
             items={fxItems}
@@ -336,7 +333,6 @@ export function LibraryPanel({ semanticScopeId, canvasRatio, templates, onAddTem
           />
         ) : subTab === '缩放' ? (
           <ResourceBrowser
-            layout="grid"
             dragKind="zoom"
             hint="悬停预览 · 点击应用到选中片段（默认 1.5×，属性可细调）"
             items={zoomItems}
@@ -354,7 +350,6 @@ export function LibraryPanel({ semanticScopeId, canvasRatio, templates, onAddTem
           />
         ) : subTab === 'LUT' ? (
           <ResourceBrowser
-            layout="grid"
             dragKind="lut"
             hint="悬停预览 · 点击应用到选中视频/图片（强度可在属性细调）"
             items={lutItems}

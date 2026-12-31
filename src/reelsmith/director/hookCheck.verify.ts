@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BAIT, baitFinding, hookFinding, scoreHook } from './hookCheck';
-import { CTA_ASKS, CTA_CARD_CODE } from './graphicsPromo';
+import { CTA_ASKS } from './graphicsPromo';
 
 // the five shapes the skill teaches all pass
 for (const line of ['bro said easy hike', 'bro said: easy hike', 'then you get THIS view', 'worth waking up at 4 am?', '2,300 strangers. one trek gang', '4:12 am']) {

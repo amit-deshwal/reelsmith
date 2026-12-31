@@ -427,7 +427,6 @@ button, input, select { font: inherit; }
 .cc-resource-virtual-row {
   position:absolute; left:0; width:100%; display:grid; column-gap:8px; justify-content:space-evenly;
 }
-.cc-resource-list-item:hover { border-color:var(--cc-accent) !important; }
 .cc-resource-card {
   min-width:0; padding:0; border:0; background:transparent; color:var(--cc-text-muted);
   cursor:pointer; text-align:left; display:flex; flex-direction:column; gap:4px;

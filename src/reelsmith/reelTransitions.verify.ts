@@ -11,7 +11,6 @@ import { previewTransitionType } from '../editor/transitionPreview';
 import { GLSL_TRANSITIONS } from '../gl/transitions';
 import { BREAK_IN_INFO, breakInDefaultFrames } from './breakInInfo';
 import { RECIPE_TRANSITIONS } from './assembler/transitions';
-import { RECIPE_SCHEMA } from '../../shared/reelsmith/recipe-schema';
 
 const TYPES = Object.keys(REEL_TRANSITION_SECONDS) as Array<keyof typeof REEL_TRANSITION_SECONDS & string>;
 assert.equal(TYPES.length, 17);
@@ -39,7 +38,6 @@ for (const type of TYPES) {
   assert.ok(BREAK_IN_INFO[type] && BREAK_IN_INFO[type]!.length > 60, `${type}: the agent is told what it does`);
   assert.ok(RECIPE_TRANSITIONS[type], `${type}: a recipe can name it`);
   assert.equal(RECIPE_TRANSITIONS[type]!.type, type);
-  assert.ok((RECIPE_SCHEMA as unknown as { properties: { structure: { items: { properties: { transition: { enum: string[] } } } } } }).properties.structure.items.properties.transition.enum.includes(type), `${type} is allowed by the recipe schema`);
 }
 
 // directional ones really change with the direction

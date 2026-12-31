@@ -20,8 +20,6 @@ import { useFixedVirtualGrid } from '../hooks/useFixedVirtualGrid';
 import { LIBRARY_CARD_GRID_METRICS } from './libraryCardGrid';
 
 // Generic resource-library category browser (Transition/Special Effects/Scale/LUT).
-// `layout="grid"` uses cards with a thumbnail and label;
-// `layout="list"` is the denser list used by some categories.
 //
 // Grid cards never use native `disabled` — browsers suppress mouseenter on
 // disabled <button>, which suppresses hover previews.
@@ -53,8 +51,6 @@ interface ResourceBrowserProps {
    * `active` is shared across the browser and true for at most one hovered/focused card.
    */
   renderThumb?: (id: string, active: boolean) => ReactNode;
-  /** List (default) or card-grid layout. */
-  layout?: 'list' | 'grid';
   /** enable HTML5 drag onto timeline clips (kind in payload) */
   dragKind?: LibraryDragKind;
 }
@@ -168,50 +164,6 @@ function ResourceGrid({ items, activeId, draggedId, ...cardProps }: ResourceGrid
   );
 }
 
-interface ResourceListItemProps {
-  item: ResourceItem;
-  clickable: boolean;
-  canDrag: boolean;
-  thumb?: ResourceBrowserProps['thumb'];
-  onApply: (id: string) => void;
-  onDragStart: (event: DragEvent<HTMLButtonElement>, item: ResourceItem) => void;
-  onDragChange: (id: string | null) => void;
-  t: Translate;
-}
-
-const ResourceListItem = memo(function ResourceListItem({ item, clickable, canDrag, thumb, onApply, onDragStart, onDragChange, t }: ResourceListItemProps) {
-  const src = thumb?.(item.id) ?? '';
-  const title = clickable
-    ? t('应用到选中片段：{name}', { name: t(item.name) })
-    : canDrag ? t('拖到时间线：{name}', { name: t(item.name) }) : undefined;
-  return (
-    <button
-      className="cc-resource-list-item"
-      type="button"
-      aria-disabled={!clickable}
-      draggable={canDrag}
-      onDragStart={(event) => { onDragChange(item.id); onDragStart(event, item); }}
-      onDragEnd={() => onDragChange(null)}
-      onClick={() => { if (clickable) onApply(item.id); }}
-      title={title}
-      style={{
-        cursor: canDrag || clickable ? 'grab' : 'default', textAlign: 'left', display: 'flex',
-        flexDirection: 'column', gap: 3, padding: '9px 11px', border: `0.5px solid ${theme.border}`,
-        borderRadius: 4, background: theme.panelAlt, color: clickable || canDrag ? theme.text : theme.textDim,
-        opacity: clickable || canDrag ? 1 : 0.55,
-      }}
-    >
-      {src ? <img src={src} alt="" draggable={false} loading="lazy" decoding="async"
-        style={{ width: '100%', height: 66, objectFit: 'cover', borderRadius: 5, marginBottom: 5, background: theme.inset }} /> : null}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span style={{ fontSize: 12.5, fontWeight: 500 }}>{t(item.name)}</span>
-        {item.badge && <span style={{ fontSize: 9, color: theme.accent, border: `0.5px solid ${theme.accent}`, borderRadius: 3, padding: '0 3px' }}>{t(item.badge)}</span>}
-      </div>
-      {item.desc && <span style={{ fontSize: 10.5, color: theme.textDim, lineHeight: 1.35 }}>{t(item.desc)}</span>}
-    </button>
-  );
-});
-
 function runPreviewCleanups(cleanups: ReadonlySet<PreviewCleanup>): void {
   for (const cleanup of cleanups) cleanup();
 }
@@ -246,7 +198,7 @@ function usePreviewCleanupRegistration(scope: LibraryDragKind | undefined): Regi
 }
 
 export function ResourceBrowser({
-  hint, items, onApply, applicable, thumb, renderThumb, layout = 'list', dragKind,
+  hint, items, onApply, applicable, thumb, renderThumb, dragKind,
 }: ResourceBrowserProps) {
   const t = useT();
   const registerCleanup = usePreviewCleanupRegistration(dragKind);
@@ -255,8 +207,8 @@ export function ResourceBrowser({
   const clickable = applicable;
   const canDrag = !!dragKind;
   const hintText = applicable
-      ? `${t(hint)}${canDrag ? t(' · 也可拖到时间线片段上') : ''}`
-      : `${t(hint)}${t('（先在时间线选中，或直接拖到片段上）')}`;
+    ? `${t(hint)}${canDrag ? t(' · 也可拖到时间线片段上') : ''}`
+    : `${t(hint)}${t('（先在时间线选中，或直接拖到片段上）')}`;
   const onDragStart = useCallback((event: DragEvent<HTMLButtonElement>, item: ResourceItem) => {
     if (!canDrag || !dragKind) return;
     setLibraryDrag(event, {
@@ -266,21 +218,14 @@ export function ResourceBrowser({
   }, [canDrag, dragKind]);
   return (
     <PreviewCleanupContext.Provider value={registerCleanup}>
-      <div className={layout === 'grid' ? 'cc-resource-browser' : undefined}
-        style={layout === 'list' ? { display: 'flex', flexDirection: 'column', gap: 8 } : undefined}>
-        <div className={layout === 'grid' ? 'cc-resource-hint' : undefined}
-          style={{ color: theme.textDim }}>
+      <div className="cc-resource-browser">
+        <div className="cc-resource-hint" style={{ color: theme.textDim }}>
           {hintText}
         </div>
-        {layout === 'grid' ? (
-          <ResourceGrid items={items} activeId={activeId} draggedId={draggedId}
-            clickable={clickable} canDrag={canDrag} renderThumb={renderThumb} thumb={thumb}
-            onApply={onApply} onDragStart={onDragStart} onDragChange={setDraggedId}
-            onPointerChange={setPointerId} onFocusChange={setFocusId} t={t} />
-        ) : items.map((item) => (
-          <ResourceListItem key={item.id} item={item} clickable={clickable} canDrag={canDrag}
-            thumb={thumb} onApply={onApply} onDragStart={onDragStart} onDragChange={setDraggedId} t={t} />
-        ))}
+        <ResourceGrid items={items} activeId={activeId} draggedId={draggedId}
+          clickable={clickable} canDrag={canDrag} renderThumb={renderThumb} thumb={thumb}
+          onApply={onApply} onDragStart={onDragStart} onDragChange={setDraggedId}
+          onPointerChange={setPointerId} onFocusChange={setFocusId} t={t} />
       </div>
     </PreviewCleanupContext.Provider>
   );

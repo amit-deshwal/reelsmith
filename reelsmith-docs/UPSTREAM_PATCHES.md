@@ -764,3 +764,9 @@ Everything is gated on the new `CaptionsData.rsSmart` (set by the Reels caption 
 - `src/media/semantic-search/SemanticSearchControls.tsx`: English hit labels.
 - `server/agent-runs/claude-code-turn.ts`, `server/claude-code/turn-runner.ts`, `shared/claude-code-agent.ts`: Ask mode pre-approves only read-only tools.
 - `server/frame-grid.ts`, `server/plugins/extract-frames.ts`, `src/agent/tools/edit-item-validate.ts`: Windows font path, frame times after a failed frame, unknown transition type refused.
+
+## Audit cleanup (2027-01-01)
+
+Unused code deleted from upstream files; on a merge conflict, keep the deletion unless upstream started using it.
+The larger ones: the list layout in `ResourceBrowser.tsx`, the never-wired Translate menu in `CaptionTrackLane.tsx`
+(and `captionCueMenu.ts`), and `browserTimelineBlocker` in `browserExport.ts`, which always returned null.

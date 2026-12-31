@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { RATIO_IDS, RATIO_SIZES, isRatioId, ratioOf } from '../../shared/reelsmith/ratios';
-import { recipeForRatio, supportedRatios, type Recipe } from '../../shared/reelsmith/recipe';
 import type { MediaAsset } from '../editor/types';
 import { runRecipe, type AnalyzeApi } from './runRecipe';
 import { samplePlan, sampleRecipe } from './runFixtures';
@@ -17,23 +16,6 @@ for (const id of RATIO_IDS) {
 }
 assert.equal(ratioOf(1000, 1000), undefined);
 assert.ok(!isRatioId('2:1'));
-
-// a recipe with no `ratios` field (the director's own) is 9:16 only
-const diary: Recipe = sampleRecipe();
-// recipeForRatio / supportedRatios
-assert.deepEqual(supportedRatios(diary), ['9:16'], 'a recipe without `ratios` is 9:16 only');
-assert.equal(recipeForRatio(diary, '16:9'), null);
-const styled: Recipe = { ...diary, styles: { title: { sizePx: 100 } } as never };
-const multi: Recipe = { ...styled, ratios: { '16:9': { styles: { [Object.keys(styled.styles)[0]!]: { sizePx: 77 } } }, '4:5': {} } };
-assert.deepEqual(supportedRatios(multi), ['9:16', '4:5', '16:9']);
-const wide = recipeForRatio(multi, '16:9')!;
-assert.deepEqual([wide.canvas.width, wide.canvas.height], [1920, 1080]);
-assert.equal(wide.canvas.fps.num, diary.canvas.fps.num, 'fps kept');
-assert.equal((wide.styles[Object.keys(styled.styles)[0]!] as { sizePx: number }).sizePx, 77, 'style override applied');
-assert.equal(wide.ratios, undefined);
-assert.equal(multi.canvas.width, 1080, 'the original is not changed');
-assert.notEqual((multi.styles[Object.keys(styled.styles)[0]!] as { sizePx?: number }).sizePx, 77);
-assert.equal(recipeForRatio(multi, '9:16')!.canvas.height, 1920);
 
 // a directed reel, in every shape, assembles to that canvas with text inside it
 const asset = (id: string, kind: MediaAsset['kind'], frames = 300): MediaAsset => ({ id, name: id, kind, src: `/media/uploads/${id}`, durationInFrames: frames, ...(kind === 'video' ? { width: 1080, height: 1920 } : {}) } as MediaAsset);

@@ -4,8 +4,7 @@ import type { ClipCheckAsk, ClipCheckResult } from '../../shared/reelsmith/clipC
 import type { ObjectBox, ObjectModelStatus, ObjectTrack, ObjectTrackRequest } from '../../shared/reelsmith/objectTrack';
 import type { NormBox, PointTrack } from '../../shared/reelsmith/pointTrack';
 import type { ReelPlan } from '../../shared/reelsmith/directorPlan';
-import { recipeForRatio, type Recipe } from '../../shared/reelsmith/recipe';
-import type { RatioId } from '../../shared/reelsmith/ratios';
+import type { Recipe } from '../../shared/reelsmith/recipe';
 import type { AtomicAction, BatchAction } from '../editor/reducerActions';
 import type { MediaAsset } from '../editor/types';
 import { assemble, type AssembleInput, type AssembleResult, type AssemblyClip, type AssemblyMusic, type RecipeRunRecord } from './assembler';
@@ -105,8 +104,6 @@ export type VoiceModelReply =
 
 export interface RunOptions {
   recipe: Recipe;
-  /** RS-901: output shape; defaults to the recipe's own canvas */
-  ratio?: RatioId;
   values: SetupValues;
   assets: MediaAsset[];
   /** timeline fps; the recipe's frame math follows the timeline */
@@ -155,9 +152,7 @@ export const ENHANCE_ABOVE = 1.4;
 export const coverEnlargement = (w: number, h: number, canvas: { width: number; height: number }) => (w > 0 && h > 0 ? Math.max(canvas.width / w, canvas.height / h) : 0);
 
 export async function prepareAssembly(api: AnalyzeApi, o: RunOptions): Promise<Prepared> {
-  const shaped = o.ratio ? recipeForRatio(o.recipe, o.ratio) : o.recipe;
-  if (!shaped) throw new Error(`${o.recipe.name} is not available in ${o.ratio}`);
-  const recipe: Recipe = { ...shaped, canvas: { ...shaped.canvas, fps: { num: o.fps, den: 1 } } };
+  const recipe: Recipe = { ...o.recipe, canvas: { ...o.recipe.canvas, fps: { num: o.fps, den: 1 } } };
   const byId = new Map(o.assets.map((a) => [a.id, a]));
   const messages: string[] = [];
   const pick = (inputId: string) => (o.values.media[inputId] ?? []).map((m) => byId.get(m.assetId)).filter((a): a is MediaAsset => !!a);

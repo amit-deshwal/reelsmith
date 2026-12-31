@@ -4,7 +4,6 @@ import type { TimelineState } from '../editor/types';
 
 import {
   browserScaledExportDimensions,
-  browserTimelineBlocker,
   renderTimelineInBrowser,
   type BrowserExportAttempt,
 } from './browserExport';
@@ -117,31 +116,6 @@ const retimed = await renderTimelineInBrowser({
 });
 assert.equal(retimed.status, 'unsupported');
 assert.equal(loaderCalls, 0, 'frame-rate mismatch must not load the browser renderer');
-
-// Real-render verification in this branch proved web-renderer's WebCodecs path
-// reliably captures WebGL clip effects and GLSL transitions (1080p × 360f,
-// zero black frames, distinct per-frame content). So a timeline carrying them is
-// NO LONGER barred from the fast browser-export path — it must yield null.
-assert.equal(browserTimelineBlocker({
-  ...state,
-  items: [{ ...state.items[0], effects: [{ id: 'fx_1', assetId: 'builtin:fx-bloom' }] }],
-}), null, 'WebGL clip effect must not block the browser fast-export path');
-
-assert.equal(browserTimelineBlocker({
-  ...state,
-  items: [
-    { ...state.items[0], id: 'video_1', kind: 'video', src: '/a.mp4' },
-    { ...state.items[0], id: 'video_2', kind: 'video', src: '/b.mp4', startFrame: 60 },
-  ],
-  transitions: [{
-    id: 'transition_1',
-    type: 'organic-dissolve',
-    durationInFrames: 10,
-    outgoingItemId: 'video_1',
-    incomingItemId: 'video_2',
-    trackId: 'V1',
-  }],
-}), null, 'GLSL transition must not block the browser fast-export path');
 
 const capabilityCalls: Array<Record<string, unknown>> = [];
 const renderCalls: Array<Record<string, unknown>> = [];

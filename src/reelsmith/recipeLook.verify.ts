@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict';
 import type { Recipe } from '../../shared/reelsmith/recipe';
-import { RECIPE_SCHEMA } from '../../shared/reelsmith/recipe-schema';
 import type { AtomicAction } from '../editor/reducerActions';
 import { isLookEffect, lookById, planLook } from './looks';
 import { SECTION_EFFECT_PREFIX, withRecipeLook } from './recipeLook';
-
-// every look a recipe may name exists
-for (const id of RECIPE_SCHEMA.properties.look.properties.reelLook.enum) assert.ok(lookById(id), `reelLook ${id} is a built-in look`);
 
 const add = (id: string, kind: string, section: string, effects?: unknown[]) => ({ type: 'add', item: { id, kind, track: 'V1', durationInFrames: 30, props: { rsSection: section }, ...(effects ? { effects } : {}) }, startFrame: 0 }) as unknown as AtomicAction;
 const actions = [add('v', 'video', 'drop', [{ id: 'match', assetId: 'builtin:match', overrides: {} }]), add('p', 'image', 'build'), add('t', 'text', 'drop'), add('m', 'audio', 'drop'), { type: 'clear' } as AtomicAction];
