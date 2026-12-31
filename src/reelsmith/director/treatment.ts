@@ -39,7 +39,6 @@ export { kitFindings, payoffOffSong };
 
 export { TONES, type Tone };
 
-export const ROLES = ['hook', 'build', 'journey', 'drop', 'peak', 'payoff', 'ending'] as const;
 
 export interface TreatmentPart {
   role: string; beats: number; move: string; clips?: string[]; line?: string; idea?: string;
@@ -67,8 +66,6 @@ export interface Treatment {
   effects: string[];
   graphics: string[];
   look?: string;
-  /** @deprecated before RS-1271 lines were the user's words unless this was set; the director now writes its own lines */
-  ownWords?: boolean;
   /** RS-1271: the user asked for their own words as the lines ("use my words", a caption they wrote) */
   quoteUser?: boolean;
   styleGuide?: StyleGuide;

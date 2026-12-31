@@ -210,40 +210,6 @@ export function sameSideDeviation(rgb: Uint8Array, w: number, h: number, r: numb
   return out;
 }
 
-/** Standard deviation of luma (0..1) over a (2r+1)^2 window, per pixel. */
-export function localDeviation(rgb: Uint8Array, w: number, h: number, r: number): Float32Array {
-  const n = w * h, L = new Float32Array(n), L2 = new Float32Array(n);
-  for (let p = 0; p < n; p++) { const v = (rgb[p * 3]! * 0.2126 + rgb[p * 3 + 1]! * 0.7152 + rgb[p * 3 + 2]! * 0.0722) / 255; L[p] = v; L2[p] = v * v; }
-  const m = boxMeanF(L, w, h, r), m2 = boxMeanF(L2, w, h, r), out = new Float32Array(n);
-  for (let p = 0; p < n; p++) out[p] = Math.sqrt(Math.max(0, m2[p]! - m[p]! * m[p]!));
-  return out;
-}
-
-function boxMeanF(src: Float32Array, w: number, h: number, r: number): Float32Array {
-  const tmp = new Float32Array(src.length), out = new Float32Array(src.length);
-  for (let y = 0; y < h; y++) {
-    let acc = 0, cnt = 0;
-    for (let x = 0; x <= Math.min(w - 1, r); x++) { acc += src[y * w + x]!; cnt++; }
-    for (let x = 0; x < w; x++) {
-      tmp[y * w + x] = acc / cnt;
-      const add = x + r + 1, sub = x - r;
-      if (add < w) { acc += src[y * w + add]!; cnt++; }
-      if (sub >= 0) { acc -= src[y * w + sub]!; cnt--; }
-    }
-  }
-  for (let x = 0; x < w; x++) {
-    let acc = 0, cnt = 0;
-    for (let y = 0; y <= Math.min(h - 1, r); y++) { acc += tmp[y * w + x]!; cnt++; }
-    for (let y = 0; y < h; y++) {
-      out[y * w + x] = acc / cnt;
-      const add = y + r + 1, sub = y - r;
-      if (add < h) { acc += tmp[add * w + x]!; cnt++; }
-      if (sub >= 0) { acc -= tmp[sub * w + x]!; cnt--; }
-    }
-  }
-  return out;
-}
-
 /** Where the sky can be in other frames: the mask widened by `reach` of the short edge, softly. */
 export function skyGate(mask: Uint8Array, w: number, h: number, reach = 0.05): Uint8Array {
   const r = Math.max(2, Math.round(Math.min(w, h) * reach));

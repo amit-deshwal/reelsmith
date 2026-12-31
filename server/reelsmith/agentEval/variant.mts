@@ -69,7 +69,6 @@ export async function loadVariant(name: string, root: string, fresh = false): Pr
     'src/agent/systemPrompt.ts', 'server/agent-runs/context.ts', 'server/external-agent/mcp-instructions.ts', 'server/external-agent/mcp-controls.ts', 'server/external-agent/mcp-result.ts', 'server/reelsmith/alwaysLoadTools.ts',
     'server/reelsmith/facePeople.ts', 'server/reelsmith/faceFocus.ts', 'src/reelsmith/shotTags.ts', 'src/reelsmith/director/seenFromBehind.ts', 'src/reelsmith/director/directorSession.ts', 'src/reelsmith/director/directorPrompt.ts', 'server/claude-code/turn-runner.ts',
   ].map(load));
-  void policy;
 
   // face finding runs in the page in the app; here the server's own reader stands in for it
   const plain = apiMod.createAnalyzeApi(fetcher, async () => null);

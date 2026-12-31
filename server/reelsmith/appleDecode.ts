@@ -64,8 +64,6 @@ export function appleDecodeHelper(): Promise<{ bin: string } | { error: string }
   return ready;
 }
 
-/** Forget the decision (tests). */
-export function resetAppleDecodeHelper(): void { ready = null; }
 
 const sec = (t: number) => `${t.toFixed(2)} s`;
 

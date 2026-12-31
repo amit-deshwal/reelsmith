@@ -347,10 +347,6 @@ interface RemoteRecoverySnapshot {
   reachable: boolean;
 }
 
-function legacyDeletePending(record: PersistedServerExportJob): boolean {
-  return (record as PersistedServerExportJob & { pendingRemoteDelete?: true }).pendingRemoteDelete === true;
-}
-
 async function readRemoteRecoverySnapshot(): Promise<RemoteRecoverySnapshot> {
   if (!projectStoreRemoteAvailable()) return { active: new Map(), known: new Set(), reachable: false };
   try {
@@ -377,10 +373,6 @@ async function joinedRemoteRecords(
   const records: PersistedServerExportJob[] = [];
   for (const [renderId, remote] of snapshot.active) {
     const local = localByRenderId.get(renderId);
-    if (local && legacyDeletePending(local)) {
-      if (projectStoreWriteCredential()) await retireServerExportJob(renderId).catch(() => false);
-      continue;
-    }
     const joined = joinRemoteRecord(remote, local);
     records.push(joined);
     if (local) await writeLocalRecord(joined).catch(() => undefined);
@@ -403,7 +395,7 @@ async function reconciledLocalRecords(
       records.push(local);
       continue;
     }
-    if (legacyDeletePending(local) || (!projectStoreWriteCredential() && local.remoteAuthorityEstablished)) {
+    if (!projectStoreWriteCredential() && local.remoteAuthorityEstablished) {
       await removeLocalRecord(local.renderId).catch(() => undefined);
       continue;
     }

@@ -1,7 +1,7 @@
 // Person matte for clip effects: MediaPipe's selfie segmenter run on the frame an effect is about to process, giving a soft
 // matte texture (u_mask) and where the subject is (u_subjectCenter / u_subjectSize). Lazy: nothing loads until a clip carries an
 // effect that asks for a mask. WASM and model are served from /mediapipe (the editor and the export bundle both provide it).
-import { matteFromConfidence, NO_SUBJECT, syntheticPersonConfidence, type SubjectInfo } from './personMaskMath';
+import { matteFromConfidence, syntheticPersonConfidence, type SubjectInfo } from './personMaskMath';
 
 export { subjectUniforms, type SubjectInfo } from './personMaskMath';
 
@@ -96,5 +96,3 @@ export function loadPersonMask(model: PersonModel = DEFAULT_PERSON_MODEL): Promi
   loading.set(model, promise);
   return promise;
 }
-
-export { NO_SUBJECT };

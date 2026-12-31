@@ -1,7 +1,7 @@
 // RS-1284: the map math: GPS tags, GPX tracks, EXIF GPS, Web Mercator, stops, the climb.
 import assert from 'node:assert/strict';
 import {
-  climbOf, coordText, cumulativeM, distM, distText, exifGps, filmedText, fitZoom, keepStops, lonLatOf, parseGpx, parseIso6709, parseTagTime, resample, simplifyPx, smoothHeights, stopsOf, terrarium, worldPx,
+  climbOf, coordText, cumulativeM, distM, exifGps, filmedText, fitZoom, keepStops, parseGpx, parseIso6709, parseTagTime, resample, smoothHeights, stopsOf, terrarium, worldPx,
 } from './geoMap';
 
 // QuickTime (iPhone, with altitude) and Android (without) location tags
@@ -67,11 +67,8 @@ assert.equal(ex.t, Date.UTC(2026, 2, 14, 1, 15, 10));
 assert.equal(exifGps(new Uint8Array([1, 2, 3])), null);
 assert.equal(exifGps(null), null);
 
-// Web Mercator: the world is 256 px at zoom 0; a place goes there and back
+// Web Mercator: the world is 256 px at zoom 0; the middle is the centre of the picture
 assert.deepEqual(worldPx(0, 0, 0), [128, 128]);
-const [x, y] = worldPx(15.5843, 73.7581, 14);
-const back = lonLatOf(x, y, 14);
-assert.ok(Math.abs(back.lat - 15.5843) < 1e-9 && Math.abs(back.lon - 73.7581) < 1e-9);
 // one degree of latitude is ~111.2 km
 assert.ok(Math.abs(distM({ lat: 15, lon: 73 }, { lat: 16, lon: 73 }) - 111_195) < 100);
 // a 2 x 1 world-pixel box at zoom 0 filling 1000 x 1000 with no padding: zoom log2(500)
@@ -106,11 +103,7 @@ assert.equal(coordText(-33.87, -70.6), '33.87° S · 70.60° W');
 assert.equal(filmedText('2026-02-07T14:35:23+0530'), '7 FEB 2026 · 2:35 PM');
 assert.equal(filmedText('2026-02-08T00:38:24+0530'), '8 FEB 2026 · 12:38 AM');
 assert.equal(filmedText(undefined), '');
-assert.equal(distText(834), '830 m');
-assert.equal(distText(3168), '3.2 km');
-assert.equal(distText(48885), '49 km');
 assert.equal(terrarium(128, 0, 0), 0);
 assert.equal(terrarium(131, 52, 128), 820.5);
-assert.deepEqual(simplifyPx([[0, 0], [1, 0.01], [2, 0], [3, 5]], 0.5), [[0, 0], [2, 0], [3, 5]]);
 
 console.log('geoMap.verify: ok');

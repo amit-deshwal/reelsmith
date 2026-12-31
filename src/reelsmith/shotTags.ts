@@ -6,8 +6,6 @@ import { normalizeVector, dot } from '../media/semantic-search/vectorSearch';
 // sunrise, forest and workout (2026-12-09): without them a hazy sunrise read 'night lights', a forest trail and a cave
 // shrine 'street / buildings', a push-up set 'cheering' (Ghoradeshwar), and the stage 1 log steered the agent wrong
 export const SHOT_TAGS = ['scenery', 'people', 'portrait', 'action', 'food', 'detail', 'city', 'water', 'night', 'laughing', 'shouting', 'falling', 'dancing', 'celebrating', 'posing', 'sunrise', 'forest', 'workout'] as const;
-/** Tags for people doing something worth watching (used by character-driven recipes to prefer them over scenery). */
-export const CHARACTER_TAGS: readonly ShotTag[] = ['laughing', 'shouting', 'falling', 'dancing', 'celebrating', 'posing', 'portrait', 'action'];
 export type ShotTag = typeof SHOT_TAGS[number];
 
 export const SHOT_TAG_INFO: Record<ShotTag, { label: string; prompts: string[] }> = {

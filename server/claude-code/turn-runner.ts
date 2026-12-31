@@ -98,13 +98,6 @@ const RUNTIME_RULES = [
   'invalidates any draft that is already open.',
 ].join(' ');
 
-export class ClaudeCodeProcessError extends Error {
-  constructor(message = 'Claude Code CLI is unavailable.') {
-    super(message);
-    this.name = 'ClaudeCodeProcessError';
-  }
-}
-
 /** The allow-listed environment every Claude Code child gets (turns and the model query). */
 export function childEnvironment(): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = {};

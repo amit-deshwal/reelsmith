@@ -1,4 +1,3 @@
-export { PLUGIN_SKILL_TOOL_SCHEMAS, PLUGIN_SKILL_TOOL_NAMES } from './schemas/plugin-skill-tools';
 export { normalizeSkillArgs } from './skill-args';
 import { normalizeSkillArgs } from './skill-args';
 import { PLUGIN_SKILLS, readPluginSkillFile } from '../skills/plugin-skills';

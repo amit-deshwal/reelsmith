@@ -1,4 +1,3 @@
-export { INSTALL_SKILL_TOOL_SCHEMAS, INSTALL_SKILL_TOOL_NAMES } from './schemas/install-skill-tools';
 // install_skill: fetch a GitHub skill repo and install it into
 // ~/.reelsmith/skills/<slug>/ (full multi-file install, not just SKILL.md).
 // The library Skills tab discovers the directory automatically.

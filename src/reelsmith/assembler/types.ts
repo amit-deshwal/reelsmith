@@ -61,8 +61,6 @@ export interface AssemblyClip {
   };
   /** RS-109: what the clip shows, from the local visual model (absent when the model is not installed) */
   shot?: { top: ShotTag; confidence: number; scores: Record<ShotTag, number> };
-  /** optional place name for labels */
-  place?: string;
   /** word-timed transcript in source ms (talking clips) */
   transcript?: Array<{ text: string; start: number; end: number }>;
 }
@@ -126,14 +124,6 @@ export interface AssembleInput {
   geo?: Record<number, Record<string, unknown>>;
 }
 
-export interface PlannedShot {
-  section: string;
-  startBeat: number;
-  lengthBeats: number;
-  startFrame: number;
-  durationInFrames: number;
-  transition?: string;
-}
 
 export interface AssembleReport {
   shots: number;
@@ -141,10 +131,6 @@ export interface AssembleReport {
   musicStartSec: number;
   totalFrames: number;
   warnings: string[];
-  /** set when the recipe's policy is askUser and footage is short */
-  needsMoreMedia?: { have: number; need: number };
-  /** RS-109: how shots were cast by content, when they were */
-  castingNote?: string;
   /** director@1 (RS-1216): each section's clips as cast and the source frame of each shot, so a fix can rebuild them unchanged */
   sectionClips?: string[][];
   sectionMoments?: number[][];

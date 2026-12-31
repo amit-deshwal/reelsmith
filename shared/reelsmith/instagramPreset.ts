@@ -36,9 +36,6 @@ export const REEL_PRESETS: Record<string, ReelPreset> = {
   'instagram-reel-silent-60': { ...base, id: 'instagram-reel-silent-60', label: 'Instagram Reel 60 fps, no music (add audio in Instagram)', fps: 60, level: '4.2', lufs: null },
 };
 
-export function withSrt(p: ReelPreset, on: boolean): ReelPreset {
-  return { ...p, srtSidecar: on };
-}
 
 /** The preset at the project's own size, when that is one of the supported shapes (otherwise null). */
 export function presetForCanvas(p: ReelPreset, width: number, height: number): ReelPreset | null {

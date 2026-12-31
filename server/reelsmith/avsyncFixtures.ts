@@ -14,8 +14,6 @@ export interface Fixture {
   durationSec: number;
   displayWidth: number;
   displayHeight: number;
-  /** Luma (0-255) a mid-grey patch should have after a correct HDR to SDR conversion. */
-  referenceLuma?: number;
 }
 
 const ff = (...args: string[]) => execFileSync(ffmpegBin(), ['-v', 'error', '-y', ...args], { maxBuffer: 1 << 26 });

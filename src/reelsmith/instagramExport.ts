@@ -48,7 +48,6 @@ export const instagramReportStore = {
   patch: (p: Partial<InstagramExportReport>) => { last = { ...(last ?? { status: 'skipped' as const }), ...p }; emit(); },
 };
 
-export const isVertical = (s: Pick<TimelineState, 'width' | 'height'>) => Math.abs(s.width / s.height - 9 / 16) < 0.01;
 /** RS-904: any of the supported shapes (9:16, 3:4, 4:5, 1:1, 16:9, 4:3) can be checked and finalised */
 export const isSupportedShape = (s: Pick<TimelineState, 'width' | 'height'>) => ratioOf(s.width, s.height) !== undefined;
 

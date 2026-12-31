@@ -85,14 +85,3 @@ export function searchMoments(frames: readonly FrameVector[], query: ArrayLike<n
   return hits;
 }
 
-/** How well a shot already in the reel shows a line: the best standout among the frames within its stretch of the clip. */
-export function lineFit(frames: readonly FrameVector[], query: ArrayLike<number>, shot: { assetId: string; fromSec: number; toSec: number }): number | null {
-  const mine = frames.filter((f) => f.assetId === shot.assetId && f.sampleTime >= shot.fromSec - 0.75 && f.sampleTime <= shot.toSec + 0.75);
-  if (!mine.length) return null;
-  const q = normalizeVector(query);
-  const all = frames.map((f) => dot(normalizeVector(f.vector), q)).sort((a, b) => a - b);
-  const best = Math.max(...mine.map((f) => dot(normalizeVector(f.vector), q)));
-  let lo = 0; let hi = all.length;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (all[mid]! < best) lo = mid + 1; else hi = mid; }
-  return Math.round((all.length > 1 ? lo / (all.length - 1) : 1) * 100) / 100;
-}

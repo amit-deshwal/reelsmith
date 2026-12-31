@@ -12,7 +12,6 @@ import { join } from 'node:path';
 import { ffmpegBin } from './media-binaries.ts';
 import { ffmpegThreadArgs, spawnMediaProcess } from './media-process.ts';
 
-export { ffmpegBin } from './media-binaries.ts';
 
 export interface GridCell {
   /** JPEG bytes */
@@ -90,11 +89,6 @@ export function detectLabelBackend(): LabelBackend {
 
   cachedBackend = 'none';
   return cachedBackend;
-}
-
-/** Test helper — reset cached probe. */
-export function __resetLabelBackendCache(): void {
-  cachedBackend = null;
 }
 
 function escapeDrawtext(text: string): string {

@@ -1,4 +1,3 @@
-export { EFFECT_TOOL_SCHEMAS, EFFECT_TOOL_NAMES } from './schemas/effect-tools';
 import type { AgentContext } from '../context';
 import type { ClipEffect, ClipEffectValue, TimelineItem } from '../../editor/types';
 import { ALL_FX, serializableDefsFor } from '../../gl/fx/effects';

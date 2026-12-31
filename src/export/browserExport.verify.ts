@@ -5,7 +5,6 @@ import type { TimelineState } from '../editor/types';
 import {
   browserScaledExportDimensions,
   browserTimelineBlocker,
-  exportVideoWithFallback,
   renderTimelineInBrowser,
   type BrowserExportAttempt,
 } from './browserExport';
@@ -250,40 +249,6 @@ assert.deepEqual(unsupported, {
   reason: 'WebCodecs unavailable',
   issues: ['WebCodecs unavailable'],
 });
-
-let serverCalls = 0;
-const browserResult = await exportVideoWithFallback({
-  browser: async () => ({ status: 'rendered', blob, issues: [] }),
-  server: async () => { serverCalls += 1; return 'server'; },
-});
-assert.equal(browserResult.engine, 'browser');
-assert.equal(serverCalls, 0);
-
-let fallbackReason = '';
-const serverResult = await exportVideoWithFallback({
-  browser: async () => ({ status: 'unsupported', reason: 'unsupported timeline', issues: [] }),
-  server: async () => { serverCalls += 1; return 'server'; },
-  onFallback: (reason) => { fallbackReason = reason; },
-});
-assert.equal(serverResult.engine, 'server');
-assert.equal(fallbackReason, 'unsupported timeline');
-assert.equal(serverCalls, 1);
-
-const failedBrowserResult = await exportVideoWithFallback({
-  browser: async () => { throw new Error('encoder failed'); },
-  server: async () => { serverCalls += 1; return 'server'; },
-});
-assert.equal(failedBrowserResult.engine, 'server');
-assert.equal(serverCalls, 2);
-
-await assert.rejects(
-  exportVideoWithFallback({
-    browser: async () => { throw new DOMException('cancelled', 'AbortError'); },
-    server: async () => { serverCalls += 1; return 'server'; },
-  }),
-  (error: unknown) => error instanceof DOMException && error.name === 'AbortError',
-);
-assert.equal(serverCalls, 2, 'cancel must never start a server fallback job');
 
 interface BrowserDeliveryContextOptions {
   autoQaEnabled: boolean;

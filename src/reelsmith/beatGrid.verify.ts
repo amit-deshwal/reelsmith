@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { barStartSec, doubleTempo, fitToBars, gridFromTempo, halveTempo, musicStart, setDownbeat, shiftPhase, tapTempo } from './beatGrid';
+import { doubleTempo, gridFromTempo, halveTempo, setDownbeat, shiftPhase, tapTempo } from './beatGrid';
 
 const near = (a: number, b: number, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} vs ${b}`);
 const g = gridFromTempo(120, 0.3, 30);
@@ -33,20 +33,5 @@ assert.equal(d.beatTimesSec.length, h.beatTimesSec.length * 2 - 1);
 // downbeat
 const sd = setDownbeat(g, g.beatTimesSec[6]! + 0.05);
 assert.equal(sd.downbeatIndex, 2);
-near(barStartSec(sd, 1)!, g.beatTimesSec[6]!);
 
-// start policies land on a downbeat
-near(musicStart('fromStart', g), 0);
-near(musicStart('firstDownbeat', g), g.beatTimesSec[0]!);
-const loud = musicStart('loudestSection', g, { loudestSec: 10.1 });
-assert.ok(g.beatTimesSec.some((t, i) => i % 4 === g.downbeatIndex && Math.abs(t - loud) < 1e-9), 'on a bar');
-assert.ok(Math.abs(loud - 10.1) <= 1.0);
-near(musicStart('userOffset', g, { offsetSec: 0 }), 0.3);
-
-// fit reel length to whole bars (2 s per bar)
-near(fitToBars(g, 0.3, 14.2), 14);
-near(fitToBars(g, 0.3, 15.5, 'down'), 14);
-near(fitToBars(g, 0.3, 15.5, 'nearest'), 16);
-near(fitToBars(g, 0.3, 15.5, 'nearest', { maxSec: 15 }), 14); // nearest bar inside the max length
-near(fitToBars(g, 0.3, 1, 'nearest', { minSec: 5 }), 6); // nearest bar inside the min length
 console.log('beatGrid.verify: ok');

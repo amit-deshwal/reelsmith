@@ -286,9 +286,6 @@ export async function speechShareOf(file: string): Promise<number | null> {
  * clips read 0.8-1.0 almost throughout); this reads 0.01-0.1 on them with peaks to 0.6. 0..1, four times the mean
  * leftover difference.
  */
-export function residualMotion(a: Buffer, b: Buffer, reach = 4): number {
-  return shiftBetween(a, b, reach).motion;
-}
 
 /** Sum of absolute differences of b shifted by (dx, dy) against a, over the inner area every shift can reach. */
 function diffAt(a: Buffer, b: Buffer, dx: number, dy: number, reach: number, stopAt = Infinity): number {
@@ -321,13 +318,6 @@ export function shiftBetween(a: Buffer, b: Buffer, reach = 4): { motion: number;
   return { motion: Math.min(1, (best / ((W - 2 * reach) * (H - 2 * reach)) / 255) * 4), dx: bx + rx, dy: by + ry };
 }
 
-/**
- * How much moves in the shot at each sample (SAMPLE_FPS a second), 0..1 to two places; value i is the movement from
- * sample i-1 to i (the first reads 0). A hard cut inside the clip reads high, as it is: not a calm place to cut.
- */
-export function motionCurveOf(frames: readonly Buffer[]): number[] | undefined {
-  return motionAndPanOf(frames)?.values;
-}
 
 /** Above this leftover movement nothing lines up between two samples (a cut, a flash, a whip): the shift is noise. */
 const PAN_LOST = 0.45;

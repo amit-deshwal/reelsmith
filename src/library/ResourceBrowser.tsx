@@ -46,8 +46,6 @@ interface ResourceBrowserProps {
   onApply: (id: string) => void;
   /** is the current selection a valid target? */
   applicable: boolean;
-  /** when set, cards are non-clickable and this explains why (e.g. LUT blocked) */
-  disabledNote?: string;
   /** optional preview thumbnail (data URL) per item id */
   thumb?: (id: string) => string;
   /**
@@ -248,17 +246,15 @@ function usePreviewCleanupRegistration(scope: LibraryDragKind | undefined): Regi
 }
 
 export function ResourceBrowser({
-  hint, items, onApply, applicable, disabledNote, thumb, renderThumb, layout = 'list', dragKind,
+  hint, items, onApply, applicable, thumb, renderThumb, layout = 'list', dragKind,
 }: ResourceBrowserProps) {
   const t = useT();
   const registerCleanup = usePreviewCleanupRegistration(dragKind);
   const { activeId, setPointerId, setFocusId } = useActivePreview(dragKind);
   const [draggedId, setDraggedId] = useState<string | null>(null);
-  const clickable = applicable && !disabledNote;
-  const canDrag = !!dragKind && !disabledNote;
-  const hintText = disabledNote
-    ? t(disabledNote)
-    : applicable
+  const clickable = applicable;
+  const canDrag = !!dragKind;
+  const hintText = applicable
       ? `${t(hint)}${canDrag ? t(' · 也可拖到时间线片段上') : ''}`
       : `${t(hint)}${t('（先在时间线选中，或直接拖到片段上）')}`;
   const onDragStart = useCallback((event: DragEvent<HTMLButtonElement>, item: ResourceItem) => {
@@ -273,7 +269,7 @@ export function ResourceBrowser({
       <div className={layout === 'grid' ? 'cc-resource-browser' : undefined}
         style={layout === 'list' ? { display: 'flex', flexDirection: 'column', gap: 8 } : undefined}>
         <div className={layout === 'grid' ? 'cc-resource-hint' : undefined}
-          style={{ color: disabledNote ? theme.accent : theme.textDim }}>
+          style={{ color: theme.textDim }}>
           {hintText}
         </div>
         {layout === 'grid' ? (

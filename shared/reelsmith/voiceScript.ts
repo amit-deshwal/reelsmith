@@ -33,8 +33,6 @@ export const MAX_LINES = 16;
 export const MAX_LINE_CHARS = 220;
 /** Pause between lines (seconds): default, and the range the agent may set. */
 export const LINE_GAP = { default: 0.3, min: 0.1, max: 1.5 };
-/** About how fast the voices speak (measured: 55 words in 16-19 s), for the agent's length estimate. */
-export const WORDS_PER_SEC = 3;
 
 export type VoiceModelState = 'absent' | 'installing' | 'installed' | 'error';
 export interface VoiceModelStatus { state: VoiceModelState; note?: string }

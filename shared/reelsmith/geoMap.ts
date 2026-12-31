@@ -125,11 +125,6 @@ export function worldPx(lat: number, lon: number, z: number): [number, number] {
   return [((lon + 180) / 360) * s, (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * s];
 }
 
-export function lonLatOf(x: number, y: number, z: number): { lat: number; lon: number } {
-  const s = TILE * 2 ** z;
-  const n = Math.PI - (2 * Math.PI * y) / s;
-  return { lon: (x / s) * 360 - 180, lat: (180 / Math.PI) * Math.atan(Math.sinh(n)) };
-}
 
 /** Great-circle metres between two places. */
 export function distM(a: GeoPoint, b: GeoPoint): number {
@@ -252,31 +247,7 @@ export function filmedText(local: string | undefined): string {
   return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] ?? ''} ${m[1]} · ${h % 12 || 12}:${m[5]} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
-/** "835 m" / "1.2 km" / "212 km" */
-export function distText(m: number): string {
-  if (m < 1000) return `${Math.round(m / 10) * 10} m`;
-  return m < 20000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 1000)} km`;
-}
 
-/** Douglas-Peucker on pixel points: keeps the shape within `tol` pixels. */
-export function simplifyPx(pts: ReadonlyArray<readonly [number, number]>, tol: number): Array<[number, number]> {
-  if (pts.length < 3) return pts.map((p) => [p[0], p[1]]);
-  const keep = new Uint8Array(pts.length);
-  keep[0] = 1; keep[pts.length - 1] = 1;
-  const stack: Array<[number, number]> = [[0, pts.length - 1]];
-  while (stack.length) {
-    const [a, b] = stack.pop()!;
-    const [ax, ay] = pts[a]!, [bx, by] = pts[b]!;
-    const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
-    let worst = -1, at = -1;
-    for (let i = a + 1; i < b; i += 1) {
-      const d = Math.abs((pts[i]![0] - ax) * dy - (pts[i]![1] - ay) * dx) / len;
-      if (d > worst) { worst = d; at = i; }
-    }
-    if (worst > tol && at > 0) { keep[at] = 1; stack.push([a, at], [at, b]); }
-  }
-  return pts.filter((_, i) => keep[i]).map((p) => [p[0], p[1]]);
-}
 
 /** Stage 1's short account of where the clips were filmed. */
 export interface PlacesSummary { withGps: number; stops: number; spreadKm: number; days: number; climbM?: number }
@@ -285,8 +256,6 @@ export interface PlacesSummary { withGps: number; stops: number; spreadKm: numbe
 export const MAP_STYLES = ['satellite', 'topo', 'street', 'dark'] as const;
 export type MapStyle = (typeof MAP_STYLES)[number];
 
-/** A stitched map picture: its served src, size, and where its top-left sits in world pixels at zoom z (scale: picture px per world px). */
-export interface MapImage { src: string; width: number; height: number; z: number; x0: number; y0: number; scale: number }
 
 /** Graphic props of the three map graphics (server-built; the graphic only draws). Positions are 0..1 of the map picture. */
 export interface MapIntroProps {

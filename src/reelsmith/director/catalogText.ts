@@ -45,19 +45,6 @@ const effectLine = (e: typeof DIRECTOR_EFFECTS[number]) => {
 const STYLE_NOTE = 'A style takes only the params listed with it, in the section\'s `params` (or the overlay\'s); any other key refuses the plan. "placement" = color, accent, size (0.4-2, 1 = normal), x and y (0-1, from the top left).';
 const GRAPHIC_NOTE = 'Every graphic moves on the song\'s beats and adds its own sounds. x/y = where it sits (0-1 from the top left; leave them out for its own place).';
 
-/** The full catalogue with every param (the verify checks it covers the library; the agent gets slices of it). */
-export function directorCatalogMarkdown(): string {
-  return [
-    '## Catalogue', '',
-    '### Moves (one per section)', '`id` · clips min-max · beats min-default-max · params — what it looks like. When to use it.', ...MOVES.map(moveLine), '',
-    '### Text styles (a section\'s `text` + `textStyle`, or an overlay\'s `style`)', STYLE_NOTE, ...TEXT_STYLES.map(styleLine), '',
-    '### Graphics (plan `graphics`: drawn over the footage, placed by section; up to 8, usually 1-3)', GRAPHIC_NOTE, ...GRAPHICS.map(graphicLine), '',
-    '### Effects (a section\'s `effects`, up to 3; each with optional strength, region, timing, every, params)', ...DIRECTOR_EFFECTS.map(effectLine), '',
-    '### Transitions (a section\'s `transition`: how it comes in)', DIRECTOR_TRANSITIONS.map((t) => `\`${t.id}\`: ${t.use}`).join(' · '), '',
-    ...looksAndSounds(),
-  ].join('\n');
-}
-
 function looksAndSounds(): string[] {
   return [
     '### Looks (plan `look`, or a section `look`)',

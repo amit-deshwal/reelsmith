@@ -62,9 +62,7 @@ import { answerUnexecutedToolCalls } from './unexecuted-tool-calls';
 export { executeBrowserTool, type ActivationState } from './browser-tool';
 export { turnDisposition, type TurnDisposition } from './acceptance-loop';
 export {
-  flushTextEvents,
   collectServerText,
-  flushThinkingEvents,
   resolveServerRunMaxOutputTokens,
   serverRunTextMetadata,
 } from './executor-events';

@@ -310,7 +310,6 @@ button, input, select { font: inherit; }
   .cc-chat-onboarding h2 { font-size:16px; line-height:21px; }
 }
 .cc-chat-onboarding { width:100%; max-width:348px; transform:translateY(-4px); }
-.cc-chat-onboarding-kicker { margin-bottom:7px; color:var(--cc-accent); font-size:10.5px; font-weight:650; letter-spacing:0.3px; }
 .cc-chat-onboarding h2 { margin:0; color:var(--cc-text); font-size:18px; font-weight:650; letter-spacing:-0.25px; line-height:24px; }
 .cc-chat-onboarding > p { margin:5px 0 17px; color:var(--cc-text-dim); font-size:11.5px; line-height:18px; }
 .cc-chat-starter-list { display:flex; flex-direction:column; border-top:0.5px solid var(--cc-border); }
@@ -386,13 +385,6 @@ button, input, select { font: inherit; }
 
 /* Resource library transition card grid. */
 .cc-transition-browser { display:flex; flex-direction:column; gap:10px; min-height:0; }
-.cc-transition-subtabs { display:flex; gap:6px; flex-wrap:wrap; }
-.cc-transition-subtab {
-  flex-shrink:0; cursor:pointer; font-size:12px; padding:4px 12px; border-radius:999px;
-  border:0.5px solid var(--cc-border); background:transparent; color:var(--cc-text-muted); white-space:nowrap;
-}
-.cc-transition-subtab:hover { border-color:var(--cc-border-light); color:var(--cc-text-muted); }
-.cc-transition-subtab.selected { border-color:var(--cc-text); background:var(--cc-text); color:var(--cc-panel); font-weight:600; }
 
 .cc-template-card {
   position:relative; width:100%; max-width:120px; height:97px; min-width:0; overflow:hidden;
@@ -459,7 +451,6 @@ button, input, select { font: inherit; }
 }
 .cc-resource-card.hovered .cc-resource-name,
 .cc-resource-card:hover .cc-resource-name { color:var(--cc-text); }
-.cc-resource-empty { min-height:80px; }
 
 /* ── Sound effects browser ── */
 .cc-sound-browser { display:flex; flex-direction:column; gap:8px; min-height:0; }
@@ -527,40 +518,6 @@ button, input, select { font: inherit; }
 }
 .cc-sound-hint { font-size:10.5px; color:var(--cc-text-dim); line-height:1.35; margin-top:2px; }
 
-/* ── Audio FX browser (not BGM) ── */
-.cc-audiofx-browser { display:flex; flex-direction:column; gap:10px; min-height:0; }
-.cc-audiofx-hint { font-size:11px; color:var(--cc-text-dim); line-height:1.4; }
-.cc-audiofx-list { display:flex; flex-direction:column; gap:8px; }
-.cc-audiofx-card {
-  display:flex; align-items:flex-start; gap:12px; text-align:left;
-  padding:12px; border:0.5px solid var(--cc-border); border-radius:4px; background:var(--cc-panel-alt);
-  color:var(--cc-text); cursor:pointer;
-}
-.cc-audiofx-card:hover:not(:disabled) { border-color:var(--cc-border-light); background:var(--cc-panel-alt); }
-.cc-audiofx-card.pending,
-.cc-audiofx-card:disabled { opacity:0.72; cursor:default; }
-.cc-audiofx-thumb {
-  width:48px; height:48px; border-radius:4px; flex-shrink:0;
-  display:grid; place-items:center;
-  background:linear-gradient(145deg, var(--cc-panel-alt), var(--cc-inset));
-  color:var(--cc-text-muted); border:0.5px solid var(--cc-border);
-}
-.cc-audiofx-body { min-width:0; flex:1; }
-.cc-audiofx-name {
-  font-size:13px; font-weight:600; color:var(--cc-text); display:flex; align-items:center; gap:8px;
-}
-.cc-audiofx-badge {
-  font-size:9.5px; font-weight:500; color:var(--cc-text); border:0.5px solid color-mix(in srgb, var(--cc-gold) 42%, var(--cc-panel));
-  border-radius:4px; padding:1px 5px; background:color-mix(in srgb, var(--cc-gold) 10%, var(--cc-panel));
-}
-.cc-audiofx-desc { font-size:11px; color:var(--cc-text-dim); line-height:1.4; margin-top:4px; }
-.cc-audiofx-note {
-  font-size:10.5px; color:var(--cc-text-dim); line-height:1.45; padding:2px 2px 0;
-}
-.cc-audiofx-note code {
-  font-size:10px; color:var(--cc-text-muted); background:var(--cc-panel-alt); padding:1px 4px; border-radius:3px;
-}
-
 /* Shared live thumb (transition / special effects / zoom / LUT) — still + hover canvas */
 .cc-live-thumb { position:relative; width:100%; height:100%; }
 .cc-live-thumb-still,
@@ -603,7 +560,6 @@ button, input, select { font: inherit; }
 .cc-media-breadcrumb span, .cc-media-selection span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .cc-media-breadcrumb button, .cc-media-selection button, .cc-media-selection select { padding:4px 7px; border:0.5px solid var(--cc-border); border-radius:5px; background:var(--cc-panel-alt); color:var(--cc-text-muted); cursor:pointer; font-size:10px; }
 .cc-media-breadcrumb button:disabled { opacity:.35; cursor:default; }
-.cc-media-selection { min-height:34px; padding:0 6px; border:0.5px solid var(--cc-border); border-radius:6px; background:var(--cc-panel-alt); }
 .cc-media-status, .cc-media-error { margin:-5px 0 8px; font-size:11px; }
 .cc-media-status { color:var(--cc-text-dim); }
 .cc-media-error { color:#e27f75; }
@@ -1453,7 +1409,6 @@ button, input, select { font: inherit; }
 }
 .cc-tx-editbar b { color:var(--cc-text); }
 .cc-tx-body { flex:1; overflow-y:auto; min-height:0; padding:12px 14px; }
-.cc-tx-empty { display:flex; flex-direction:column; gap:6px; max-width:360px; }
 .cc-tx-empty-title { font-size:13px; font-weight:600; color:var(--cc-text); margin-bottom:2px; }
 .cc-tx-tracks {
   display:flex; flex-wrap:wrap; gap:4px; padding:6px 12px;
@@ -1644,18 +1599,6 @@ button, input, select { font: inherit; }
 .cc-captions-sourcebar .cc-cap-select { width:100%; max-width:none; }
 .cc-captions-sourcebar > span { max-width:96px; overflow:hidden; color:var(--cc-text-dim); text-overflow:ellipsis; white-space:nowrap; }
 .cc-cap-panel.standalone { flex:1; min-height:0; overflow-y:auto; border-top:0; }
-.cc-cap-head-btn {
-  width:100%; display:flex; align-items:center; gap:8px;
-  min-height:34px; padding:5px 12px; background:none; border:0; cursor:pointer;
-  color:var(--cc-text-muted); text-align:left;
-}
-.cc-cap-head-btn:hover { background:var(--cc-panel-alt); color:var(--cc-text); }
-.cc-cap-chevron { display:inline-flex; transition:transform 0.12s; color:var(--cc-text-dim); }
-.cc-cap-chevron.closed { transform:rotate(-90deg); }
-.cc-cap-title { font-size:12px; font-weight:600; color:var(--cc-text); }
-.cc-cap-status { flex:1; min-width:0; font-size:11px; color:var(--cc-text-dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.cc-cap-head-action { font-size:11px; color:var(--cc-text-dim); flex-shrink:0; }
-.cc-cap-panel.collapsed .cc-cap-head-btn { padding:5px 12px; }
 .cc-cap-empty, .cc-cap-body {
   padding:8px 12px; display:flex; flex-direction:column;
 }
@@ -1958,21 +1901,6 @@ button, input, select { font: inherit; }
   border:0.5px solid var(--cc-border); border-radius:4px; font-size:11px;
 }
 
-/* Audio FX extras */
-.cc-audiofx-strength {
-  display:flex; flex-direction:column; gap:4px; font-size:11px; color:var(--cc-text-dim); margin-top:8px;
-}
-.cc-audiofx-strength input { width:100%; accent-color:#6a9fd8; }
-.cc-audiofx-actions { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
-.cc-audiofx-btn {
-  border:0.5px solid var(--cc-border); background:var(--cc-panel-alt); color:var(--cc-text); border-radius:6px;
-  padding:6px 12px; font-size:12px; cursor:pointer;
-}
-.cc-audiofx-btn.primary { background:var(--cc-accent-deep); border-color:var(--cc-accent-deep); color:var(--cc-on-accent); }
-.cc-audiofx-btn:disabled { opacity:0.5; cursor:default; }
-.cc-audiofx-badge.on { color:color-mix(in srgb, var(--cc-success) 65%, var(--cc-text-strong)); border-color:color-mix(in srgb, var(--cc-success) 40%, var(--cc-border)); background:color-mix(in srgb, var(--cc-success) 10%, var(--cc-panel)); }
-.cc-audiofx-note.ok { color:color-mix(in srgb, var(--cc-success) 65%, var(--cc-text-strong)); }
-.cc-audiofx-note.err { color:#f88; }
 
 /* Assistant chat markdown (react-markdown + remark-gfm output) */
 .cc-md > :first-child { margin-top: 0; }
@@ -2093,10 +2021,6 @@ button, input, select { font: inherit; }
 .cc-preview-text-edit-bar {
   position:absolute; z-index:6; pointer-events:auto;
   bottom:auto; left:auto;
-}
-.cc-preview-text-edit-hint {
-  display:inline-flex; align-items:center; height:26px; padding:0 10px;
-  color:var(--cc-text-muted); font-size:11px; white-space:nowrap;
 }
 .cc-preview-text-edit-draft {
   position:absolute; top:calc(100% + 8px); left:50%; transform:translateX(-50%);

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { validateTemplate } from '../../template-host';
 import { POSTCARD_GRAPHIC_CODE } from '../postcardGraphics';
-import { BAR_STEPS, bandCover, isCloseUp, postcardOrder, scrambleStates } from './postcardCollage';
+import { BAR_STEPS, isCloseUp, postcardOrder, scrambleStates } from './postcardCollage';
 import type { AssemblyClip } from './types';
 
 const clip = (id: string): AssemblyClip => ({ assetId: id, name: id, src: `/media/uploads/${id}.mp4`, kind: 'video', durationInFrames: 90, score: 0.5 });
@@ -15,9 +15,6 @@ assert.ok(two.every((c, i) => i === 0 || c !== two[i - 1]) && two.at(-1) !== cli
 const four = postcardOrder(clips, 12);
 assert.ok(new Set(four.slice(0, 4).map((c) => c.assetId)).size === 4, 'the first lap uses every clip once');
 
-// the band opens at a constant rate and never goes negative
-assert.ok(bandCover(13.4) > 0 && bandCover(13.4) < 0.03);
-assert.equal(bandCover(100), 0);
 
 // a close-up is a wide or big subject box
 assert.equal(isCloseUp({ w: 0.5, h: 0.5 }), true);

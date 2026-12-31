@@ -56,11 +56,6 @@ export type BrowserExportInspection =
   | { status: 'supported'; issues: string[]; powerEfficient?: boolean }
   | Extract<BrowserExportAttempt, { status: 'unsupported' }>;
 
-
-export type VideoExportWithFallback<T> =
-  | { engine: 'browser'; attempt: Extract<BrowserExportAttempt, { status: 'rendered' }> }
-  | { engine: 'server'; value: T; reason: string };
-
 function abortError(): DOMException {
   return new DOMException('Browser export cancelled', 'AbortError');
 }
@@ -301,27 +296,4 @@ export async function renderTimelineInBrowser(options: BrowserExportOptions): Pr
   if ('status' in config) return config;
   throwIfAborted(options.signal);
   return executeBrowserRender(options, config);
-}
-
-/** Keep fallback policy in one testable place: abort never starts a server job. */
-export async function exportVideoWithFallback<T>({
-  browser,
-  server,
-  onFallback,
-}: {
-  browser: () => Promise<BrowserExportAttempt>;
-  server: () => Promise<T>;
-  onFallback?: (reason: string) => void;
-}): Promise<VideoExportWithFallback<T>> {
-  try {
-    const attempt = await browser();
-    if (attempt.status === 'rendered') return { engine: 'browser', attempt };
-    onFallback?.(attempt.reason);
-    return { engine: 'server', value: await server(), reason: attempt.reason };
-  } catch (error) {
-    if (isAbortError(error)) throw error;
-    const reason = error instanceof Error ? error.message : '浏览器快导失败';
-    onFallback?.(reason);
-    return { engine: 'server', value: await server(), reason };
-  }
 }

@@ -159,9 +159,8 @@ export function hasServerExportDestinationAuthority(
 export function remoteSafeRecord(record: PersistedServerExportJob): PersistedServerExportJob {
   const {
     remoteAuthorityEstablished: _authority,
-    pendingRemoteDelete: _legacyDelete,
     ...activeRecord
-  } = record as PersistedServerExportJob & { pendingRemoteDelete?: true };
+  } = record;
   if (!browserDestination(activeRecord.destination)) return activeRecord;
   return {
     ...activeRecord,

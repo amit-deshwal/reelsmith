@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { MATCH_MAYBE, isMomentary, MATCH_SURE, lineFit, searchMoments, showsOf, type FrameVector } from './shotSearch';
+import { MATCH_MAYBE, isMomentary, MATCH_SURE, searchMoments, showsOf, type FrameVector } from './shotSearch';
 
 // a toy 4-d space: axis 0 = water, 1 = people, 2 = food, 3 = night
 const v = (...x: number[]) => x;
@@ -40,11 +40,6 @@ assert.ok(food[1]!.standout < 1);
 assert.deepEqual(searchMoments([], v(1, 0, 0, 0), { limit: 3 }), []);
 assert.deepEqual(searchMoments(frames, v(0, 0, 0, 0), { limit: 3 }), []);
 
-// how well a shot already in the reel shows a line
-const fitGood = lineFit(frames, v(1, 0, 0, 0), { assetId: 'lake', fromSec: 0, toSec: 2 })!;
-const fitBad = lineFit(frames, v(1, 0, 0, 0), { assetId: 'dinner', fromSec: 2, toSec: 4 })!;
-assert.ok(fitGood > 0.9 && fitBad < 0.5, `water line: lake ${fitGood}, dinner ${fitBad}`);
-assert.equal(lineFit(frames, v(1, 0, 0, 0), { assetId: 'lake', fromSec: 50, toSec: 52 }), null, 'no frame near the shot: no judgement');
 // the model's own scale, measured on real clips
 assert.equal(showsOf(0.15), 'sure');
 assert.equal(showsOf(0.111), 'maybe');

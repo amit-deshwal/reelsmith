@@ -20,8 +20,6 @@ import { slopViolations } from './slopCheck';
 import { barOptions, repairDark, repairPlan, safeBounds, type RepairClock } from './planRepairs';
 import { movingCurve } from './stillShots';
 
-export { UNSEEN_EXPOSURE } from './pickAudit';
-
 /** What the user's brief fixes, written by the agent in the treatment (or passed to reels_validate_plan). */
 export interface PlanBrief {
   /** the reel's length the user asked for ("a 15 s reel"), within a beat or a second */

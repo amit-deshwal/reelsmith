@@ -6,8 +6,6 @@ export const DESKTOP_MIN_SCALE = 2 / 3;
  * The density the desktop ships with. The editor was authored at Chromium's 100% and read
  * as too small in daily use; 110% was the setting people reached for, so it is now the
  * default: "100%" in Settings means this base, and the user scale composes on top of it.
- * A UI_SCALE saved before the change is relative to the old base of 1 and is rebased once
- * at startup (ui-scale-migration.ts) so nobody's window jumps after updating.
  */
 export const DESKTOP_UI_SCALE_BASE = 1.1;
 /** User-set UI scale bounds (issue #85), relative to the base. 1 = the shipped density. */

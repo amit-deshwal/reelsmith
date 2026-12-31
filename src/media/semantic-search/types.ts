@@ -1,7 +1,5 @@
 import { SEMANTIC_INFERENCE_CONTRACT } from '../../../shared/vector-inference-contract';
 
-export const SEMANTIC_MODEL_ID = SEMANTIC_INFERENCE_CONTRACT.modelId;
-export const SEMANTIC_MODEL_REVISION = SEMANTIC_INFERENCE_CONTRACT.revision;
 export const SEMANTIC_MODEL_VERSION = SEMANTIC_INFERENCE_CONTRACT.id;
 export const MAX_SEMANTIC_QUERY_LENGTH = 240;
 

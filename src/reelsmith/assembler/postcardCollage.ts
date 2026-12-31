@@ -5,36 +5,13 @@
 import { makeRng } from './rng';
 import type { AssemblyClip } from './types';
 
-export const PC = {
-  end: 22.1,
-  openerEnd: 3.6,
-  stripsAt: [0.18, 0.35, 0.52, 0.68, 0.85, 1.05],
-  flash: [1.433, 1.517],
-  wordsAt: 4.1,
-  scramble: [4.5, 5.4],
-  placeAt: 5.4,
-  fadeSec: 0.3,
-  postcards: [5.9, 13.3],
-  finaleAt: 13.3,
-} as const;
-
 /** Fraction of the frame's height each closing bar covers, [film second, fraction]: three quick steps with holds. */
 export const BAR_STEPS: ReadonlyArray<readonly [number, number]> = [
   [2.33, 0], [2.43, 0.06], [2.53, 0.12], [2.6, 0.165], [2.88, 0.165], [2.96, 0.22], [3.04, 0.28], [3.1, 0.33],
   [3.34, 0.33], [3.42, 0.39], [3.49, 0.45], [3.55, 0.5],
 ];
 
-/** Each black bar of the postcards' band: half the frame at 5.85 s, opening at a constant rate (same as the finale). */
-export const bandCover = (sec: number) => Math.max(0, 0.5 - (sec - 5.85) * 0.0632);
 
-/**
- * Lanes, bottom to top. Each layer has its own lane, and so does every pair of items that are on screen together (a
- * lane holds one item at a time); trackBinding stacks V lanes by number, then the T lanes above them.
- */
-export const L = {
-  bg: 'V1', opener: 'V2', strips: 'V3', person: 'V4', barTop: 'V5', barBottom: 'V6', cards: 'V7', bandTop: 'V8',
-  bandBottom: 'V9', finale: 'V10', wordLeft: 'T1', wordRight: 'T2', place: 'T3',
-} as const;
 
 /** A face or subject box this wide or this big means a close-up, not a person standing in a view. */
 export const isCloseUp = (r: { w: number; h: number }) => r.w > 0.28 || r.w * r.h > 0.15;

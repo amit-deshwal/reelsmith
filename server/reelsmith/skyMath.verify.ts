@@ -3,7 +3,7 @@
 // hill and person are not, the bird is filled in; a frame with no sky gives none. Then: a ceiling is not a sky, a busy
 // town as pale as haze is not, and a photo's gate is its sky. The rule on real frames: sky-eval.mts.
 import assert from 'node:assert/strict';
-import { boxBlur, localDeviation, MIN_SKY_SHARE, skyFromDepth } from './skyMath.ts';
+import { boxBlur, MIN_SKY_SHARE, skyFromDepth } from './skyMath.ts';
 
 const w = 120, h = 200;
 const depth = new Uint8Array(w * h), rgb = new Uint8Array(w * h * 3);
@@ -106,7 +106,6 @@ assert.equal(wall.model, null);
   };
   const band = (m: Uint8Array) => { let k = 0; for (let y = 85; y < 105; y++) for (let x = 0; x < w; x++) if (m[y * w + x]! > 127) k++; return k / (20 * w); };
   const haze = make(false), town = make(true);
-  assert.ok(localDeviation(town.c, w, h, 2)[100 * w + 60]! > 0.02 && localDeviation(haze.c, w, h, 2)[100 * w + 60]! < 0.005);
   assert.ok(band(skyFromDepth(haze.d, haze.c, w, h, { blur: 0 }).mask) > 0.9, 'smooth haze joins the sky');
   assert.ok(band(skyFromDepth(town.d, town.c, w, h, { blur: 0 }).mask) < 0.1, 'a busy town does not');
 }

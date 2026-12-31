@@ -15,9 +15,7 @@ import { uploadFile, type UploadProgress } from './uploadTransport';
 import { heicAsJpeg } from '../reelsmith/heicImport';
 
 export { kindOf } from './mediaProbe';
-export type { MediaKind } from './mediaProbe';
 export { isExpiredMultipartSessionError, retryExpiredMultipartSession } from './uploadTransport';
-export type { UploadProgress } from './uploadTransport';
 
 export interface ImportMediaHooks {
   onProgress?: UploadProgress;
@@ -420,7 +418,6 @@ export async function importMedia(
       });
     }
     const ready = readyAsset(prepared, uploaded, readySource);
-    (ready as MediaAsset & { __asrPath?: Promise<string | null> }).__asrPath = uploaded.asrPath;
     hooks.onReady?.(ready, prepared.fps);
     return ready;
   } finally {
@@ -428,5 +425,3 @@ export async function importMedia(
   }
 }
 
-/** Cache + optional re-publish helpers for callers that already have a public src. */
-export { putMediaBlob, ensureMediaSrcs } from '../persist/mediaBlobStore';

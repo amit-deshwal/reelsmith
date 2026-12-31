@@ -34,7 +34,6 @@ import {
   streamFrom,
 } from './projectTransferStream';
 import { t as translate } from '../i18n/locale';
-export type { ProjectMediaManifestEntry } from './projectTransferStream';
 
 export const PROJECT_EXPORT_FORMAT = 'openchatcut-project@1';
 export const PROJECT_STREAM_FORMAT = 'openchatcut-project@2';

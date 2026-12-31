@@ -16,16 +16,12 @@ export const CTA_ASKS: Record<string, string> = {
   whatsapp: 'WHATSAPP LINK IN BIO',
 };
 
-/** Asks that were dropped, read as their replacement so a saved reel still renders a line. */
-const OLD_ASKS: Record<string, string> = { 'save-tag': 'save' };
-
 export const CTA_CARD_CODE = graphicComponent('CtaCard', String.raw`
   const ASKS = ${JSON.stringify(CTA_ASKS)};
-  const OLD = ${JSON.stringify(OLD_ASKS)};
   const name = items[0] || '';
   const action = items[1] || '';
   const sub = items[2] || '';
-  const ask = ASKS[OLD[P.ask] || P.ask] || '';
+  const ask = ASKS[P.ask] || '';
   // the button's words read on any brand colour: dark text on a light button, white on a dark one
   const lum = (hex) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '')); if (!m) return 0.6; const n = parseInt(m[1], 16); const c = [n >> 16 & 255, n >> 8 & 255, n & 255].map((v) => { v /= 255; return v <= 0.04 ? v / 12.9 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
   const onAccent = lum(accent) > 0.3 ? '#111' : '#fff';

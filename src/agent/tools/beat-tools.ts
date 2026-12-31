@@ -1,4 +1,3 @@
-export { BEAT_TOOL_SCHEMAS, BEAT_TOOL_NAMES } from './schemas/beat-tools';
 // detect_beats - native beat detection (stuck point clipping): spectral flux + autocorrelation + phase grid, zero model
 // Depends on (src/audio/beats.ts). You can optionally mark the shooting points as timeline markers (reuse addMarker batch,
 // The mapping semantics are consistent with scene detection: srcIn + playbackRate).

@@ -61,37 +61,3 @@ export function setDownbeat(g: BeatGrid, timeSec: number): BeatGrid {
   return { ...g, downbeatIndex: best % g.beatsPerBar };
 }
 
-/** Time of bar `n` (0 = first downbeat). */
-export function barStartSec(g: BeatGrid, bar: number): number | undefined {
-  return g.beatTimesSec[g.downbeatIndex + bar * g.beatsPerBar];
-}
-
-export type StartPolicy = 'fromStart' | 'firstDownbeat' | 'loudestSection' | 'userOffset';
-export type EndPolicy = 'fadeOut' | 'endOnBar' | 'hardCut';
-
-export function musicStart(policy: StartPolicy, g: BeatGrid, opts: { loudestSec?: number; offsetSec?: number } = {}): number {
-  if (policy === 'fromStart') return 0;
-  const down = g.beatTimesSec[g.downbeatIndex] ?? g.beatTimesSec[0] ?? 0;
-  if (policy === 'firstDownbeat') return down;
-  const target = policy === 'userOffset' ? Math.max(0, opts.offsetSec ?? 0) : opts.loudestSec ?? down;
-  // snap to the nearest downbeat so the reel starts on a bar
-  let best = down;
-  for (let i = g.downbeatIndex; i < g.beatTimesSec.length; i += g.beatsPerBar) {
-    if (Math.abs(g.beatTimesSec[i]! - target) < Math.abs(best - target)) best = g.beatTimesSec[i]!;
-  }
-  return best;
-}
-
-/** "Fit reel length to whole bars": the end time (seconds from music start) closest to `wantSec` that falls on a bar. */
-export function fitToBars(g: BeatGrid, startSec: number, wantSec: number, round: 'nearest' | 'down' = 'nearest', range?: { minSec?: number; maxSec?: number }): number {
-  let bars: number[] = [];
-  for (let i = g.downbeatIndex; i < g.beatTimesSec.length; i += g.beatsPerBar) {
-    if (g.beatTimesSec[i]! > startSec + 1e-6) bars.push(g.beatTimesSec[i]! - startSec);
-  }
-  // keep within [minSec, maxSec] when any bar fits there
-  const inRange = bars.filter((b) => b >= (range?.minSec ?? 0) - 1e-6 && b <= (range?.maxSec ?? Infinity) + 1e-6);
-  if (inRange.length) bars = inRange;
-  if (!bars.length) return wantSec;
-  if (round === 'down') return [...bars].reverse().find((b) => b <= wantSec + 1e-6) ?? bars[0]!;
-  return bars.reduce((best, b) => (Math.abs(b - wantSec) < Math.abs(best - wantSec) ? b : best), bars[0]!);
-}

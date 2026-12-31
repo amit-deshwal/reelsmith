@@ -37,7 +37,6 @@ import {
   parseExternalCancellation as parseCancellation,
   type ExternalCall,
 } from './externalBridgePayload';
-export type { ExternalCall } from './externalBridgePayload';
 
 interface ExternalCallRuntime {
   execute: ExternalBridgeRuntime['execute'];

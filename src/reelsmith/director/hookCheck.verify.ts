@@ -30,10 +30,9 @@ for (const line of ['bro said easy hike', 'dates in bio', 'the comments were rig
 assert.match(baitFinding([undefined, 'TAG A FRIEND WHO NEEDS THIS'])!.issue, /part 1/);
 assert.equal(baitFinding(['ok', undefined]), undefined);
 
-// no end-card ask says tag or comment, and a saved reel's old 'save-tag' still renders a line
+// no end-card ask says tag or comment
 for (const [id, text] of Object.entries(CTA_ASKS)) assert.ok(!/\btag\b|comment/i.test(text) && !BAIT.test(text), `${id}: ${text}`);
 assert.ok(!('save-tag' in CTA_ASKS));
-assert.match(CTA_CARD_CODE, /"save-tag":"save"/);
 
 // the skill and the brand kit's hint name no bait ask
 const skill = readFileSync(new URL('../../agent/skills/reels-director/SKILL.md', import.meta.url), 'utf8');

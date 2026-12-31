@@ -20,10 +20,6 @@ export const FILL_LAYOUTS: { id: FillLayoutId; label: string }[] = [
 
 export const fillSlots = (id: FillLayoutId): SlotRect[] => LAYOUT_SLOTS[id]!;
 
-/** Index of the cell under a canvas-fraction point (0..1), or -1 when outside every cell. */
-export function cellAt(id: FillLayoutId, fx: number, fy: number): number {
-  return fillSlots(id).findIndex((s) => fx >= s.x && fx < s.x + s.w && fy >= s.y && fy < s.y + s.h);
-}
 
 /** First video track with nothing in [start, end), or null when every video track is busy there. Pure. */
 export function freeVideoTrack(state: Pick<TimelineState, 'items' | 'tracks' | 'trackOrder'>, start: number, end: number): TrackId | null {
