@@ -5,6 +5,7 @@ import type { AtomicAction } from '../../editor/reducerActions';
 import { clipItem } from './common';
 import { makeRng, stableId } from './rng';
 import type { AssemblyClip } from './types';
+import { median } from './actionFit';
 
 
 /** Pick `count` clips: drop near-duplicates (best of each group), top scores, then chronological if asked. */
@@ -57,7 +58,6 @@ export interface StrobeOptions {
 export interface StrobeShot { startFrame: number; durationInFrames: number; assetId: string; srcInFrame: number }
 export interface StrobePlan { actions: AtomicAction[]; shots: StrobeShot[]; startFrame: number; endFrame: number; warnings: string[] }
 
-const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)] ?? 0; };
 
 /** Beats subdivided into `k` equal steps. */
 function subdivide(beats: number[], k: number): number[] {

@@ -22,9 +22,9 @@ export interface FitLine { fits: string; features: readonly string[]; refs: stri
 
 // the result of stage 1 is near the external agent's 16k cap: three moments a line, short feature lists (the skill explains)
 const MAX_REFS = 3;
-const tag = (c: ShotLogClip, t: string) => ((c.tags?.scores as Record<string, number> | undefined)?.[t] ?? 0);
+export const tag = (c: ShotLogClip, t: string) => ((c.tags?.scores as Record<string, number> | undefined)?.[t] ?? 0);
 const at = (c: ShotLogClip, w: WindowFeatures, fps: number) => `#${c.n}@${Math.round((w.startFrame / fps) * 10) / 10}`;
-const lit = (w: WindowFeatures) => w.exposure >= 0.35 && w.sharpness >= 0.3 && !w.text;
+export const lit = (w: WindowFeatures) => w.exposure >= 0.35 && w.sharpness >= 0.3 && !w.text;
 
 /** Each clip's best window that passes `ok`, ranked by `score`, as "#n@s" refs (one per clip). */
 function pick(clips: readonly ShotLogClip[], fps: number, ok: (c: ShotLogClip, w: WindowFeatures) => boolean, score: (c: ShotLogClip, w: WindowFeatures) => number): string[] {

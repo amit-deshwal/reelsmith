@@ -3,7 +3,7 @@
 // reel feel real. A section's naturalSound gives its base clips their sound back and ducks the song around it.
 
 /** RS-1293: voices the split keeps (Demucs puts a splash, fireworks and clapping with the music, not the voice). */
-const VOICES: ReadonlySet<string> = new Set(['talking', 'laughter', 'cheering', 'shouting']);
+export const VOICES: ReadonlySet<string> = new Set(['talking', 'laughter', 'cheering', 'shouting']);
 
 /**
  * A stretch where the clips' own sound plays, in reel frames; solo stops the song there. `songFactor` (RS-1258) dips the

@@ -12,7 +12,7 @@ import { groupNearDuplicates, type ClipFeatures } from '../assembler/scoring';
 import { moveById } from './moves';
 import { atOf, momentViolations } from './planMoments';
 import { COPY_FIX, copiedRun } from './copyLines';
-import { freshMoves, repeatsLast } from './moveVariety';
+import { freshMoves, repeatsLast, PLAIN_MOVES } from './moveVariety';
 import { HOOK_LINE2_BY_SEC, planHookViolations } from './hookCheck';
 import { planEndsViolations } from './endsCheck';
 import { DOING, posedViolations } from './posedHook';
@@ -128,8 +128,7 @@ export function reelPhraseBeats(grid: SongBeatGrid, musicStart: ReelPlan['musicS
 
 /** Moves made of bursts: their half-beat shots are the point. */
 export const FLASH_RUN_MOVES = new Set(['flash-cuts', 'zoom-punch', 'match-cut']);
-/** The plain moves: a reel made mostly of these looks like every other phone edit. */
-export const PLAIN_MOVES = new Set(['cut', 'hold', 'black']);
+export { PLAIN_MOVES };
 /** Moves that place each shot in a window of its own, where a landscape picture is not cropped to a sliver. */
 const WINDOW_MOVES = new Set(['split', 'pip', 'compare', 'cards-finale', 'postcard-band', 'film-strip', 'photo-stack', 'black']);
 /**

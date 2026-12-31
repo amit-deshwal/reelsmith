@@ -6,11 +6,10 @@ import type { AtomicAction } from '../../editor/reducerActions';
 import type { AssemblyClip } from '../assembler/types';
 import { LIVELY, soundWord, type SoundTag } from '../../../shared/reelsmith/clipSounds';
 import type { Tone } from '../../../shared/reelsmith/directorPlan';
-import { continuingSound, heardClip, jCutLeadIn, levelNatural, musicUnderVoice, sourceLevel, VOICE_ONLY_PROP, type NaturalWindow } from './naturalSound';
+import { continuingSound, heardClip, jCutLeadIn, levelNatural, musicUnderVoice, sourceLevel, VOICE_ONLY_PROP, type NaturalWindow, VOICES } from './naturalSound';
 import { STILL_TONES } from './stillShots';
 
 type Analysis = AssemblyClip['sourceAnalysis'];
-const VOICE_TAGS: ReadonlySet<SoundTag> = new Set(['talking', 'laughter', 'cheering', 'shouting']);
 /** Room around a sound, so the dip is down before it and up after it. */
 const PAD_SEC = 0.2;
 /** Sounds closer than this share one dip (a song pumping up and down between two laughs is worse than one dip). */
@@ -40,7 +39,7 @@ export function heardStretches(a: Analysis | undefined, from: number, to: number
   const moments = a.sounds.filter((m) => (LIVELY.has(m.tag) || m.tag === 'talking' || m.tag === 'waves') && Math.min(to, m.to * fps) - Math.max(from, m.from * fps) >= 0.25 * fps);
   const speech = a.windows.filter((w) => w.speech && w.endFrame > from && w.startFrame < to);
   if (!moments.length && !speech.length) return whole;
-  const voice = speech.length > 0 || moments.some((m) => VOICE_TAGS.has(m.tag));
+  const voice = speech.length > 0 || moments.some((m) => VOICES.has(m.tag));
   if (!voice && level !== undefined && level < WATER_FLOOR_DB) return { spans: [], voice, tooQuiet: moments[0]!.tag };
   const pad = PAD_SEC * fps;
   const raw = [...moments.map((m): [number, number] => [m.from * fps, m.to * fps]), ...speech.map((w): [number, number] => [w.startFrame, w.endFrame])]

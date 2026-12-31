@@ -18,7 +18,7 @@ const CALM_FLOOR = 0.1;
 /** A clip that moves this much most of the time (a camera whipping around a group) has no calm frame to find. */
 const BUSY_MEDIAN = 0.3;
 
-const median = (xs: readonly number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)]! : 0; };
+export const median = (xs: readonly number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)]! : 0; };
 const window = (curve: MotionCurve, a: number, b: number) => curve.values.slice(Math.max(0, Math.round(a * curve.hz)), Math.min(curve.values.length, Math.round(b * curve.hz) + 1));
 
 /**

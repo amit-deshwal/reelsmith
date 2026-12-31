@@ -5,8 +5,7 @@ import { buildLaneGroups } from './lanes';
 import { isManualCaptionEntry, removeManualCue, updateManualCue } from './manualCaptions';
 import { effectivePreset } from './renderStyles';
 import type { CaptionLayout, CaptionsData } from './types';
-
-const LINGER_MS = 1_200;
+import { LINGER_MS } from './types';
 
 interface PreviewCue {
   id?: string;

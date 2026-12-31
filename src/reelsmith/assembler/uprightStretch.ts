@@ -3,6 +3,7 @@
 // stretches come from the angle of the heads (sidewaysSpans, shared/reelsmith/facePeople.ts); a shot moves to the nearest
 // start that plays none of them.
 import type { AssemblyClip } from './types';
+import { type LitInput } from './litStretch';
 
 export type Spans = ReadonlyArray<readonly [number, number]>;
 /** How much of a stretch (source seconds) plays sideways, 0..1. */
@@ -11,15 +12,7 @@ export function sidewaysShare(spans: Spans | undefined, fromSec: number, toSec: 
   return spans.reduce((n, [a, b]) => n + Math.max(0, Math.min(b, toSec) - Math.max(a, fromSec)), 0) / (toSec - fromSec);
 }
 
-export interface UprightInput {
-  fps: number;
-  /** the start the shot has (source frames) and the source frames it plays */
-  start: number;
-  frames: number;
-  taken: Spans;
-  /** how far the start may move (s); anywhere in the clip without one */
-  within?: number;
-}
+export type UprightInput = LitInput;
 
 /** The nearest start that plays no sideways second; the one it was given when it plays none, or the clip has no better. */
 export function uprightStart(clip: Pick<AssemblyClip, 'kind' | 'durationInFrames' | 'sourceAnalysis'>, i: UprightInput): number {

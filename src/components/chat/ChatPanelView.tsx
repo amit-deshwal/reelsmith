@@ -19,8 +19,7 @@ import { readStoredServerRun } from '../../agent/serverRunSessionStorage';
 import type { ChatPanelController } from './chatPanelController';
 import { CapabilityBanner } from './CapabilityGapBanner';
 import { AgentPrivacyNotice } from '../../reelsmith/ui/AgentPrivacyNotice';
-
-const MESSAGE_WINDOW_SIZE = 40;
+import { MESSAGE_WINDOW_SIZE } from './chatPanelController';
 
 function ChangeLogPortal({ controller }: { controller: ChatPanelController }) {
   const { changeLogSlot, agent } = controller;

@@ -36,6 +36,7 @@ import {
   localAsrPage,
 } from './settingsMediaProviders';
 import { AGENT_VENDOR_PAGES_WITH_VISION, PROXY_PAGE } from './settingsAgentProviders';
+import { MINIMAX_NOTE } from './settingsMediaProviders';
 
 export type {
   FieldKind,
@@ -48,7 +49,6 @@ export type {
   SettingsVendorPage,
 } from './settingsFields';
 
-const MINIMAX_NOTE = 'MiniMax 同一个 Key，配置一次全能力（生图 / 配音 / 视频 / 音乐）通用。';
 const minimaxPage = (cap: string, modelField: SettingsField, title = 'MiniMax', vendor: VendorId = 'minimax'): SettingsVendorPage => ({
   key: `${cap}/${vendor}`, vendor, title, note: MINIMAX_NOTE,
   fields: [

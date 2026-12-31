@@ -6,6 +6,7 @@ import { sourceFrameAt } from '../editor/sourceLimit';
 import { glEffects } from '../gl/clipEffects';
 import { isSkyRegion } from './effectMix';
 import { mapExportItems } from './exportItems';
+import type { TrackSkyModel } from '../../shared/reelsmith/depthTrack';
 
 export const DEPTH_SRC_PROP = 'rsDepthSrc';
 /** RS-1260: the depth track (one map per frame) of the span a video clip shows, made for effects marked `depthTrack`. */
@@ -45,7 +46,7 @@ export function wantsSky(item: DepthItem): boolean {
 export const skySrcFor = (depthSrc: string) => depthSrc.replace(/\.png$/i, '.sky.png');
 export const skyModelSrcFor = (depthSrc: string) => depthSrc.replace(/\.png$/i, '.sky.json');
 
-export interface SkyModel { chroma: [number, number]; spread: [number, number]; limit: number; lumaFloor: number; paleFloor: number }
+export type SkyModel = TrackSkyModel;
 
 /** The shader uniforms of a sky colour model (src/gl/fx/skyAt.glsl.txt); without one the map is used as it is. */
 export function skyModelUniforms(model: SkyModel | null | undefined): Record<string, number | number[]> {
@@ -74,26 +75,33 @@ export function depthTrackRequestFor(item: DepthItem, fps: number): { src: strin
   return { src: item.src, fromSec, toSec: Math.max(fromSec, sec(sourceFrameAt(item, Math.max(0, item.durationInFrames - 1)))) };
 }
 
-const trackRequests = new Map<string, Promise<string | null>>();
-
-/** The depth track's atlas /media/uploads path, or null without the depth model. Its index is beside it (depthTrackMetaName). */
-export function requestDepthTrack(req: { src: string; fromSec: number; toSec: number }, fetcher: Fetcher = (i, init) => fetch(i, init)): Promise<string | null> {
-  const key = `${req.src}|${req.fromSec}|${req.toSec}`;
-  let pending = trackRequests.get(key);
+/**
+ * The path a map route answers with, asked once per key; null without the model or when the map cannot be made.
+ * A miss is asked again next time (the pack may have been installed since).
+ */
+function requestMap(requests: Map<string, Promise<string | null>>, key: string, url: string, req: object, fetcher: Fetcher): Promise<string | null> {
+  let pending = requests.get(key);
   if (!pending) {
     pending = (async () => {
       try {
-        const res = await fetcher('/api/reelsmith/depth-track', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req) });
+        const res = await fetcher(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req) });
         const body = await res.json() as { available?: boolean; src?: string };
         return res.ok && body.available && typeof body.src === 'string' ? body.src : null;
       } catch {
         return null;
       }
     })();
-    trackRequests.set(key, pending);
-    void pending.then((src) => { if (!src) trackRequests.delete(key); });
+    requests.set(key, pending);
+    void pending.then((src) => { if (!src) requests.delete(key); });
   }
   return pending;
+}
+
+const trackRequests = new Map<string, Promise<string | null>>();
+
+/** The depth track's atlas /media/uploads path, or null without the depth model. Its index is beside it (depthTrackMetaName). */
+export function requestDepthTrack(req: { src: string; fromSec: number; toSec: number }, fetcher: Fetcher = (i, init) => fetch(i, init)): Promise<string | null> {
+  return requestMap(trackRequests, `${req.src}|${req.fromSec}|${req.toSec}`, '/api/reelsmith/depth-track', req, fetcher);
 }
 
 export function depthSrcOf(item: DepthItem): string | undefined {
@@ -115,23 +123,7 @@ const requests = new Map<string, Promise<string | null>>();
 
 /** The depth map's /media/uploads path, or null when the depth model is not installed or the map cannot be made. */
 export function requestDepthMap(req: { src: string; atSec?: number }, fetcher: Fetcher = (i, init) => fetch(i, init)): Promise<string | null> {
-  const key = `${req.src}|${req.atSec ?? ''}`;
-  let pending = requests.get(key);
-  if (!pending) {
-    pending = (async () => {
-      try {
-        const res = await fetcher('/api/reelsmith/depth-map', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req) });
-        const body = await res.json() as { available?: boolean; src?: string };
-        return res.ok && body.available && typeof body.src === 'string' ? body.src : null;
-      } catch {
-        return null;
-      }
-    })();
-    requests.set(key, pending);
-    // a miss is asked again next time (the pack may have been installed since)
-    void pending.then((src) => { if (!src) requests.delete(key); });
-  }
-  return pending;
+  return requestMap(requests, `${req.src}|${req.atSec ?? ''}`, '/api/reelsmith/depth-map', req, fetcher);
 }
 
 /** The clip with its depth map (and RS-1260 depth track) attached (unchanged when it needs none, has them, or none can be made). */

@@ -5,7 +5,7 @@
 // footage best-match at 0.097-0.183, the 22 that are not at 0.005-0.124 (only "a boat ride on the sea" and "jumping into a
 // swimming pool" above 0.095). How much of the footage a frame beats does not tell them apart (the best frame always
 // beats all the rest), so it is reported only as context.
-import { normalizeVector } from '../../media/semantic-search/vectorSearch';
+import { normalizeVector, dot } from '../../media/semantic-search/vectorSearch';
 
 export interface FrameVector { assetId: string; sampleTime: number; vector: ArrayLike<number> }
 export interface ShotHit {
@@ -18,12 +18,6 @@ export interface ShotHit {
   standout: number;
 }
 
-const dot = (a: ArrayLike<number>, b: ArrayLike<number>) => {
-  let sum = 0;
-  const n = Math.min(a.length, b.length);
-  for (let i = 0; i < n; i += 1) sum += Number(a[i] ?? 0) * Number(b[i] ?? 0);
-  return sum;
-};
 
 /** At or above this a frame clearly shows the phrase; below MAYBE, nothing does. */
 export const MATCH_SURE = 0.125;

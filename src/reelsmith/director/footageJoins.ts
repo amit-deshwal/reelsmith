@@ -6,13 +6,11 @@
 // the project gets another one, and hears its unused moves first.
 import type { ShotLogClip } from './shotLog';
 import type { WindowFeatures } from '../assembler/scoring';
-import { footageFitText, type FitLine } from './footageFit';
+import { footageFitText, type FitLine, tag, lit } from './footageFit';
 import { sweepsOf, type Heading } from './carryMotion';
 
 const PER_WAY = 3;
-const tag = (c: ShotLogClip, t: string) => ((c.tags?.scores as Record<string, number> | undefined)?.[t] ?? 0);
 const at = (n: number, sec: number) => `#${n}@${Math.round(sec * 10) / 10}`;
-const lit = (w: WindowFeatures) => w.exposure >= 0.35 && w.sharpness >= 0.3 && !w.text;
 
 /** The clips whose longest sweep on a lit picture goes one way (a clip is offered once: two of its shots side by side are a jump cut). */
 function sweeping(clips: readonly ShotLogClip[], fps: number, way: Heading): string[] {

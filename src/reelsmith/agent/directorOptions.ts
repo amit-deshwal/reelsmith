@@ -40,7 +40,7 @@ import { CANDIDATE_MAX, leftOutText, pickPool, POOL_MAX } from '../director/pool
 import { loadTaste, tasteForStage1 } from './tasteTool';
 import { cacheable, cachedOptions, optionsKey, pickStage1, rememberOptions } from './directorOptionsCache';
 export const VISUAL = new Set(['video', 'image']);
-const secs = (frames: number, fps: number) => Math.round((frames / fps) * 10) / 10;
+export const secs = (frames: number, fps: number) => Math.round((frames / fps) * 10) / 10;
 
 /** The bundled songs, as media assets; added to the project only when a plan uses one. */
 export function libraryMusic(ctx: AgentContext): MediaAsset[] {
@@ -256,9 +256,10 @@ export function withGroupQuery(queries: readonly string[]): string[] {
   return [...queries, GROUP_QUERY];
 }
 
+export const MAX_QUERIES = 8;
+export const MAX_QUERY_CHARS = 120;
+
 /** The phrases as reels_find_shots reads them (its own limits), for having their vectors ready. */
-const MAX_QUERIES = 8;
-const MAX_QUERY_CHARS = 120;
 
 /** reels_find_shots (directorSearchTool), passed in by the dispatcher so the two modules do not import each other. */
 export type FindShots = (args: Record<string, unknown>, ctx: AgentContext, deps: ReelsDeps) => Promise<unknown>;

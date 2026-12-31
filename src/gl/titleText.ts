@@ -7,9 +7,11 @@ export const TITLE_WORDS = [
 ] as const;
 
 /** the effect's `word` setting (0-based) -> the title, wrapping out-of-range values to the nearest end */
-export function titleWord(index: number): string {
-  const i = Math.min(TITLE_WORDS.length - 1, Math.max(0, Math.round(Number.isFinite(index) ? index : 0)));
-  return TITLE_WORDS[i]!;
+export const titleWord = (index: number): string => wordAt(TITLE_WORDS, index);
+
+/** The word at a 0-based effect setting, wrapping out-of-range values to the nearest end. */
+export function wordAt(words: readonly string[], index: number): string {
+  return words[Math.min(words.length - 1, Math.max(0, Math.round(Number.isFinite(index) ? index : 0)))]!;
 }
 
 /** "THE LAST\nSUMMER" -> "the last summer" (for effect descriptions and the agent) */

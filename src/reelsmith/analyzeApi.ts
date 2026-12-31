@@ -18,6 +18,13 @@ export function createAnalyzeApi(fetcher: typeof fetch = fetch, subjects: typeof
     const response = await fetcher(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     return response.ok ? await response.json() as T : null;
   }
+  /** A route that makes a smoothed copy of a span: the copy, why it was skipped, or why it failed. */
+  const copyRequest = async (route: string, body: object, failure: string) => {
+    const response = await fetcher(`/api/reelsmith/${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await response.json().catch(() => ({})) as { src?: string; width?: number; height?: number; frames?: number; skipped?: string; unavailable?: boolean; error?: string };
+    if (response.ok && r.skipped) return { skipped: r.skipped, ...(r.unavailable ? { unavailable: true } : {}) };
+    return response.ok && r.src && r.width && r.height && r.frames ? { src: r.src, width: r.width, height: r.height, frames: r.frames } : { error: r.error ?? `${failure} (${response.status})` };
+  };
   return {
     ...(tags ? { shotTags: tags } : {}),
     clipFeatures: async (asset, fps) => {
@@ -103,24 +110,9 @@ export function createAnalyzeApi(fetcher: typeof fetch = fetch, subjects: typeof
       const r = await response.json().catch(() => ({})) as { src?: string; error?: string };
       return response.ok && r.src ? { src: r.src } : { error: r.error ?? `muffling the song failed (${response.status})` };
     },
-    smoothSlow: async (src, startSec, rate, frames, fps) => {
-      const response = await fetcher('/api/reelsmith/smooth-slow', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ src, startSec, rate, frames, fps }) });
-      const r = await response.json().catch(() => ({})) as { src?: string; width?: number; height?: number; frames?: number; skipped?: string; unavailable?: boolean; error?: string };
-      if (response.ok && r.skipped) return { skipped: r.skipped, ...(r.unavailable ? { unavailable: true } : {}) };
-      return response.ok && r.src && r.width && r.height && r.frames ? { src: r.src, width: r.width, height: r.height, frames: r.frames } : { error: r.error ?? `smoothing failed (${response.status})` };
-    },
-    motionBlur: async (src, startSec, rate, frames, fps, strength) => {
-      const response = await fetcher('/api/reelsmith/motion-blur', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ src, startSec, rate, frames, fps, strength }) });
-      const r = await response.json().catch(() => ({})) as { src?: string; width?: number; height?: number; frames?: number; skipped?: string; unavailable?: boolean; error?: string };
-      if (response.ok && r.skipped) return { skipped: r.skipped, ...(r.unavailable ? { unavailable: true } : {}) };
-      return response.ok && r.src && r.width && r.height && r.frames ? { src: r.src, width: r.width, height: r.height, frames: r.frames } : { error: r.error ?? `motion blur failed (${response.status})` };
-    },
-    smoothCut: async (src, fromSec, toSec, frames, fps) => {
-      const response = await fetcher('/api/reelsmith/smooth-cut', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ src, fromSec, toSec, frames, fps }) });
-      const r = await response.json().catch(() => ({})) as { src?: string; width?: number; height?: number; frames?: number; skipped?: string; unavailable?: boolean; error?: string };
-      if (response.ok && r.skipped) return { skipped: r.skipped, ...(r.unavailable ? { unavailable: true } : {}) };
-      return response.ok && r.src && r.width && r.height && r.frames ? { src: r.src, width: r.width, height: r.height, frames: r.frames } : { error: r.error ?? `smooth cut failed (${response.status})` };
-    },
+    smoothSlow: (src, startSec, rate, frames, fps) => copyRequest('smooth-slow', { src, startSec, rate, frames, fps }, 'smoothing failed'),
+    motionBlur: (src, startSec, rate, frames, fps, strength) => copyRequest('motion-blur', { src, startSec, rate, frames, fps, strength }, 'motion blur failed'),
+    smoothCut: (src, fromSec, toSec, frames, fps) => copyRequest('smooth-cut', { src, fromSec, toSec, frames, fps }, 'smooth cut failed'),
     mediaFps: async (srcs) => (await post<{ fps: Array<number | null> }>('/api/reelsmith/media-fps', { srcs }))?.fps ?? srcs.map(() => null),
     brandKit: async (url) => {
       const response = await fetcher('/api/reelsmith/brand-kit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });

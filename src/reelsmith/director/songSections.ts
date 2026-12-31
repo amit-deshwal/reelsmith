@@ -5,7 +5,7 @@
 // the intro, a quiet close the outro, a rising part into the chorus the build, a part heard once between choruses the
 // bridge, the rest verses. A chorus (or any loud part) the song jumps into is marked as a drop. No model: the beat grid,
 // the loudness per beat and the chroma frames already measured for RS-1278.
-import { cosine, songBars, type SongWindowSong } from './songWindow';
+import { cosine, songBars, type SongWindowSong, mmss } from './songWindow';
 import type { SongStructure } from '../../../shared/reelsmith/songStructure';
 
 export const SECTION_NAMES = ['intro', 'verse', 'build', 'chorus', 'bridge', 'instrumental', 'break', 'outro'] as const;
@@ -28,7 +28,6 @@ export interface SongSection {
 }
 
 const mean = (xs: readonly number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
-const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
 function meanChroma(rows: ReadonlyArray<number[] | null>): number[] | null {

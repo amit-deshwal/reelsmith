@@ -9,6 +9,13 @@ const spot = { type: 'array', items: { type: 'number' }, description: '[x, y] of
 const moves = { type: 'array', description: 'Later places, each reached in a quick move on its beat (from the layer\'s start).', items: { type: 'object', properties: { beat: { type: 'number' }, at: spot, size: { type: 'number' }, turn: { type: 'number' } }, required: ['beat'] } };
 const reelTime = { beat: { type: 'number', description: 'Beat of the reel it starts on.' }, beats: { type: 'number', description: 'How long it stays, over as many shots as that takes.' } };
 
+const BRIEF_PROPERTIES = {
+  seconds: { type: 'number' }, minSeconds: { type: 'number' }, maxSeconds: { type: 'number' },
+  songFrom: { type: 'number', description: 'Song second the user wants it to start at.' }, songTo: { type: 'number', description: 'Song second it should end at.' },
+  mustUse: { type: 'array', items: { type: 'string' } },
+  useAll: { type: 'boolean', description: 'The user asked for all their clips ("include all my videos", "you missed some of my clips"): every clip of a second or more must be cast.' },
+};
+
 export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
   {
     name: 'reels_find_objects',
@@ -174,12 +181,7 @@ export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
         brief: {
           type: 'object',
           description: 'Only what the user said: the length ("a 15 s reel" seconds 15, "under 20 s" maxSeconds 20), the part of the song ("from 0:45 to 1:05" songFrom 45, songTo 65) and shots they asked for ("#3", "#5@12"). Every build is checked against it.',
-          properties: {
-            seconds: { type: 'number' }, minSeconds: { type: 'number' }, maxSeconds: { type: 'number' },
-            songFrom: { type: 'number', description: 'Song second the user wants it to start at.' }, songTo: { type: 'number', description: 'Song second it should end at.' },
-            mustUse: { type: 'array', items: { type: 'string' } },
-            useAll: { type: 'boolean', description: 'The user asked for all their clips ("include all my videos", "you missed some of my clips"): every clip of a second or more must be cast.' },
-          },
+          properties: BRIEF_PROPERTIES,
         },
         lookup: { type: 'array', items: { type: 'string' }, description: 'Alone: just return the catalogue entries for these ids.' },
       },
@@ -274,12 +276,7 @@ export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
         brief: {
           type: 'object',
           description: 'Only what the user said: the length ("a 15 s reel" seconds 15, "under 20 s" maxSeconds 20), the part of the song ("from 0:45 to 1:05" songFrom 45, songTo 65) and shots they asked for ("#3", "#5@12"). Default: the brief from the treatment.',
-          properties: {
-            seconds: { type: 'number' }, minSeconds: { type: 'number' }, maxSeconds: { type: 'number' },
-            songFrom: { type: 'number', description: 'Song second the user wants it to start at.' }, songTo: { type: 'number', description: 'Song second it should end at.' },
-            mustUse: { type: 'array', items: { type: 'string' } },
-            useAll: { type: 'boolean', description: 'The user asked for all their clips ("include all my videos", "you missed some of my clips"): every clip of a second or more must be cast.' },
-          },
+          properties: BRIEF_PROPERTIES,
         },
       },
       required: ['plan'],

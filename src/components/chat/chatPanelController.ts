@@ -49,7 +49,7 @@ import {
   type ChatScrollController,
 } from './useChatScrollController';
 
-const MESSAGE_WINDOW_SIZE = 40;
+export const MESSAGE_WINDOW_SIZE = 40;
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 type StateSetter<T> = Dispatch<SetStateAction<T>>;
 interface MutableValue<T> { current: T }

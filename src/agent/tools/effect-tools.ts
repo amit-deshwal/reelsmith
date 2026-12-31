@@ -1,7 +1,8 @@
 import type { AgentContext } from '../context';
-import type { ClipEffect, ClipEffectValue, TimelineItem } from '../../editor/types';
+import type { ClipEffect, TimelineItem } from '../../editor/types';
 import { ALL_FX, serializableDefsFor } from '../../gl/fx/effects';
 import { parseEffectMix } from '../../reelsmith/effectMix';
+import { cleanOverrides, findItem } from './edit-item-shared';
 const FX_EFFECTS = ALL_FX;
 const FX_IDS = Object.keys(ALL_FX);
 
@@ -20,25 +21,6 @@ const catalog = () => FX_IDS.map((id) => {
     ? { key: p.key, type: 'color', default: p.default }
     : { key: p.key, type: 'number', default: p.default, min: p.min, max: p.max }) };
 });
-
-function findItem(items: TimelineItem[], id: unknown): TimelineItem | null {
-  const q = String(id ?? '');
-  if (!q) return null;
-  return items.find((it) => it.id === q || it.id.startsWith(q)) ?? null;
-}
-
-/** coerce untrusted overrides to finite scalar/vector uniform values */
-function cleanOverrides(raw: unknown): Record<string, ClipEffectValue> {
-  const out: Record<string, ClipEffectValue> = {};
-  if (raw && typeof raw === 'object') {
-    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-      const n = typeof v === 'number' ? v : Number(v);
-      if (Number.isFinite(n)) out[k] = n;
-      else if (Array.isArray(v) && v.length >= 2 && v.length <= 4 && v.every((x) => typeof x === 'number' && Number.isFinite(x))) out[k] = v;
-    }
-  }
-  return out;
-}
 
 const describe = (it: TimelineItem) => {
   const effects = (it.effects ?? []).filter((e) => e.assetId in FX_EFFECTS).map((fx) => ({ effectId: fx.id, assetId: fx.assetId, name: FX_EFFECTS[fx.assetId].name, overrides: fx.overrides ?? {}, ...(fx.mix ? { mix: fx.mix } : {}) }));

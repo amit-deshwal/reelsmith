@@ -35,7 +35,7 @@ import { brandAction, brandWords } from '../../../shared/reelsmith/brandKit';
 import { resolveVoiceover } from './directorVoiceover';
 import { resolveLyrics } from './directorLyrics';
 import { songVocalStarts } from './directorVocals';
-import { directorVisuals, libraryMusic, songGrid, tempo } from './directorOptions';
+import { directorVisuals, libraryMusic, songGrid, tempo, VISUAL, secs } from './directorOptions';
 import { parseBrief, unsettled, validatePlan, violationText, type PlanBrief, type PlanViolation } from '../director/validatePlan';
 import { unusedClips, unusedClipsNote } from '../director/unusedClips';
 import { behindTextCount, behindTextNote } from '../director/behindCount';
@@ -46,8 +46,6 @@ import { choicesText, mendOpening } from '../director/openingChoices';
 export { directorOptions, directorVisuals, footageRateFor, sheetSamples, songSuggestion, warmShotTagsFor, type FindShots } from './directorOptions';
 import { analysisReady, boundedAnalysis, BUILD_WAIT, buildWaits } from './buildWait';
 export { boundedAnalysis, BUILD_WAIT, LATE_CLIP_MS } from './buildWait';
-const VISUAL = new Set(['video', 'image']);
-const secs = (frames: number, fps: number) => Math.round((frames / fps) * 10) / 10;
 
 /** The build's first step: the rate stage 1 chose, while nothing is placed yet (the editor locks it after that). */
 export function applyTimelineFps(ctx: AgentContext, want: number | undefined): void {

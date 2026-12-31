@@ -40,7 +40,7 @@ export interface SongWindow {
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const mean = (xs: readonly number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0);
-const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+export const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 export function cosine(a: readonly number[] | undefined, b: readonly number[] | undefined): number {
   if (!a || !b) return 0;

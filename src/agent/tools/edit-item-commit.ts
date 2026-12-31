@@ -36,16 +36,16 @@ function commitPoolAssetReplacement(ctx: AgentContext, plan: OpResult): OpResult
     srcInFrame: typeof plan.srcInFrame === 'number' ? plan.srcInFrame : undefined,
   });
   ctx.commands.applyDoc(next);
+  const committed = next.timelines.find((timeline) => timeline.id === next.activeTimelineId)
+    ?.items.find((item) => item.id === plan.itemId);
   return {
     ok: true,
     plan: 'replacePoolAsset',
     itemId: plan.itemId,
     assetId: asset.id,
     kind: asset.kind,
-    track: next.timelines.find((timeline) => timeline.id === next.activeTimelineId)
-      ?.items.find((item) => item.id === plan.itemId)?.track,
-    startFrame: next.timelines.find((timeline) => timeline.id === next.activeTimelineId)
-      ?.items.find((item) => item.id === plan.itemId)?.startFrame,
+    track: committed?.track,
+    startFrame: committed?.startFrame,
     durationInFrames: plan.durationInFrames,
     sourceStartFrame: plan.sourceStartFrame,
     sourceDurationInFrames: plan.sourceDurationInFrames,

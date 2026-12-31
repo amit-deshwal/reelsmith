@@ -9,7 +9,7 @@ import {
   type SettingsVendorPage,
 } from './settingsFields';
 
-const MINIMAX_NOTE = 'MiniMax 同一个 Key，配置一次全能力（生图 / 配音 / 视频 / 音乐）通用。';
+export const MINIMAX_NOTE = 'MiniMax 同一个 Key，配置一次全能力（生图 / 配音 / 视频 / 音乐）通用。';
 
 const COMMON_TRANSCRIPTION_FIELDS: readonly SettingsField[] = [
   {

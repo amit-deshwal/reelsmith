@@ -41,11 +41,16 @@ export function CaptionStyleMenu({ state, commands, trackId, pos, error, onError
     void listCaptionPresets().then(setPresets).catch(() => {});
   }, []);
 
+  /** Changes this track's captions, making them first if it has none. */
+  const writeCaptions = (patch: Partial<CaptionsData>) => {
+    if (current) commands.updateCaptions(patch, trackId);
+    else commands.setCaptions({ ...(captionsForTrack(state, trackId) ?? newManualCaptions()), ...patch }, trackId);
+  };
+
   const applyStyle = (template: CaptionTemplate) => {
     const captions = captionsForTrack(state, trackId) ?? newManualCaptions();
     const patch = { enabled: true, ...captionTemplatePatch(captions, template) };
-    if (current) commands.updateCaptions(patch, trackId);
-    else commands.setCaptions({ ...captions, ...patch }, trackId);
+    writeCaptions(patch);
     onError(null);
     onClose();
   };
@@ -86,8 +91,7 @@ export function CaptionStyleMenu({ state, commands, trackId, pos, error, onError
       ...captionTemplatePatch(captions, preset.template ?? captions.template, preset.styleOverride),
       ...(preset.pacing ? { pacing: preset.pacing } : {}),
     };
-    if (current) commands.updateCaptions(patch, trackId);
-    else commands.setCaptions({ ...captions, ...patch }, trackId);
+    writeCaptions(patch);
     onError(null);
     onClose();
   };
@@ -103,8 +107,7 @@ export function CaptionStyleMenu({ state, commands, trackId, pos, error, onError
         enabled: true, bilingual: true, translationLang: lang,
         translation: cues, translationFingerprint: fingerprint,
       };
-      if (current) commands.updateCaptions(patch, trackId);
-      else commands.setCaptions({ ...captions, ...patch }, trackId);
+      writeCaptions(patch);
       onClose();
     } catch (err) {
       onError(err instanceof Error ? err.message : t('字幕翻译失败'));
@@ -127,8 +130,7 @@ export function CaptionStyleMenu({ state, commands, trackId, pos, error, onError
     <div className="cc-caption-style-menu" style={{ position: 'fixed', left: pos.left, top: pos.top }} onPointerDown={(e) => e.stopPropagation()}>
       <MenuDrillHeader title={t('字幕样式')} onBack={backToParent} />
       <ReelsCaptionStyles captions={captionsForTrack(state, trackId) ?? newManualCaptions()} scene={{ items: state.items, fps: state.fps, canvas: { width: state.width, height: state.height } }} onApply={(patch) => {
-        if (current) commands.updateCaptions(patch, trackId);
-        else commands.setCaptions({ ...(captionsForTrack(state, trackId) ?? newManualCaptions()), ...patch }, trackId);
+        writeCaptions(patch);
         onError(null);
         onClose();
       }} />

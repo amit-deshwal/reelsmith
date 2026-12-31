@@ -1,3 +1,4 @@
+import type { TrackSkyModel } from '../../shared/reelsmith/depthTrack.ts';
 // RS-1261: the sky of a frame, from its depth map and its picture (no model of its own). The sky is what is farthest
 // (black in the depth map), looks like the sky at the top of the frame, and is reached from the top edge without crossing
 // a strong edge: distant hills are nearly as far but a different colour, and a ridge or a head against the sky is an edge.
@@ -35,7 +36,7 @@ export interface SkyMask {
   model: SkyModel | null;
 }
 
-export interface SkyModel { chroma: [number, number]; spread: [number, number]; limit: number; lumaFloor: number; paleFloor: number }
+export type SkyModel = TrackSkyModel;
 
 /** Under this share there is no sky worth grading (a sliver between trees, a window). */
 export const MIN_SKY_SHARE = 0.01;

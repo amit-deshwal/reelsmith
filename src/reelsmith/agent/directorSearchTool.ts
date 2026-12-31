@@ -9,8 +9,7 @@ import { directorSession } from '../director/directorSession';
 import { directorVisuals } from './directorTools';
 import { projectId, type ReelsDeps } from './reelsTools';
 
-const MAX_QUERIES = 8;
-const MAX_QUERY_CHARS = 120;
+import { MAX_QUERIES, MAX_QUERY_CHARS } from './directorOptions';
 /** How long the shot checker may take over a search; stage 1 gives it what is left of its own time (`withinMs`). */
 const CHECK_MS = 25_000;
 /** Less than this and the checker is not asked: reading the frames and loading it take up to 6 s. */

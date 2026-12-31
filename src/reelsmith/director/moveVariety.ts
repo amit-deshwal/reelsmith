@@ -7,8 +7,9 @@ import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
 import { RECIPE_TRANSITIONS } from '../assembler/transitions';
 import type { FitLine } from './footageFit';
 
-/** validatePlan's plain moves (not imported: validatePlan imports this module). */
-const PLAIN_MOVES = new Set(['cut', 'hold', 'black']);
+/** The plain moves: a reel made mostly of these looks like every other phone edit. */
+export const PLAIN_MOVES = new Set(['cut', 'hold', 'black']);
+
 
 /** The arc the director falls back on whatever the brief: met with three or more of these and nothing else, it is the stock reel. */
 export const STOCK_MOVES = new Set(['zoom-punch', 'velocity', 'break-in', 'flash-cuts', 'strips-reveal']);

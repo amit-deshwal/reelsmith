@@ -1,13 +1,11 @@
 // Director text styles (RS-1202) built on the text engine (textGraphic.ts), plus two that live inside the picture as clip
 // effects (behind you, landscape title). Each style chooses a preset, a typeface and a place, and says when it fits.
 import type { AtomicAction } from '../../editor/reducerActions';
-import type { PlanValue } from '../../../shared/reelsmith/directorPlan';
 import { TEXT_GRAPHIC_CODE, type TextGraphicProps, type TextPreset } from './textGraphic';
 import { POS_PARAMS, wrapToFit } from './basicTextStyles';
 import type { MoveParam, TextContext, TextStyleDef } from './moves';
+import { num, str } from './moveKit';
 
-const num = (v: PlanValue | undefined, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
-const str = (v: PlanValue | undefined, d: string) => (typeof v === 'string' ? v : d);
 
 /** Average glyph width in em per typeface, for shrink-to-fit and for a line's box (lineBlocks.ts). */
 export const EM: Record<string, number> = {

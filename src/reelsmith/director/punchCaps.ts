@@ -3,13 +3,11 @@
 // ("STOP WASTING YOUR [WEEKENDS] IN PUNE."), and a small label above in a white tag ("4:00 AM", "100% volunteer-run").
 // Ours had two quiet sentence-case lines in 17 s. A line marks its key word with *stars*.
 import type { AtomicAction } from '../../editor/reducerActions';
-import type { PlanValue } from '../../../shared/reelsmith/directorPlan';
 import { graphicComponent } from './graphicsKit';
 import type { TextContext, TextStyleDef } from './basicTextStyles';
 import { slamStarts } from './textStyles';
+import { num, str } from './moveKit';
 
-const num = (v: PlanValue | undefined, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
-const str = (v: PlanValue | undefined, d: string) => (typeof v === 'string' ? v : d);
 
 export interface PunchWord { w: string; hi: boolean }
 

@@ -4,9 +4,8 @@ import type { AtomicAction } from '../../editor/reducerActions';
 import type { PlanValue } from '../../../shared/reelsmith/directorPlan';
 import { scrambleStates } from '../assembler/postcardCollage';
 import type { MoveParam } from './moves';
+import { num, str } from './moveKit';
 
-const num = (v: PlanValue | undefined, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
-const str = (v: PlanValue | undefined, d: string) => (typeof v === 'string' ? v : d);
 
 export interface TextContext {
   W: number;
