@@ -773,3 +773,7 @@ The larger ones: the list layout in `ResourceBrowser.tsx`, the never-wired Trans
 
 `server/external-agent/client-connect.ts` (2027-01-01): a config rewrite keeps the file's permissions and a new file
 is 0600; the temp-file rename had left `~/.claude.json`, which holds the editor token, world-readable.
+
+Unused parameters removed (2027-01-01): `FontFamilyPicker` `style`/`showRefresh`, `PreviewTransitionIn` `isolated`
+(with `TimelineComposition`'s always-false flag), and the legacy `ownerGone` cancellation field with its
+`discardOwnerSessions` chain. On a merge conflict keep the removal unless upstream started using it.

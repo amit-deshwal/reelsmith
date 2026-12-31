@@ -35,10 +35,6 @@ function entranceStyle(type: CssTransitionType, p: number, dir: TransitionDirect
   return { opacity: 1, transform: `translate${axis}(${sign * offset}%)` };
 }
 
-function backgroundFor(type: CssTransitionType): string {
-  return type === 'flash' ? '#fff' : '#000';
-}
-
 interface LayerProps {
   type: CssTransitionType;
   frames: number;
@@ -82,7 +78,7 @@ function Layer({ style, entrance, line, p, dir, children }: {
   );
 }
 
-export function PreviewTransitionIn({ type, frames, dir, line, isolated = false, children }: LayerProps & { isolated?: boolean }) {
+export function PreviewTransitionIn({ type, frames, dir, line, children }: LayerProps) {
   const frame = useCurrentFrame();
   // Keep the wrapper tree stable after completion: remounting BrowserVideo makes
   // Remotion wait for a fresh seek and pauses the shared audio transport.
@@ -90,7 +86,6 @@ export function PreviewTransitionIn({ type, frames, dir, line, isolated = false,
   const entrance = entranceStyle(type, p, dir);
   return (
     <Layer
-      style={isolated ? { background: backgroundFor(type) } : undefined}
       entrance={entrance}
       line={line}
       p={p}

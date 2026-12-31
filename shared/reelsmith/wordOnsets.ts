@@ -100,20 +100,9 @@ export function onsetCurve(samples: Float32Array, sampleRate: number): OnsetCurv
   return { hopMs: HOP_MS, flux, level };
 }
 
-export interface SnapOptions {
-  /** how far before its DTW time a word may start, ms */
-  readonly searchMs?: number;
-  /** how far after, ms */
-  readonly afterMs?: number;
-  /** where in the search the start most likely is, ms before the DTW time; measured per clip when left out */
-  readonly expectMs?: number;
-  /** how quickly a rise far from the expected place loses out, ms */
-  readonly spreadMs?: number;
-  /** a word starts at least this long after the one before, ms */
-  readonly minGapMs?: number;
-}
-
-export const SNAP_DEFAULTS: Required<Omit<SnapOptions, 'expectMs'>> = {
+/** searchMs/afterMs: how far before/after its DTW time a word may start; spreadMs: how quickly a rise far from the
+ * expected place loses out; minGapMs: a word starts at least this long after the one before. */
+const SNAP_DEFAULTS = {
   searchMs: 520,
   afterMs: 40,
   spreadMs: 200,
@@ -174,11 +163,11 @@ export function estimateLagMs(words: readonly TimedWord[], curve: OnsetCurve): n
  * toward `expectMs` before it). A word's end never moves, and no start passes its end or the start before it. A word with
  * no rise in reach (a song louder than the voice, a flat drone) moves back by the lag alone.
  */
-export function snapWordStarts<T extends TimedWord>(words: readonly T[], curve: OnsetCurve, options: SnapOptions = {}): T[] {
+export function snapWordStarts<T extends TimedWord>(words: readonly T[], curve: OnsetCurve): T[] {
   const { flux, hopMs } = curve;
   if (!flux.length || !words.length) return [...words];
-  const expectMs = options.expectMs ?? estimateLagMs(words, curve);
-  const o = { ...SNAP_DEFAULTS, searchMs: Math.min(SNAP_DEFAULTS.searchMs, expectMs + SEARCH_PAST_LAG_MS), ...options, expectMs };
+  const expectMs = estimateLagMs(words, curve);
+  const o = { ...SNAP_DEFAULTS, searchMs: Math.min(SNAP_DEFAULTS.searchMs, expectMs + SEARCH_PAST_LAG_MS), expectMs };
   // what a real rise looks like here: the strong rises of this clip
   const strong = strongRise(flux);
   const floor = strong * 0.25;

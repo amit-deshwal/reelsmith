@@ -35,21 +35,15 @@ function percentile(values: Float32Array, q: number, sample = 3): number {
   return s[Math.min(s.length - 1, Math.max(0, Math.floor(s.length * q)))] ?? 0;
 }
 
-export interface TrackOptions {
-  /** how much each frame is pulled toward its own range after lining up (0 = lined up only); stops slow drift on a long pan */
-  selfPull?: number;
-  /** frames either side averaged in time, and how far two depths may differ (0..1) and still be averaged */
-  radius?: number;
-  agree?: number;
-}
-
 /**
  * The frames lined up and stretched to 0..1 by one range (2nd to 98th percentile over the track, white = near), then
  * smoothed in time. All frames must be the same size.
  */
-export function stabiliseTrack(frames: RawFrame[], o: TrackOptions = {}): Float32Array[] {
+export function stabiliseTrack(frames: RawFrame[]): Float32Array[] {
   if (!frames.length) return [];
-  const selfPull = o.selfPull ?? 0.15, radius = o.radius ?? 2, agree = o.agree ?? 0.06;
+  // selfPull: how much each frame is pulled toward its own range after lining up (stops slow drift on a long pan);
+  // radius, agree: frames either side averaged in time, and how far two depths may differ and still be averaged
+  const selfPull = 0.15, radius = 2, agree = 0.06;
   const n = frames[0]!.depth.length;
   // each frame in the scale of the first
   const lined: Float32Array[] = [];

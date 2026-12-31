@@ -16,8 +16,6 @@ export interface ValidationReport { ok: boolean; checks: Check[] }
 
 export interface ValidateOptions {
   preset: ReelPreset;
-  /** expected frames; default derives from the video duration */
-  expectedFrames?: number;
   /** intended black segments in seconds [start,end] (dip to black etc.) */
   intendedBlack?: Array<[number, number]>;
   /** intended still stretches in seconds [start,end] (a freeze frame, a photo with no move) */
@@ -94,7 +92,7 @@ export async function validateReel(file: string, opts: ValidateOptions): Promise
   if (Math.abs(rfr - p.fps) > 0.01 || Math.abs(afr - p.fps) > 0.01) problems.push(`fps r=${rfr.toFixed(3)} avg=${afr.toFixed(3)} (want ${p.fps} CFR)`);
   const frames = num(v.nb_read_frames);
   const vdur = num(v.duration) || num(probe.format?.duration);
-  const expected = opts.expectedFrames ?? Math.round(vdur * p.fps);
+  const expected = Math.round(vdur * p.fps);
   if (!Number.isFinite(frames)) problems.push('ffmpeg could not count the frames');
   else if (Math.abs(frames - expected) > 0) problems.push(`frames ${frames} (expected ${expected})`);
   if (!cs) add('V2', problems.length ? 'FAIL' : 'WARN', problems.length ? problems.join('; ') : 'ok, but colour tags (bt709) are missing');

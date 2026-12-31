@@ -1,4 +1,4 @@
-import React, { useState, type CSSProperties } from 'react';
+import React, { useState } from 'react';
 import { useSystemFonts } from '../../fonts/systemFonts';
 import { GOOGLE_FONT_CATALOG } from '../../fonts/googleFontCatalog';
 import { LOCAL_CJK_FONTS } from '../../fonts/localFonts';
@@ -12,8 +12,6 @@ export interface FontFamilyPickerProps {
   value: string;
   onChange: (family: string) => void;
   mixed?: boolean;
-  style?: CSSProperties;
-  showRefresh?: boolean;
   className?: string;
 }
 
@@ -21,8 +19,6 @@ export function FontFamilyPicker({
   value,
   onChange,
   mixed = false,
-  style,
-  showRefresh = true,
   className,
 }: FontFamilyPickerProps) {
   const t = useT();
@@ -87,7 +83,6 @@ export function FontFamilyPicker({
             fontSize: 12,
             fontFamily: value || 'inherit',
             minWidth: 0,
-            ...style,
           }}
         >
           {mixed && <option value="__mixed" disabled>—</option>}
@@ -154,29 +149,27 @@ export function FontFamilyPicker({
           <option value="__custom_entry__">{t('输入自定义字体名称…')}</option>
         </select>
 
-        {showRefresh && (
-          <button
-            type="button"
-            title={t('扫描并刷新已安装字体')}
-            onClick={handleRefresh}
-            disabled={isRefreshing}
-            style={{
-              padding: '3px 7px',
-              fontSize: 12,
-              background: 'transparent',
-              color: isRefreshing ? '#94a3b8' : 'var(--cc-text-dim, #94a3b8)',
-              border: '0.5px solid var(--cc-border, #334155)',
-              borderRadius: 4,
-              cursor: isRefreshing ? 'wait' : 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-            {isRefreshing ? '⏳' : '🔄'}
-          </button>
-        )}
+        <button
+          type="button"
+          title={t('扫描并刷新已安装字体')}
+          onClick={handleRefresh}
+          disabled={isRefreshing}
+          style={{
+            padding: '3px 7px',
+            fontSize: 12,
+            background: 'transparent',
+            color: isRefreshing ? '#94a3b8' : 'var(--cc-text-dim, #94a3b8)',
+            border: '0.5px solid var(--cc-border, #334155)',
+            borderRadius: 4,
+            cursor: isRefreshing ? 'wait' : 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+          }}
+        >
+          {isRefreshing ? '⏳' : '🔄'}
+        </button>
       </div>
 
       {customInputOpen && (

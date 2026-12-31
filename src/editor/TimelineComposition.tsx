@@ -182,7 +182,7 @@ function TimelineContent({ state, project, transparent, browserRenderer = false,
   const texturable = (it?: TimelineItem) => !!it && isRasterMediaKind(it.kind) && it.kind !== 'svg' && it.kind !== 'gif';
   const enabledTransitions = (state.transitions ?? []).filter((t) => t.enabled !== false);
   const visualTransitions = enabledTransitions.filter((t) => !isAudioTransition(t.type));
-  type PreviewEdge = { type: CssTransitionType; frames: number; dir: TransitionDirection; line?: boolean; isolated: boolean; reveal?: Record<string, number> };
+  type PreviewEdge = { type: CssTransitionType; frames: number; dir: TransitionDirection; line?: boolean; reveal?: Record<string, number> };
   const entranceOf = new Map<string, PreviewEdge>();
   const extendBefore = new Map<string, number>();
   const extendAfter = new Map<string, number>();
@@ -223,7 +223,6 @@ function TimelineContent({ state, project, transparent, browserRenderer = false,
         frames: t.durationInFrames,
         dir: t.direction ?? 'left',
         line: t.type === 'clean-line-wipe',
-        isolated: false,
       });
       glWindows.push({
         key: t.id,
@@ -249,7 +248,6 @@ function TimelineContent({ state, project, transparent, browserRenderer = false,
       frames: t.durationInFrames,
       dir: t.direction ?? 'left',
       line: t.type === 'clean-line-wipe',
-      isolated: false,
       reveal: revealPreviewUniforms(t), // Reelsmith: Travel Diary bars/window drawn by clipping, not a dissolve
     });
     if (selected) {
@@ -378,7 +376,7 @@ function TimelineContent({ state, project, transparent, browserRenderer = false,
               {entrance?.reveal
                 ? <RevealPreviewIn uniforms={entrance.reveal} frames={entrance.frames} width={state.width} height={state.height}>{content}</RevealPreviewIn>
                 : entrance
-                ? <PreviewTransitionIn type={entrance.type} frames={entrance.frames} dir={entrance.dir} line={entrance.line} isolated={entrance.isolated}>{content}</PreviewTransitionIn>
+                ? <PreviewTransitionIn type={entrance.type} frames={entrance.frames} dir={entrance.dir} line={entrance.line}>{content}</PreviewTransitionIn>
                 : content}
             </GlTransitionVisibility>
           </Sequence>
