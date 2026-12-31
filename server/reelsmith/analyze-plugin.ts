@@ -159,7 +159,7 @@ export function reelsmithAnalyzePlugin(): Plugin {
       route('/api/reelsmith/speech-share', async (body) => {
         const file = localFile(body.src);
         if (typeof file !== 'string') throw new Error(file.error);
-        return { share: await keptByContent('speech', file, ['clipFeatures.ts'], () => speechShareOf(file)) };
+        return { share: await keptByContent('speech', file, () => speechShareOf(file)) };
       });
       route('/api/reelsmith/reference-cuts', async (body) => {
         const file = localFile(body.src);

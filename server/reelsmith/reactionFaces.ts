@@ -65,6 +65,6 @@ export async function reactionFaces(file: string, sounds: readonly SoundMoment[]
   if (!sounds?.length) return sounds ? [] : undefined;
   const spans = reactionSpans(sounds, Number.MAX_SAFE_INTEGER);
   if (!spans.length) return [];
-  const kept = await keptByContent('reaction-faces', file, ['reactionFaces.ts', '../../shared/reelsmith/reactionFaces.ts'], () => look(file, sounds), { variant: JSON.stringify(spans) }).catch(() => null);
+  const kept = await keptByContent('reaction-faces', file, () => look(file, sounds), { variant: JSON.stringify(spans) }).catch(() => null);
   return kept ?? undefined;
 }

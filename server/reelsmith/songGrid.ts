@@ -8,9 +8,6 @@ import { keptByContent } from './featureDiskCache.ts';
 import { CHROMA_HOP_SEC, chromaFrames } from './songChroma.ts';
 import { songOnsets } from './songOnsets.ts';
 
-/** The files whose code decides a grid: a change to any of them reads the songs again. */
-const GRID_SOURCES = ['songGrid.ts', 'beatDetect.ts', 'songChroma.ts', 'songOnsets.ts', '../../src/reelsmith/assembler/drop.ts'];
-
 async function readGrid(file: string, structure: SongStructure | null) {
   const pcm = await decodeMono(file);
   const a = (structure?.beats && structure.downbeats ? beatsFromModel(pcm, structure.beats, structure.downbeats) : null) ?? analyzeBeats(pcm);
@@ -33,5 +30,5 @@ async function readGrid(file: string, structure: SongStructure | null) {
 
 /** The song's grid, from disk when this song was read before with the same sections (RS-1294: the song model's, or none). */
 export function songGridOf(file: string, structure: SongStructure | null, dir?: string) {
-  return keptByContent('grid', file, GRID_SOURCES, () => readGrid(file, structure), { variant: structure ? JSON.stringify(structure) : '', ...(dir ? { dir } : {}) });
+  return keptByContent('grid', file, () => readGrid(file, structure), { variant: structure ? JSON.stringify(structure) : '', ...(dir ? { dir } : {}) });
 }

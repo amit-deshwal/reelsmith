@@ -10,7 +10,7 @@ import { isSemanticMedia } from '../media/semantic-search/mediaFrames';
 import { readSemanticVectors, replaceAssetVectors } from '../media/semantic-search/vectorStore';
 import { keepClipVectors, keptClipVectors, phraseVectors } from './clipVectorCache';
 import { embedTagPrompts, SHOT_TAG_INFO, SHOT_TAGS, tagClips, type ClipShotTags, type TagPrompts } from './shotTags';
-import { pageWork } from './pageWork';
+import { pageWork, pageWorkTurn } from './pageWork';
 import { BACK_PROMPTS, FRONT_PROMPTS, fromBehind } from './director/seenFromBehind';
 import type { FramePixels } from '../media/semantic-search/types';
 
@@ -60,6 +60,8 @@ const isUnreadable = (a: MediaAsset) => { const at = unreadable.get(unreadableKe
 const unreadableKey = (a: MediaAsset) => `${a.id}:${sourceRevisionOf(a)}`;
 /** One clip's frames and vectors take a few seconds; a seek that never answers used to hang the whole reading. */
 const CLIP_LIMIT_MS = 45_000;
+/** How long the reading keeps the GPU before face finding gets it back. */
+const TURN_MS = 3_000;
 
 const device = () => (typeof navigator !== 'undefined' && 'gpu' in navigator ? 'webgpu' : 'wasm');
 const timeLimit = <T>(work: Promise<T>, ms: number): Promise<T | 'late'> => {
@@ -83,17 +85,23 @@ function startReading(scopeId: string, missing: MediaAsset[], report?: (text: st
       // the tag phrases first: clips read before a caller stops waiting can then be tagged
       if (!promptCache) promptCache = await tagPrompts(embedEach(held.client!));
       let done = 0;
-      for (const asset of missing) {
-        const controller = new AbortController();
+      const queue = [...missing];
+      while (queue.length) {
+        let stuck = false;
         // RS-1272 (1): the clock starts when the GPU is ours: alongside face finding every clip ran out its 45 s
-        const read = await pageWork('vectors', () => timeLimit(indexSemanticAssets(scopeId, held.client!, [asset], controller.signal, () => undefined).catch(() => undefined), CLIP_LIMIT_MS));
-        if (read === 'late') {
-          console.warn(`[shot tags] ${asset.name} could not be read within ${CLIP_LIMIT_MS / 1000}s; skipped`);
-          controller.abort();
-          unreadable.set(unreadableKey(asset), Date.now());
-          await load();
-        } else if (read) await keepReading(scopeId, asset);
-        reading.report?.(`Reading what the shots show ${++done}/${missing.length}`);
+        await pageWorkTurn('vectors', queue, TURN_MS, async (asset) => {
+          const controller = new AbortController();
+          const read = await timeLimit(indexSemanticAssets(scopeId, held.client!, [asset], controller.signal, () => undefined).catch(() => undefined), CLIP_LIMIT_MS);
+          if (read === 'late') {
+            console.warn(`[shot tags] ${asset.name} could not be read within ${CLIP_LIMIT_MS / 1000}s; skipped`);
+            controller.abort();
+            unreadable.set(unreadableKey(asset), Date.now());
+            stuck = true;
+          } else if (read) await keepReading(scopeId, asset);
+          reading.report?.(`Reading what the shots show ${++done}/${missing.length}`);
+          return !stuck;
+        });
+        if (stuck) await load();
       }
     } catch (error) {
       // the model could not be used: fall back to whatever vectors exist, or to score-only picks

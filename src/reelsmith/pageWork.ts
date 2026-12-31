@@ -38,5 +38,16 @@ export function pageWork<T>(kind: PageWorkKind, work: () => Promise<T>): Promise
   });
 }
 
+/**
+ * One turn that takes items off `queue` until `turnMs` is used up or `work` answers false. With one item a turn, the
+ * visual model read one clip for every three clips' faces: 8 of 26 clips were tagged when stage 1 stopped waiting.
+ */
+export function pageWorkTurn<T>(kind: PageWorkKind, queue: T[], turnMs: number, work: (item: T) => Promise<boolean>): Promise<void> {
+  return pageWork(kind, async () => {
+    const until = Date.now() + turnMs;
+    while (queue.length && await work(queue.shift()!) && Date.now() < until);
+  });
+}
+
 /** For tests: what is running now. */
 export const pageWorkState = () => ({ active, running, waiting: queue.length });

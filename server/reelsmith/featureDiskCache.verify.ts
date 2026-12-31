@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { contentKey, featuresVersion, keptByContent, readFeatures, withoutEncoderNote, writeFeatures } from './featureDiskCache.ts';
+import { contentKey, keptByContent, READINGS, readFeatures, withoutEncoderNote, writeFeatures } from './featureDiskCache.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'rs-feat-'));
 const a = join(dir, 'a.mp4'); const b = join(dir, 'b.mp4'); const c = join(dir, 'c.mp4');
@@ -10,7 +11,18 @@ writeFileSync(a, 'same bytes'); writeFileSync(b, 'same bytes'); writeFileSync(c,
 // a re-imported copy (another upload name) has the same key; other content does not
 assert.equal(await contentKey(a), await contentKey(b));
 assert.notEqual(await contentKey(a), await contentKey(c));
-assert.match(featuresVersion(), /^[0-9a-f]{12}$/);
+
+// the code behind each reading, as last looked at. After an edit: if it changes what is read, give the reading a new
+// `version` in READINGS; if it does not (a cleanup), leave the version. Then put the new hash here.
+const LOOKED_AT: Record<keyof typeof READINGS, string> = {
+  clip: '45562b6005a8', speech: 'a98cfbc48e12', grid: '4fcdf1f0c19f', 'reaction-faces': 'bb6c6222c972',
+};
+for (const kind of Object.keys(READINGS) as Array<keyof typeof READINGS>) {
+  const h = createHash('sha1');
+  for (const f of READINGS[kind].sources) h.update(readFileSync(new URL(f, import.meta.url)));
+  const now = h.digest('hex').slice(0, 12);
+  assert.equal(now, LOOKED_AT[kind], `the code of the kept "${kind}" reading changed: raise READINGS.${kind}.version if its results change, then set LOOKED_AT to ${now}`);
+}
 
 const store = join(dir, 'store');
 const key = await contentKey(a);
@@ -43,12 +55,12 @@ withoutEncoderNote(note('443e').subarray(0, 30)); withoutEncoderNote(note('443e'
 
 // other readings kept by content: made once for every import of the file, again for another variant, null never kept
 let made = 0;
-const read = (file: string, variant = '') => keptByContent('grid', file, ['featureDiskCache.ts'], async () => { made += 1; return { made }; }, { variant, dir: store });
+const read = (file: string, variant = '') => keptByContent('grid', file, async () => { made += 1; return { made }; }, { variant, dir: store });
 assert.deepEqual(await read(i1), { made: 1 });
 assert.deepEqual(await read(i2), { made: 1 });
 assert.deepEqual(await read(i2, 'with sections'), { made: 2 });
 assert.deepEqual(await read(i3), { made: 3 });
 let nulls = 0;
-for (let k = 0; k < 2; k += 1) assert.equal(await keptByContent('none', i1, ['featureDiskCache.ts'], async () => { nulls += 1; return null; }, { dir: store }), null);
+for (let k = 0; k < 2; k += 1) assert.equal(await keptByContent('speech', i1, async () => { nulls += 1; return null; }, { dir: store }), null);
 assert.equal(nulls, 2);
 console.log('featureDiskCache ok');
