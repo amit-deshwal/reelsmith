@@ -48,7 +48,7 @@ export function DirectorPanel({ assets, items, selectedItem, onApply, onAskAgent
   // RS-1295: a voiceover the agent made is not a song
   const songCount = assets.filter((a) => a.kind === 'audio' && !a.props?.rsVoiceScript).length;
   // RS-1258: stage 1's analysis starts here, while the story is written; the agent's first call picks it up
-  const mediaKey = assets.filter((a) => a.kind === 'video' || a.kind === 'image').map((a) => `${a.id}:${a.src}`).join(',');
+  const mediaKey = assets.filter((a) => a.kind === 'video' || a.kind === 'image' || a.kind === 'audio').map((a) => `${a.id}:${a.src}`).join(',');
   const hasItems = (items?.length ?? 0) > 0;
   useEffect(() => {
     if (!projectId || !fps || !mediaKey || !onAskAgent) return undefined;

@@ -104,4 +104,12 @@ assert.deepEqual(strongLeftOut(features, new Set(['a', 'b', 'c', 'd']), used, fp
   assert.equal(strobes(f(lit(0, 1, 0.4), lit(1, 2, 0.6)), 0, fps), false);
   assert.equal(strobes(f(lit(0, 1, 0.46), lit(1, 5, 0.46), lit(5, 6, 0.05)), 0, fps), false, 'the black is four seconds away');
 }
+// out of focus by the 480 px measure, where the thumbnail's says sharp; without it, by the thumbnail's
+{
+  const win = (w: Partial<WindowFeatures>): ClipFeatures => ({ assetId: 'x', dHash: '0', windows: [{ startFrame: 0, endFrame: 60, sharpness: 1, exposure: 0.8, motion: 0.2, subject: 0, speech: false, ...w }] });
+  assert.equal(stretchOf(win({ focus: 0.4 }), 0, 60)!.soft, true);
+  assert.equal(stretchOf(win({ focus: 0.7 }), 0, 60)!.soft, false);
+  assert.equal(stretchOf(win({}), 0, 60)!.soft, false);
+  assert.equal(stretchOf(win({ sharpness: 0.2 }), 0, 60)!.soft, true);
+}
 console.log('pickAudit.verify: ok');

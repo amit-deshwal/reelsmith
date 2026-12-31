@@ -34,6 +34,7 @@ assert.ok(String(line.text).includes('\n') && (line.fontSize as number) > 28, 'a
   // a long name is set tight and heavy and spans 86% (GHORAWADESHWAR at 72% and wide spacing was 4.8% high, unreadable)
   assert.ok(Math.abs(width('HARISHCHANDRAGAD', 1080, 1920) - 0.86) < 0.01);
   assert.ok(sceneryTitleSize('GHORAWADESHWAR', 1080, 1920) >= 0.07, `GHORAWADESHWAR is ${sceneryTitleSize('GHORAWADESHWAR', 1080, 1920)} of the height`);
+  assert.ok(sceneryTitleSize('हरिश्चंद्रगड', 1080, 1920) > 0.05 && sceneryTitleSize('गोवा', 1080, 1920) <= 0.16, 'Devanagari is sized for its own face');
   assert.equal(sceneryTitleSize('A', 1080, 1920), 0.2, 'one letter stops at the cap, not a frame-high letter');
   assert.ok(width('HARISHCHANDRAGAD', 1920, 1080) <= 0.63);
   // and solid: a hairline outline of a long name does not read

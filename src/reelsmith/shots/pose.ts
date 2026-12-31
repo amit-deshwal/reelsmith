@@ -5,8 +5,8 @@ import type { Keyframe } from '../../editor/types';
 
 export interface Pose { s: number; x: number; y: number; /** degrees, clockwise, about the canvas middle moved by x and y */ r?: number }
 export interface Rect { x: number; y: number; w: number; h: number }
-/** the picture's size on the canvas at scale 1 (contain fit), and whether it is mirrored */
-export interface Picture { w: number; h: number; flip?: boolean }
+/** the picture's size on the canvas at scale 1 (contain fit), whether it is mirrored, and the part inside baked-in black bars */
+export interface Picture { w: number; h: number; flip?: boolean; content?: ObjectBox }
 export interface Frame { W: number; H: number }
 
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -17,11 +17,13 @@ export const easeIn = (t: number) => t ** 3;
 export const easeOut = (t: number) => 1 - (1 - t) ** 3;
 export const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
 
-export function pictureOn(f: Frame, width: number, height: number, flip?: boolean): Picture {
+export function pictureOn(f: Frame, width: number, height: number, flip?: boolean, content?: ObjectBox): Picture {
   const k = width > 0 && height > 0 ? Math.min(f.W / width, f.H / height) : 1;
-  return { w: (width || f.W) * k, h: (height || f.H) * k, ...(flip ? { flip } : {}) };
+  return { w: (width || f.W) * k, h: (height || f.H) * k, ...(flip ? { flip } : {}), ...(content ? { content } : {}) };
 }
-export const coverScale = (f: Frame, p: Picture) => Math.max(f.W / p.w, f.H / p.h);
+/** The part of the picture that may be shown: its size at scale 1, and its middle from the picture's. */
+const shown = (p: Picture) => { const [mx, my] = p.content ? middle(p, p.content) : [0, 0]; return { w: p.w * (p.content?.[2] ?? 1), h: p.h * (p.content?.[3] ?? 1), x: mx * p.w, y: my * p.h }; };
+export const coverScale = (f: Frame, p: Picture) => { const c = shown(p); return Math.max(f.W / c.w, f.H / c.h); };
 
 const middle = (p: Picture, b: ObjectBox): [number, number] => {
   const cx = b[0] + b[2] / 2 - 0.5;
@@ -43,17 +45,17 @@ export function poseFor(f: Frame, p: Picture, b: ObjectBox, s: number, cx: numbe
 
 /** The pose moved (never scaled down past cover) so no edge of the picture shows. */
 export function keepCovered(f: Frame, p: Picture, pose: Pose): Pose {
-  const s = Math.max(pose.s, coverScale(f, p));
-  const rx = Math.max(0, (p.w * s - f.W) / 2), ry = Math.max(0, (p.h * s - f.H) / 2);
-  return { s, x: clamp(pose.x, -rx, rx), y: clamp(pose.y, -ry, ry) };
+  const s = Math.max(pose.s, coverScale(f, p)), c = shown(p);
+  const rx = Math.max(0, (c.w * s - f.W) / 2), ry = Math.max(0, (c.h * s - f.H) / 2);
+  return { s, x: clamp(pose.x, -rx - c.x * s, rx - c.x * s), y: clamp(pose.y, -ry - c.y * s, ry - c.y * s) };
 }
 
 /** Where a box's middle may sit at scale s with the picture still covering the frame, on each axis (null: it cannot). */
 function reach(f: Frame, p: Picture, b: ObjectBox, s: number): { x: [number, number]; y: [number, number] } | null {
-  const rx = (p.w * s - f.W) / 2, ry = (p.h * s - f.H) / 2;
+  const c = shown(p), rx = (c.w * s - f.W) / 2, ry = (c.h * s - f.H) / 2;
   if (rx < -0.01 || ry < -0.01) return null;
   const [mx, my] = middle(p, b);
-  const ax = f.W / 2 + mx * p.w * s, ay = f.H / 2 + my * p.h * s;
+  const ax = f.W / 2 + (mx * p.w - c.x) * s, ay = f.H / 2 + (my * p.h - c.y) * s;
   return { x: [ax - rx, ax + rx], y: [ay - ry, ay + ry] };
 }
 
@@ -98,10 +100,10 @@ export function fillScale(f: Frame, p: Picture, b: ObjectBox, fill: number): num
 
 /** The pose that covers a rectangle of the canvas with a picture, showing the same part of it as its own pose does. */
 export function coverRect(f: Frame, p: Picture, own: Pose, r: Rect): Pose {
-  const s = Math.max(r.w / p.w, r.h / p.h);
-  const slackX = p.w * own.s - f.W, slackY = p.h * own.s - f.H;
-  const u = slackX > 0.5 ? own.x / slackX : 0, v = slackY > 0.5 ? own.y / slackY : 0;
-  return { s, x: r.x + r.w / 2 - f.W / 2 + u * (p.w * s - r.w), y: r.y + r.h / 2 - f.H / 2 + v * (p.h * s - r.h) };
+  const c = shown(p), s = Math.max(r.w / c.w, r.h / c.h);
+  const slackX = c.w * own.s - f.W, slackY = c.h * own.s - f.H;
+  const u = slackX > 0.5 ? (own.x + c.x * own.s) / slackX : 0, v = slackY > 0.5 ? (own.y + c.y * own.s) / slackY : 0;
+  return { s, x: r.x + r.w / 2 - f.W / 2 + u * (c.w * s - r.w) - c.x * s, y: r.y + r.h / 2 - f.H / 2 + v * (c.h * s - r.h) - c.y * s };
 }
 
 /** The part of a rectangle inside the frame, a little larger so no gap shows at a soft edge. */

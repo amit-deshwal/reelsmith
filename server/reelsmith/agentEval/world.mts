@@ -9,6 +9,7 @@ import { basename, extname, join, resolve } from 'node:path';
 import { ffmpegBin, ffprobeBin } from '../../media-binaries.ts';
 import { SEMANTIC_INFERENCE_CONTRACT } from '../../../shared/vector-inference-contract.ts';
 import type { MediaAsset } from '../../../src/editor/types.ts';
+import { samplePlanKey, videoSamplePlan } from '../../../src/media/semantic-search/mediaFrames.ts';
 
 export const HOME = process.env.REELSMITH_AGENT_EVAL_DIR || join(homedir(), '.reelsmith', 'agent-eval');
 export const MEDIA = join(HOME, 'media');
@@ -122,14 +123,14 @@ export const embedFrame = (a: MediaAsset, atSec: number): Promise<number[]> => v
 
 export interface VectorRow { assetId: string; sampleTime: number; vector: number[] }
 const rows = new Map<string, Promise<VectorRow[]>>();
-/** Every clip's frame vectors, sampled about every 2 s like the app's own reading. */
+/** Every clip's frame vectors, at the seconds the app reads (its own plan; the shots inside a clip over a minute are not detected here). */
 export const clipVectors = (a: MediaAsset): Promise<VectorRow[]> => {
   let r = rows.get(a.src);
   if (!r) {
-    r = vectorKept(`clip:${a.src}:${statSync(fileOf(a.src)).size}`, async () => {
-      const sec = a.durationInFrames / FPS, n = a.kind === 'video' ? Math.max(1, Math.min(48, Math.round(sec / 2))) : 1;
+    r = vectorKept(`clip:${a.src}:${statSync(fileOf(a.src)).size}:${samplePlanKey()}`, async () => {
+      const times = a.kind === 'video' ? videoSamplePlan(a.durationInFrames / FPS).map((s) => s.sampleTime) : [0];
       const out: VectorRow[] = [];
-      for (let i = 0; i < n; i++) { const t = a.kind === 'video' ? Math.round((i + 0.5) * sec / n * 1000) / 1000 : 0; out.push({ assetId: a.id, sampleTime: t, vector: await embedFrame(a, t) }); }
+      for (const t of times) { out.push({ assetId: a.id, sampleTime: t, vector: await embedFrame(a, t) }); }
       return out;
     });
     rows.set(a.src, r);

@@ -15,6 +15,8 @@ import { planClips } from './planClips';
 import { openerMoments, openersText } from '../director/openers';
 import { faceMoments, groupEndings, groupMoments, meanOf } from '../shots/shotEnding';
 import { showsSomeone } from '../director/endsCheck';
+import { photoNotes } from '../director/photoNotes';
+import { readableMotion } from '../director/stillShots';
 import { filmedLabels, shotLogLines, type ShotLogClip } from '../director/shotLog';
 import { clipPeopleText, peopleSummary, type PeopleOf } from '../director/people';
 import { placesNote } from '../director/places';
@@ -22,115 +24,23 @@ import { footageFit } from '../director/footageFit';
 import { fitAndJoins } from '../director/footageJoins';
 import { SOFT_FILL, fillScale } from './planClips';
 import type { PlacesSummary } from '../../../shared/reelsmith/geoMap';
-import { directorSession, reelHistory, updateDirectorSession } from '../director/directorSession';
+import { directorSession, reelHistory, updateDirectorSession, type SongGrid } from '../director/directorSession';
 import { referenceLine, referenceProfile } from '../director/reference';
-import { songMap, songMapText } from '../director/songMap';
-import { songWindows, type SongWindowSong } from '../director/songWindow';
-import { heroSection, namedSections, reelSections, reelSectionsText, songSectionsText } from '../director/songSections';
-import type { SongStructure } from '../../../shared/reelsmith/songStructure';
-import { beatThisSongGrid, phraseGrid } from '../director/phraseGrid';
-import { beatClock } from '../director/assembleDirector';
-import { reelVocalStarts, vocalBeats } from '../director/vocalEntry';
-import { songVocalStarts } from './directorVocals';
-import { musicAnalysisStatus } from '../../audio/intelligence/jobs';
 import { brandKitText, type BrandKit } from '../../../shared/reelsmith/brandKit';
 import { directorTimelineFps } from '../director/footageRate';
 import { narrationOptions, VOICEOVER_HINT } from './directorVoiceover';
 import { CANDIDATE_MAX, leftOutText, pickPool, POOL_MAX } from '../director/pool';
 import { loadTaste, tasteForStage1 } from './tasteTool';
+import { fitStage1 } from './stage1Size';
 import { cacheable, cachedOptions, optionsKey, pickStage1, rememberOptions } from './directorOptionsCache';
+import { tempo, type SongFor } from './songOptions';
+export { songGrid, songSuggestion, tempo } from './songOptions';
 export const VISUAL = new Set(['video', 'image']);
 export const secs = (frames: number, fps: number) => Math.round((frames / fps) * 10) / 10;
 
 /** The bundled songs, as media assets; added to the project only when a plan uses one. */
 export function libraryMusic(ctx: AgentContext): MediaAsset[] {
   return (ctx.audio ?? []).filter((t) => t.category === 'music').map((t) => ({ id: t.id, name: t.name, kind: 'audio' as const, src: t.src, durationInFrames: t.durationInFrames }));
-}
-
-/** The song's beat grid as the director sees it: the Beat This analysis when it has run, else the local beat finder. */
-export async function songGrid(asset: MediaAsset, deps: ReelsDeps) {
-  const status = musicAnalysisStatus(asset.id);
-  const modelGrid = status.state === 'ready' ? beatThisSongGrid(status.analysis) : null;
-  return modelGrid ? { grid: modelGrid, source: 'beat_this' as const } : { grid: await deps.api.musicGrid(asset), source: 'local' as const };
-}
-
-/** RS-1278: the reel the song is chosen for: its length (the brief's, else about 18 s) and whether it loops. */
-export interface SongFor { seconds?: number; loop?: boolean }
-
-export async function tempo(asset: MediaAsset, deps: ReelsDeps, requestedStartSec?: number, reel: SongFor = {}): Promise<{ beat: 'steady' | 'none' | 'unknown'; beatSource?: 'beat_this' | 'local'; bpm?: number; firstBeatSec?: number; dropSec?: number; loudestSec?: number }> {
-  try {
-    const found = await songGrid(asset, deps);
-    const source = found.source;
-    let g = found.grid;
-    if (!g || g.beatTimesSec.length < 2) return { beat: 'none' };
-    // the chroma comes with the local analysis; on the Beat This grid it is fetched from it (fixed hop, any grid)
-    if (!('chroma' in g) || !g.chroma) {
-      const local = source === 'beat_this' ? await deps.api.musicGrid(asset).catch(() => null) : null;
-      if (local?.chroma) g = { ...g, chroma: local.chroma, ...(local.structure ? { structure: local.structure } : {}) };
-    }
-    const gaps = g.beatTimesSec.slice(1).map((t, i) => t - g.beatTimesSec[i]!).filter((x) => x > 0.15 && x < 2).sort((a, b) => a - b);
-    const r = (x: number) => Math.round(x * 10) / 10;
-    const bpm = gaps.length ? Math.round(60 / gaps[Math.floor(gaps.length / 2)]!) : undefined;
-    return {
-      beat: 'steady', ...(bpm ? { bpm } : {}), beatSource: source, firstBeatSec: Math.round((g.beatTimesSec[g.downbeatIndex] ?? 0) * 100) / 100,
-      ...(g.dropSec ? { dropSec: r(g.dropSec) } : {}), ...(g.loudestStartSec ? { loudestSec: r(g.loudestStartSec) } : {}),
-      ...(bpm ? { suggest: songSuggestion(g, bpm, g.durationSec ?? asset.durationInFrames / 30, requestedStartSec, songVocalStarts(asset), reel) } : {}),
-    };
-  } catch { return { beat: 'unknown' }; }
-}
-
-/**
- * RS-1212: the timing arithmetic done for the agent (it was a large share of its planning time): where to start the
- * song, how many beats make about 18 s, and which beat of the reel the drop lands on.
- */
-export function songSuggestion(g: { beatTimesSec: number[]; downbeatIndex: number; dropSec?: number; loudestStartSec?: number; energyPerBeat?: number[]; beatsPerBar?: number; chroma?: SongWindowSong['chroma']; structure?: SongStructure }, bpm: number, seconds: number, requestedStartSec?: number, vocalStartsSec: readonly number[] = [], reel: SongFor = {}) {
-  const beats = g.beatTimesSec;
-  const first = g.downbeatIndex;
-  const nearest = (t: number) => { let k = first; for (let i = first; i < beats.length; i += 1) if (Math.abs(beats[i]! - t) < Math.abs(beats[k]! - t)) k = i; return k; };
-  // RS-1278: the best parts of the song for a reel this long, scored across the whole song (chorus, drop, peak soon after
-  // the start, a sung line, a loopable end); without the chroma, a long song 8 beats before the drop or at its loudest
-  const reelSec = reel.seconds && reel.seconds > 0 ? reel.seconds : 18;
-  const windows = seconds > reelSec + 4 ? songWindows({ ...g, durationSec: seconds, vocalStartsSec }, { seconds: reelSec, ...(reel.loop ? { loop: true } : {}) }) : [];
-  let startIdx = first;
-  if (windows.length && g.chroma) startIdx = nearest(windows[0]!.startSec);
-  else if (seconds > 40) {
-    if (g.dropSec !== undefined) startIdx = Math.max(first, nearest(g.dropSec) - 8);
-    else if (g.loudestStartSec !== undefined) startIdx = nearest(g.loudestStartSec);
-  }
-  if (requestedStartSec !== undefined && Number.isFinite(requestedStartSec) && requestedStartSec >= 0) startIdx = nearest(requestedStartSec);
-  const musicStart = Math.round((beats[startIdx] ?? 0) * 100) / 100;
-  const beatsFor18s = Math.max(16, Math.round((18 * bpm) / 60 / 4) * 4);
-  // the reel the user asked for (30 s): the energy, phrases and vocals cover all of it, not the first 18 s (a 30 s reel
-  // was cut with the song mapped to beat 36 of 64, so its last 12 s were planned blind, run of 2026-11-30)
-  const beatsForReel = reel.seconds && reel.seconds > 0 ? Math.max(8, Math.round((reel.seconds * bpm) / 60 / 4) * 4) : beatsFor18s;
-  const span = reel.seconds && reel.seconds > 0 ? beatsForReel + 8 : Math.round(beatsFor18s * 1.5);
-  const dropAtBeat = g.dropSec !== undefined ? nearest(g.dropSec) - startIdx : undefined;
-  // RS-1224: quiet and loud bars over the reel and a little past it, so the pace can follow the song
-  const map = songMap(g.energyPerBeat, startIdx, g.beatsPerBar ?? 4, Math.min(24, Math.ceil(span / (g.beatsPerBar ?? 4))));
-  const phrases = phraseGrid(beats, first, g.energyPerBeat, startIdx, beatsForReel, g.beatsPerBar ?? 4);
-  // M12: the beats of the reel where the singer starts a phrase (from the song's transcript)
-  const clock = beatClock({ beatTimesSec: beats } as never, musicStart);
-  const vocals = vocalStartsSec.length ? vocalBeats(reelVocalStarts(vocalStartsSec, musicStart, clock(span)), clock, span) : [];
-  // RS-1279: the song's sections named (intro, verse, build, chorus, bridge, outro; drops marked), and the ones this
-  // reel plays from musicStart in reel beats, with where its payoff belongs (the first chorus or drop after the start)
-  // RS-1294: the song model's sections when it has analysed the song, else the rule's (they need the chroma)
-  const found = g.structure || g.chroma ? namedSections({ ...g, durationSec: seconds }) : null;
-  const sections = found?.sections ?? null;
-  const reelBeats = Math.round(((reel.seconds && reel.seconds > 0 ? reel.seconds : 18) * bpm) / 60);
-  const inReel = sections ? reelSections(sections, beats, musicStart, Math.max(reelBeats, reel.seconds ? 0 : beatsFor18s)) : [];
-  const payoff = heroSection(inReel);
-  return {
-    musicStart, beatsFor18s, ...(reel.seconds && reel.seconds > 0 ? { beatsForReel } : {}), ...(dropAtBeat !== undefined && dropAtBeat > 0 && dropAtBeat < beatsForReel ? { dropAtBeat } : {}),
-    ...(map ? { energy: songMapText(map) } : {}),
-    ...(phrases ? { phrases } : {}),
-    ...(vocals.length ? { vocalsAtBeat: vocals.slice(0, 24) } : {}),
-    // the top three, the first is musicStart unless the user named a start
-    ...(windows.length && g.chroma ? { bestParts: windows.map((w) => ({ musicStart: w.startSec, to: w.endSec, why: w.why.join('; ') })) } : {}),
-    ...(sections ? { sections: songSectionsText(sections.slice(0, 24)), sectionsBy: found!.source === 'model' ? 'song model' : 'repetition rule (the song model has not analysed this song)' } : {}),
-    ...(inReel.length ? { reelSections: reelSectionsText(inReel) } : {}),
-    ...(payoff ? { payoffAtBeat: payoff.beat } : {}),
-    note: `musicStart ${musicStart}; ${reel.seconds && reel.seconds > 0 ? `about ${beatsForReel} beats for the ${reel.seconds} s asked` : `about ${beatsFor18s} beats for 18 s`}${dropAtBeat !== undefined && dropAtBeat > 0 && dropAtBeat < beatsForReel ? `; the drop is beat ${dropAtBeat} of the reel: start the peak section there` : ''}${payoff ? `; the ${payoff.drop ? 'drop' : 'chorus'} comes in on reel beat ${payoff.beat}: the payoff part starts there` : ''}`,
-  };
 }
 
 /** Cells across all sheets (4 sheets of 20): every clip must be on them, so long lists get fewer moments per video. */
@@ -202,6 +112,14 @@ async function analyseClips(assets: MediaAsset[], read: (asset: MediaAsset) => P
   return { features: new Map(features), finished };
 }
 
+/** Photos measured three at a time into `into`; one that cannot be read is left out. */
+async function readPhotos(photos: MediaAsset[], read: (asset: MediaAsset) => Promise<ClipFeatures | null>, into: Map<string, ClipFeatures>): Promise<void> {
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(3, photos.length) }, async () => {
+    while (next < photos.length) { const a = photos[next++]!, f = await read(a).catch(() => null); if (f) into.set(a.id, f); }
+  }));
+}
+
 /** Shot tags being read while the agent plans, by project; the build waits for them instead of loading the model again. */
 const warmingTags = new Map<string, Promise<unknown>>();
 export const shotTagsWarming = (projectId: string): Promise<unknown> | undefined => warmingTags.get(projectId);
@@ -258,6 +176,9 @@ export const MAX_QUERY_CHARS = 120;
 /** reels_find_shots (directorSearchTool), passed in by the dispatcher so the two modules do not import each other. */
 export type FindShots = (args: Record<string, unknown>, ctx: AgentContext, deps: ReelsDeps) => Promise<unknown>;
 
+/** The song second the user asked the reel to start at. */
+const songFromOf = (args: Record<string, unknown>): number | undefined => (typeof args.songFrom === 'number' && Number.isFinite(args.songFrom) && args.songFrom >= 0 ? args.songFrom : undefined);
+
 export async function directorOptions(args: Record<string, unknown>, ctx: AgentContext, deps: ReelsDeps, search?: FindShots): Promise<unknown> {
   // RS-1273 (3): the same media and arguments as a finished stage 1 of this project: its result again, at once
   const timelineFps = await footageRateFor(ctx, deps);
@@ -265,16 +186,17 @@ export async function directorOptions(args: Record<string, unknown>, ctx: AgentC
   const key = optionsKey({ fps: timelineFps ?? ctx.getState().fps, media: (ctx.getDoc().assets ?? []).filter((a) => VISUAL.has(a.kind) || a.kind === 'audio'), args });
   // RS-1275: the user's rules from every reel, read fresh each run (a rule deleted in the Director box is gone) and never cached
   const taste = loadTaste(ctx, deps);
+  const songFromAsked = songFromOf(args) !== undefined;
   const hit = cachedOptions(id, key);
   if (hit) {
     const history = reelHistory(directorSession(id), ctx.getState().items as never), fit = fitAndJoins(hit.session.fit ?? [], hit.session.clips ?? [], hit.session.fps ?? 30, history);
-    updateDirectorSession(id, { ...hit.session, treatment: undefined, lastBuild: undefined, gate: undefined, history });
-    return { ...hit.result, ...(fit.length ? { footageFit: fit } : {}), ...tasteForStage1(await taste), timelineIsEmpty: ctx.getState().items.length === 0, cached: 'Stage 1 of this media, kept from earlier: nothing changed since.' };
+    updateDirectorSession(id, { ...hit.session, songFromAsked, treatment: undefined, lastBuild: undefined, gate: undefined, history });
+    return fitStage1({ ...hit.result, ...(fit.length ? { footageFit: fit } : {}), ...tasteForStage1(await taste), timelineIsEmpty: ctx.getState().items.length === 0, cached: 'Stage 1 of this media, kept from earlier: nothing changed since.' });
   }
   const result = await directorOptionsUncached(args, ctx, deps, timelineFps, search);
   if (cacheable(result)) rememberOptions(id, key, result, pickStage1(directorSession(id)));
   const rules = await taste;
-  return result && typeof result === 'object' && 'clips' in result ? { ...result, ...tasteForStage1(rules) } : result;
+  return result && typeof result === 'object' && 'clips' in result ? fitStage1({ ...result, ...tasteForStage1(rules) }) : result;
 }
 
 async function directorOptionsUncached(args: Record<string, unknown>, ctx: AgentContext, deps: ReelsDeps, timelineFps: number | undefined, search?: FindShots): Promise<unknown> {
@@ -299,6 +221,9 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   const before = directorSession(id);
   const known = new Map((before && before.fps === fps ? before.clips : []).flatMap((c) => (c.features?.assetId ? [[c.features.assetId, c.features] as const] : [])));
   const watch = analyseClips(candidates, (a) => (measure ?? deps.api.clipFeatures)(a, fps), 'Watching the clips', ctx, STAGE1_BUDGET.watchMs, known);
+  // photos: the server's measurements only, for the log (dark, soft, the same picture twice)
+  const photoReads = new Map<string, ClipFeatures>();
+  const photosWork = deps.api.clipMeasure ? readPhotos(candidates.filter((a) => a.kind === 'image'), (a) => deps.api.clipMeasure!(a, fps), photoReads) : Promise.resolve();
   let tags = new Map<string, ClipShotTags>();
   // the shot tags load the visual model and read every clip (about 10 s); the build waits for the same work
   const load = deps.shotTags?.(projectId(ctx));
@@ -318,10 +243,20 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   // RS-1251: imported files that are mostly speech may be the user's narration: they leave the songs
   const { importedSongs, narrations } = await narrationOptions(assets.filter((a) => a.kind === 'audio').slice(0, 4), deps);
   const songs = [...importedSongs, ...libraryMusic(ctx)];
-  const requestedStartSec = typeof args.songFrom === 'number' && Number.isFinite(args.songFrom) && args.songFrom >= 0 ? args.songFrom : undefined;
+  const requestedStartSec = songFromOf(args);
   // RS-1278: the reel the song's best parts are chosen for
   const reel: SongFor = { ...(typeof args.seconds === 'number' && args.seconds >= 3 && args.seconds <= 180 ? { seconds: args.seconds } : {}), ...(args.loop === true ? { loop: true } : {}) };
-  const beats = new Map(await Promise.all([...songs, ...narrations.map((n) => n.asset)].map(async (a) => [a.id, await tempo(a, deps, requestedStartSec, reel)] as const)));
+  // each song's grid is kept as read here: the build is planned on it (plannedGridApi)
+  const songGrids: Record<string, { src: string; grid: SongGrid }> = {};
+  const songDeps: ReelsDeps = { ...deps, api: { ...deps.api, musicGrid: async (a) => { const grid = songGrids[a.id]?.grid ?? await deps.api.musicGrid(a); if (grid) songGrids[a.id] = { src: a.src, grid }; return grid; } } };
+  const beats = new Map(await Promise.all([...songs, ...narrations.map((n) => n.asset)].map(async (a) => [a.id, await tempo(a, songDeps, requestedStartSec, reel)] as const)));
+  // the song model may still be reading the user's song: its grid is taken if it lands while the clips are watched, never
+  // waited for beyond that. One song only: the page has six connections to the server and the clips use most of them.
+  const mainSong = importedSongs[0], songStop = new AbortController();
+  const better: { grid?: SongGrid } = {};
+  if (mainSong && songGrids[mainSong.id] && !songGrids[mainSong.id]!.grid.structure) {
+    void deps.api.musicGrid(mainSong, { wait: true, signal: songStop.signal }).then((g) => { if (g?.structure) better.grid = g; }).catch(() => undefined);
+  }
   const voiceovers = await Promise.all(narrations.map((n) => n.describe(ctx, deps, fps, (beats.get(n.asset.id) as { bpm?: number } | undefined)?.bpm)));
   // stage 1: watch the footage, then log it and take the sheet cells at each clip's best moments
   const watched = await watch;
@@ -329,6 +264,7 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   const stillWatching = (seen: number, said: string) => {
     if (seen <= (watchedBefore.get(id) ?? -1)) return undefined;
     watchedBefore.set(id, seen);
+    songStop.abort();
     return { watching: said, next: 'Call reels_director_options again now with the same arguments: it continues where this stopped. Do not plan yet and do not tell the user anything is wrong.' };
   };
   if (!watched.finished) {
@@ -354,7 +290,12 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   watchedBefore.delete(id);
   updateDirectorSession(id, { pool: all.length > POOL_MAX ? pool.keep : undefined });
   const leftOut = leftOutText([...pool.left, ...all.slice(CANDIDATE_MAX).map((a) => ({ id: a.id, why: 'weaker' as const }))], all.length, (assetId) => all.find((a) => a.id === assetId)?.name ?? assetId);
-  await within(Promise.all([tagsWork, peopleWork, placesWork]), leftOf(STAGE1_BUDGET.tagsMs));
+  await within(Promise.all([tagsWork, peopleWork, placesWork, photosWork]), leftOf(STAGE1_BUDGET.tagsMs));
+  songStop.abort();
+  if (mainSong && better.grid) {
+    songGrids[mainSong.id] = { src: mainSong.src, grid: better.grid };
+    beats.set(mainSong.id, await tempo(mainSong, songDeps, requestedStartSec, reel));
+  }
   const found = people as PeopleOf | null;
   const shape = (a: MediaAsset) => (a.width && a.height ? (a.height > a.width ? 'portrait' : a.height < a.width ? 'landscape' : 'square') : undefined);
   const logClips: ShotLogClip[] = visual.map((a, i) => ({
@@ -364,6 +305,8 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
     ...(found?.byClip[a.id]?.length ? { who: clipPeopleText(found.byClip[a.id], found.people) } : {}),
     ...(found?.sideways?.[a.id] ? { sideways: found.sideways[a.id] } : {}),
   }));
+  const photoSaid = photoNotes(visual.flatMap((a, i) => { const f = photoReads.get(a.id); return f?.windows.length ? [{ n: i + 1, features: f }] : []; }));
+  for (const c of logClips) { const said = photoSaid.get(c.n); if (said) c.photo = said; }
   // RS-1240: the local clock time each video was filmed, from its metadata
   const filmed = filmedLabels(logClips.map((c) => c.features?.captureTimeMs), -new Date().getTimezoneOffset());
   logClips.forEach((c, i) => { if (filmed[i]) c.filmedAt = filmed[i]; });
@@ -390,10 +333,10 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   const brand = brandResult && !('error' in brandResult) ? brandResult : undefined;
   const lightOf = (assetId: string, from: number, to: number) => meanOf(features.get(assetId)?.lightCurve, from, to);
   const endings = groupEndings(groupMoments(found?.together, lightOf));
-  const faceAt = faceMoments(found?.together, lightOf, (assetId, from, to) => meanOf(features.get(assetId)?.motionCurve, from, to)).filter((m) => m.clip !== endings[0]?.clip);
+  const faceAt = faceMoments(found?.together, lightOf, (assetId, from, to) => { const c = features.get(assetId)?.motionCurve; return meanOf(c && { ...c, values: c.values.map(readableMotion) }, from, to); }).filter((m) => m.clip !== endings[0]?.clip);
   updateDirectorSession(projectId(ctx), {
-    brand, timelineFps, people: found ?? undefined, groups: found?.together ? { together: found.together, endings, faces: faceAt } : undefined, fit,
-    fps, clips: logClips, treatment: undefined, lastBuild: undefined, history, askFirst: args.askFirst === true, gate: undefined, reference: reference ? { assetId: refAsset!.id, profile: reference.profile } : undefined,
+    brand, timelineFps, songFromAsked: requestedStartSec !== undefined, people: found ?? undefined, groups: found?.together ? { together: found.together, endings, faces: faceAt } : undefined, fit,
+    fps, clips: logClips, songGrids, treatment: undefined, lastBuild: undefined, history, askFirst: args.askFirst === true, gate: undefined, reference: reference ? { assetId: refAsset!.id, profile: reference.profile } : undefined,
     ...(firstSong ? { song: { assetId: firstSong.id, ...(sug?.bpm ? { bpm: sug.bpm } : {}), ...(sug?.suggest ? { musicStart: sug.suggest.musicStart, beatsFor18s: sug.suggest.beatsFor18s, ...(sug.suggest.dropAtBeat !== undefined ? { dropAtBeat: sug.suggest.dropAtBeat } : {}), ...(sug.suggest.payoffAtBeat !== undefined ? { payoffAtBeat: sug.suggest.payoffAtBeat, ...(sug.suggest.reelSections ? { reelSections: sug.suggest.reelSections } : {}) } : {}), ...(sug.suggest.phrases?.fourBar?.length ? { phraseBeats: sug.suggest.phrases.fourBar.map((p) => p.reelBeat) } : {}) } : {}) } } : {}),
   });
   const song = (a: MediaAsset) => ({ assetId: a.id, name: a.name, seconds: secs(a.durationInFrames, assetFps), ...(beats.get(a.id) ?? {}) });
@@ -404,8 +347,10 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
   // the first pictures every rule accepts, settled here once; the looks are kept for the build
   const opening = deps.seenFromBehind ? await within(openingChoices(planClips(visual, directorSession(id), assetFps).clips, fps, async (n, atSec) => deps.seenFromBehind!(visual[n - 1]!, atSec)).catch(() => undefined), OPENING_LOOK_MS) : undefined;
   updateDirectorSession(id, { opening: opening ?? undefined });
-  const openers = openersText(openerMoments(logClips.map((c) => ({ n: c.n, seconds: c.seconds, kind: c.kind, features: c.features, someone: showsSomeone(c) })), fps));
+  const openers = openersText(openerMoments(logClips.map((c) => ({ n: c.n, seconds: c.seconds, kind: c.kind, features: c.features, ...(c.sideways ? { sideways: c.sideways } : {}), someone: showsSomeone(c) })), fps));
   const groups = endings.flatMap((g) => { const n = visual.findIndex((a) => a.id === g.clip) + 1; return n ? [`#${n}@${Math.round(g.start * 10) / 10} (${g.faces} faces, to ${Math.round(g.to * 10) / 10} s)`] : []; });
+  // a voice, a brand page, a reference or an approval card has only the sections path
+  const sectionsOnly = args.askFirst === true || !!reference || !!brandRaw || voiceovers.length > 0;
   const images = [...(sheets?.images ?? []), ...(reference?.image ? [{ ...reference.image, frame: sheets?.images.length ?? 0 }] : [])];
   return {
     ...(images.length ? { __images: images } : {}),
@@ -445,7 +390,7 @@ async function directorOptionsUncached(args: Record<string, unknown>, ctx: Agent
     ...(brandResult && 'error' in brandResult ? { brandError: `${brandResult.error}. Ask the user for the name, the one action (e.g. "Join on WhatsApp") and the handle, or build from their story.` } : {}),
     timelineIsEmpty: ctx.getState().items.length === 0,
     ...(rateNote ? { frameRate: `${rateNote} Tell the user in your report.` } : {}),
-    next: `${args.askFirst === true ? 'The user wants to approve the treatment before anything is built. ' : ''}Stage 2: write the treatment (two concepts, the tone, hero shots, the arc on the song with each part's purpose, the signature, the kit from the menu in the skill${reference ? ', and the styleGuide from the reference' : ''}) and call reels_director_treatment. Do not write the plan yet.`,
+    next: `${args.askFirst === true ? 'The user wants to approve the treatment before anything is built. ' : ''}${sectionsOnly ? '' : 'Follow the path you chose in the skill, only that one. Shot plan: hunt for the things in the sheets and check them with reels_find_objects, then reels_shots_build; no treatment. Sections path: '}${sectionsOnly ? 'Stage 2: write' : 'write'} the treatment (two concepts, the tone, hero shots, the arc on the song with each part's purpose, the signature, the kit from the menu in the skill${reference ? ', and the styleGuide from the reference' : ''}) and call reels_director_treatment, before any plan.`,
   };
 }
 

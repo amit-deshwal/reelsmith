@@ -47,6 +47,24 @@ assert.equal(await warmupFps({ assets, fps: 30, timelineHasItems: false }), 30, 
   assert.ok(calls.includes('e@60'));
 }
 
+// the songs' grids too (that starts the song model): once each, not one still uploading, with or without clips
+{
+  const read: string[] = [], measured: string[] = [];
+  const song = (id: string, src = `/media/uploads/${id}.mp3`) => ({ id, name: `${id}.mp3`, kind: 'audio', src, durationInFrames: 900 } as MediaAsset);
+  const deps = {
+    clipFeatures: async () => undefined, clipMeasure: async (a: MediaAsset) => { measured.push(a.id); },
+    songGrid: async (a: MediaAsset) => { read.push(a.id); if (a.id === 'bad') throw new Error('no beat'); },
+  };
+  const input = { projectId: 'songs', assets: [song('bad'), song('late', 'blob:http://x/2'), song('tune')], fps: 30, timelineHasItems: true };
+  await warmDirectorAnalysis(input, deps);
+  await warmDirectorAnalysis(input, deps);
+  assert.deepEqual(read, ['bad', 'tune']);
+  await warmDirectorAnalysis({ ...input, assets: [...input.assets, song('second'), video('z'), assets[4]!] }, deps);
+  assert.deepEqual(read, ['bad', 'tune', 'second']);
+  // photos are measured on the server, no faces
+  assert.deepEqual(measured, ['p']);
+}
+
 // nothing to watch, or no project: nothing happens and nothing throws
 await warmDirectorAnalysis({ projectId: 'proj', assets: [assets[5]!], fps: 30, timelineHasItems: false }, { clipFeatures: async () => { throw new Error('never'); } });
 await warmDirectorAnalysis({ projectId: '', assets, fps: 30, timelineHasItems: false }, { clipFeatures: async () => { throw new Error('never'); } });

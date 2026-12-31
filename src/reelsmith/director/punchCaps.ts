@@ -73,7 +73,7 @@ export const PUNCH_CAPS_CODE = graphicComponent('PunchCaps', String.raw`
       const q = clamp(since / 0.2, 0, 1);
       const scale = since < 0 ? 0 : 1 + 0.35 * (1 - backOut(q));
       const style = {
-        fontFamily: 'Anton', fontWeight: 400, fontSize: fs, color: word.hi ? onAccent : color, letterSpacing: (fs * 0.01).toFixed(2) + 'px',
+        fontFamily: P.fontFamily || 'Anton', fontWeight: /[\u0900-\u097F]/.test(word.w) ? 800 : 400, fontSize: fs, color: word.hi ? onAccent : color, letterSpacing: (fs * 0.01).toFixed(2) + 'px',
         display: 'inline-block', transform: 'scale(' + scale.toFixed(3) + ')', opacity: since < 0 ? 0 : smooth(since / 0.08),
         textShadow: word.hi ? 'none' : '0 ' + (fs * 0.04).toFixed(1) + 'px ' + (fs * 0.12).toFixed(1) + 'px rgba(0,0,0,0.75)',
       };

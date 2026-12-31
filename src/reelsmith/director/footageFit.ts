@@ -5,7 +5,7 @@
 // the shot log which shots the riskier features would work on, so it kept to the safe ones. Measured, never guessed:
 // a line is left out when no shot qualifies.
 import type { ShotLogClip } from './shotLog';
-import type { WindowFeatures } from '../assembler/scoring';
+import { focusOf, isSoft, type WindowFeatures } from '../assembler/scoring';
 import type { ClipPerson } from '../../../shared/reelsmith/facePeople';
 
 export interface FitInput {
@@ -24,7 +24,7 @@ export interface FitLine { fits: string; features: readonly string[]; refs: stri
 const MAX_REFS = 3;
 export const tag = (c: ShotLogClip, t: string) => ((c.tags?.scores as Record<string, number> | undefined)?.[t] ?? 0);
 const at = (c: ShotLogClip, w: WindowFeatures, fps: number) => `#${c.n}@${Math.round((w.startFrame / fps) * 10) / 10}`;
-export const lit = (w: WindowFeatures) => w.exposure >= 0.35 && w.sharpness >= 0.3 && !w.text;
+export const lit = (w: WindowFeatures) => w.exposure >= 0.35 && !isSoft(w) && !w.text;
 
 /** Each clip's best window that passes `ok`, ranked by `score`, as "#n@s" refs (one per clip). */
 function pick(clips: readonly ShotLogClip[], fps: number, ok: (c: ShotLogClip, w: WindowFeatures) => boolean, score: (c: ShotLogClip, w: WindowFeatures) => number): string[] {
@@ -65,11 +65,11 @@ export function footageFit(input: FitInput, fps: number): FitLine[] {
   // one person, big and steady: the person effects, in-picture text, freeze-intro
   add('one person big in frame, steady', ['freeze-intro', 'subject-pop', 'behind-you', 'follow-tag', 'textBehind'],
     pick(clips, fps, (c, w) => lit(w) && w.motion < 0.45 && (input.peopleByN ? !!alone(input.peopleByN.get(c.n), sec(w)) : (w.face ?? 0) >= 0.03),
-      (c, w) => w.sharpness + (input.peopleByN ? alone(input.peopleByN.get(c.n), sec(w))!.size : (w.face ?? 0) * 4) - w.motion * 0.5));
+      (c, w) => focusOf(w) + (input.peopleByN ? alone(input.peopleByN.get(c.n), sec(w))!.size : (w.face ?? 0) * 4) - w.motion * 0.5));
   // an open view with nobody in front: titles in the picture, parallax
   add('open view, nobody in front', ['landscape-title', 'photo-parallax', 'cinematic-title'],
     pick(clips, fps, (c, w) => lit(w) && (tag(c, 'scenery') + tag(c, 'water') + tag(c, 'sunrise')) >= 0.3 && (w.face ?? 0) < 0.005 && !(input.peopleByN?.get(c.n)?.some((p) => p.size >= 0.12)),
-      (c, w) => tag(c, 'scenery') + tag(c, 'water') + tag(c, 'sunrise') + w.sharpness * 0.5));
+      (c, w) => tag(c, 'scenery') + tag(c, 'water') + tag(c, 'sunrise') + focusOf(w) * 0.5));
   // the phone's white sky: the fix nobody reached for
   add('washed-out white sky', ['sky-recover'],
     pick(clips, fps, (c, w) => (tag(c, 'scenery') + tag(c, 'water') + tag(c, 'city') + tag(c, 'sunrise')) >= 0.2 && tag(c, 'night') < 0.2 && washedSky(w), (c, w) => (w.color?.luma ?? 0) + tag(c, 'scenery')));
@@ -78,11 +78,11 @@ export function footageFit(input: FitInput, fps: number): FitLine[] {
     pick(videos, fps, (_c, w) => w.speech && lit(w) && (w.face ?? 0) >= 0.01 && (w.endFrame - w.startFrame) / fps >= 1.5, (_c, w) => (w.face ?? 0) * 10 + (w.level ?? -40) / 40));
   // the biggest movements: a jump, a run, a dive
   add('a big movement', ['velocity', 'speed-ramp', 'rewind'],
-    pick(videos, fps, (c, w) => lit(w) && w.motion >= 0.55 && (tag(c, 'action') + tag(c, 'dancing') + tag(c, 'falling') + tag(c, 'celebrating') + tag(c, 'workout')) >= 0.15, (_c, w) => w.motion + w.sharpness * 0.3));
+    pick(videos, fps, (c, w) => lit(w) && w.motion >= 0.55 && (tag(c, 'action') + tag(c, 'dancing') + tag(c, 'falling') + tag(c, 'celebrating') + tag(c, 'workout')) >= 0.15, (_c, w) => w.motion + focusOf(w) * 0.3));
   // night lights that read
   add('night lights', ['neon', 'edge-glow', 'glitch'],
     // a dark picture: a hazy sunrise also scores 'night' (the Ghoradeshwar dawn views were offered neon and glitch)
-    pick(videos, fps, (c, w) => tag(c, 'night') >= 0.25 && tag(c, 'night') > tag(c, 'sunrise') && (w.color?.luma ?? 0) < 0.3 && w.exposure >= 0.2 && w.sharpness >= 0.25, (c, w) => tag(c, 'night') + w.exposure));
+    pick(videos, fps, (c, w) => tag(c, 'night') >= 0.25 && tag(c, 'night') > tag(c, 'sunrise') && (w.color?.luma ?? 0) < 0.3 && w.exposure >= 0.2 && !isSoft(w), (c, w) => tag(c, 'night') + w.exposure));
   // the same person across clips
   if (input.peopleByN) {
     const where = new Map<string, number[]>();

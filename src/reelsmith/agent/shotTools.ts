@@ -4,12 +4,14 @@ import type { AgentContext } from '../../agent/context';
 import type { AtomicAction } from '../../editor/reducerActions';
 import type { MediaAsset } from '../../editor/types';
 import { BLACK, parseShotPlan, type ShotPlan } from '../../../shared/reelsmith/shotPlan';
-import { directorSession, updateDirectorSession } from '../director/directorSession';
+import { directorSession, updateDirectorSession, plannedGridApi } from '../director/directorSession';
 import { guessedShotPlaces } from '../director/guessedPlace';
 import { songReportLine } from '../exportMusic';
-import { findPeople } from '../peopleFinder';
+import { findPeople, lookAtShot } from '../director/pageLooks';
 import { lintReel } from '../reelLint';
 import { buildShots, type ShotBuild } from '../shots/buildShots';
+import { framePicks } from '../shots/framePicks';
+import { copyNotes } from '../shots/wordNotes';
 import { libraryMusic } from './directorOptions';
 import { frameSheets } from './directorRepairTools';
 import { applyTimelineFps, directorVisuals, resolveClipRef } from './directorTools';
@@ -42,7 +44,7 @@ export async function findObjectsTool(args: Record<string, unknown>, ctx: AgentC
       const best = seen[i]!.filter((s) => s.phrase === p);
       return best[0] && best[0].score >= 0.3 ? { thing: p, sure: Math.round(best[0].score * 100) / 100, ...words(best[0].box), ...(best[1] && best[1].score >= 0.3 ? { another: words(best[1].box) } : {}) } : { thing: p, notFound: true };
     }) })),
-    note: 'A match zoom wants two things of like shape, both clear of the edges, each over 4% of the picture. A shot inside a thing wants a flat face (sign, screen, mirror, window) over 1%. A pop-in wants one whole thing, 10-70%. Pass a box when `another` could be meant.',
+    note: 'A match zoom wants two things of like shape, both clear of the edges, each about 10% of the picture or more (smaller ones go soft when the zoom fills the frame with them). A shot inside a thing wants a flat face (sign, screen, mirror, window) over 1%. A pop-in wants one whole thing, 10-70%. Pass a box when `another` could be meant.',
   };
 }
 
@@ -78,22 +80,26 @@ export async function shotsBuildTool(args: Record<string, unknown>, ctx: AgentCo
   // first: the clips' lengths are counted in the timeline's frames (read before a switch to 60 fps, every clip looked half as long)
   applyTimelineFps(ctx, session?.timelineFps);
   const assets = [...(ctx.getDoc().assets ?? [])];
-  let added: MediaAsset | undefined;
+  let added: MediaAsset | undefined, songFallback: number | undefined;
   if (plan.music) {
     const want = plan.music.toLowerCase();
     const song = [...assets.filter((a) => a.kind === 'audio'), ...libraryMusic(ctx)].find((a) => a.id.toLowerCase() === want || a.name.toLowerCase() === want);
     if (!song) return { error: `unknown music ${JSON.stringify(plan.music)}; use a song assetId from reels_director_options` };
     if (!assets.some((a) => a.id === song.id)) { assets.push(song); added = song; }
     plan.music = song.id;
-    if (plan.musicStart === undefined && session?.song?.assetId === song.id && typeof session.song.musicStart === 'number') plan.musicStart = session.song.musicStart;
+    if ((plan.musicStart === undefined || plan.musicStart === 'drop') && session?.song?.assetId === song.id && typeof session.song.musicStart === 'number') {
+      // with a drop the song is started so its lift falls there; stage 1's own suggestion is only for when it finds none
+      if (plan.musicStart === undefined && (session.songFromAsked || !plan.shots.some((s) => s.part === 'drop'))) plan.musicStart = session.song.musicStart;
+      else songFallback = session.song.musicStart;
+    }
   }
   const things = plan.shots.some((s) => s.text?.behind || (s.join && !['cut', 'card', 'whip'].includes(s.join.type)) || s.accents?.some((a) => a.on || a.around)) || plan.words?.some((w) => w.behind) || plan.layers?.some((l) => l.thing);
   if (things && !deps.api.trackObjects) return { error: NO_MODEL };
   const fps = ctx.getState().fps;
-  const key = JSON.stringify([id, fps, plan]);
+  const key = JSON.stringify([id, fps, plan, songFallback]);
   let job = running.get(key);
   if (!job) {
-    job = buildShots(deps.api, deps.api.trackObjects ?? (async (r) => r.map(() => ({ error: NO_MODEL }))), { plan, assets, fps, onProgress: ctx.onToolProgress, findPeople, ...(session?.groups ? { groups: session.groups } : {}) })
+    job = buildShots(plannedGridApi(deps.api, session), deps.api.trackObjects ?? (async (r) => r.map(() => ({ error: NO_MODEL }))), { plan, assets, fps, onProgress: ctx.onToolProgress, findPeople, look: lookAtShot, ...(songFallback !== undefined ? { songFallback } : {}), ...(session?.groups ? { groups: session.groups } : {}), ...(session?.people?.sideways ? { sideways: session.people.sideways } : {}), ...(session?.opening?.refs.length ? { openers: session.opening.refs.flatMap((ref) => resolveClipRef(ref, visual) ?? []) } : {}) })
       .catch((e: unknown) => ({ error: e instanceof Error ? e.message : String(e) }));
     running.set(key, job);
   }
@@ -102,28 +108,20 @@ export async function shotsBuildTool(args: Record<string, unknown>, ctx: AgentCo
   if (built === 'late') return { building: 'still following the things the joins hang on', next: 'Call reels_shots_build again at once with exactly the same plan.' };
   running.delete(key);
   if ('error' in built) return built;
+  // for whoever works on the build's speed
+  console.info('reels_shots_build ms', JSON.stringify(built.report.ms));
   commit(ctx, [...(added ? [{ type: 'addAsset', asset: added } as AtomicAction] : []), ...built.action.actions], built.action.label ?? 'Director: build reel');
   // the reel the older tools would fix is gone from the timeline
   if (session?.lastBuild) updateDirectorSession(id, { lastBuild: undefined });
   const { shots, joins, seconds } = built.report;
-  // three frames through every join, one of each plain shot
-  const picks = shots.flatMap((s) => {
-    const f = (sec: number) => Math.min(built.report.totalFrames - 1, Math.max(0, Math.round(sec * fps)));
-    const j = joins.find((x) => x.shot === s.shot);
-    const mid = { frame: f(s.from + (s.to - s.from) * 0.55), label: `shot ${s.shot}` };
-    if (!j) return [mid];
-    const before = j.type === 'pop-in' || j.type === 'into' || j.type === 'match-zoom';
-    return [{ frame: before ? f(s.from) - 2 : f(s.from) + 3, label: `shot ${s.shot} ${j.type}` }, { frame: before ? f(s.from) + 1 : f(s.from + (s.to - s.from) * 0.3), label: `shot ${s.shot} ${j.type}` }, mid];
-  });
-  // and every line and layer once all of it is there
-  const over = built.report.over.map((o) => ({ frame: Math.min(built.report.totalFrames - 1, Math.max(0, Math.round((o.from + (o.to - o.from) * 0.8) * fps))), label: o.what }));
-  const near = Math.round(0.2 * fps), all = [...over, ...picks.filter((p) => !over.some((o) => Math.abs(o.frame - p.frame) < near))].slice(0, 40).sort((a, b) => a.frame - b.frame);
+  const all = framePicks({ fps, totalFrames: built.report.totalFrames, shots, burst: built.report.burst, joins, over: built.report.over });
   const looked = await frameSheets(all, fps, ctx);
-  const lint = lintReel(ctx.getState());
+  const lint = lintReel(ctx.getState()), { drop, musicStartSec } = built.report, notes = [...built.messages.slice(0, 13), ...copyNotes(plan, story)].slice(0, 16);
   return {
     ...(looked.images.length ? { __images: looked.images } : {}),
     ok: true, seconds: Math.round(seconds * 10) / 10, shots: shots.length, joins: joins.map((j) => `shot ${j.shot}: ${j.type}${j.asked ? ` (${j.asked})` : ''}`),
-    notes: built.messages.slice(0, 16).map((m) => visual.reduce((t, a, i) => t.replaceAll(a.id, `#${i + 1}`), m)), frames: looked.sheets, ...(looked.error ? { framesError: looked.error } : {}),
+    ...(plan.music ? { song: { startsAtSec: Math.round(musicStartSec * 100) / 100, ...(drop ? { dropAtReelSec: Math.round(drop.reelSec * 10) / 10, dropAtSongSec: Math.round(drop.songSec * 10) / 10, risesAtDrop: drop.rises } : {}) } } : {}),
+    notes: notes.map((m) => visual.reduce((t, a, i) => t.replaceAll(a.id, `#${i + 1}`), m)), frames: looked.sheets, ...(looked.error ? { framesError: looked.error } : {}),
     lint: { errors: lint.errors, issues: lint.issues.slice(0, 6).map((x) => x.message) },
     next: 'Look at each join: is the right thing cut out, do the two things meet? At each line and layer: can the words be read, is a face covered? Follow the notes. Fix what fails by sending the whole plan again (two more rounds at most). When nothing is wrong, call review_edit_session if you opened an edit session (nothing reaches the timeline until it returns applied), then report in at most three short lines.' + songReportLine(ctx.getState()),
   };

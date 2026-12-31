@@ -60,7 +60,7 @@ console.log('planMoments.verify: ok');
 
 // run 5: a held shot heard for its laughter keeps its moment though the picture hardly moves; unheard, it is moved as before
 {
-  const curve = { hz: 4, values: Array.from({ length: 40 }, (_, i) => (i < 20 ? 0.6 : 0.01)) };
+  const curve = { hz: 4, values: Array.from({ length: 40 }, (_, i) => (i < 20 ? 0.4 : 0.01)) };
   const still = { ...clip(4, day), features: { ...(clip(4, day).features as object), motionCurve: curve, sounds: [{ tag: 'laughter', from: 5, to: 9, peak: 0.9 }] } as never };
   const cast = (extra: object) => { const p = reel('#6@0'); p.sections[2] = { move: 'hold', beats: 8, clips: ['#4@5.5'], ...extra }; validatePlan({ plan: p, bpm: 120, clips: clips.map((c) => (c.n === 4 ? still : c)), clipNumber, fps, repaired: [] } as never); return p.sections[2].clips[0]; };
   assert.equal(cast({ naturalSound: 'under' }), '#4@5.5');

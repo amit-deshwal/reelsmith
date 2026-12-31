@@ -4,6 +4,7 @@
 // neither until 2026-12-22, so every big line of three reels sat where it was built, on whoever was there.
 // The boxes follow what the components draw; they were measured in headless Chrome on 9:16, 16:9, 4:5 and 1:1.
 import { textBox } from '../safeZone';
+import { isWords, shiftWords } from '../shots/wordBox';
 import { BAND_STYLE_ID } from './bandText';
 import { PUNCH_CAPS_CODE, punchBox, punchSmaller } from './punchCaps';
 import { TEXT_GRAPHIC_CODE } from './textGraphic';
@@ -145,7 +146,9 @@ function builtBox(item: Item, canvas: Canvas): LineBox | null {
 }
 
 /** The item at another height (canvas fraction of its centre), its letters `k` times the size. */
-function movedTo(item: Item, centre: number, k = 1): Item {
+function movedTo(item: Item, centre: number, k = 1, was?: number): Item {
+  // a shot plan's words are placed by their keyframes
+  if (isWords(item) && was !== undefined) return shiftWords(item, centre - was, k);
   const props = k === 1 ? item.props : { ...item.props, fontSize: Math.round(Number(item.props?.fontSize ?? 96) * k) };
   return (item.kind === 'text'
     ? { ...item, props, transform: { ...(item.transform as object | undefined), y: (centre - 0.5) * 100 } }
@@ -171,17 +174,20 @@ function asBlock({ adds, items }: Group, canvas: Canvas, k = 1): Block | null {
   const props = propsOf(items[0]!);
   const parts = adds.map((a, i) => ({ from: a.startFrame ?? 0, to: (a.startFrame ?? 0) + a.item.durationInFrames, x0: all[i]!.x0, x1: all[i]!.x1 }));
   return {
-    adds, ...(inTurn(adds) ? { parts } : {}), x0: Math.min(...all.map((b) => b.x0)), x1: Math.max(...all.map((b) => b.x1)), centre: mid, half: ((bottom - top) / 2) * k,
+    // the parts of a shot plan's words build one line, which moves whole
+    adds, ...(inTurn(adds) && !isWords(items[0]!) ? { parts } : {}), x0: Math.min(...all.map((b) => b.x0)), x1: Math.max(...all.map((b) => b.x1)), centre: mid, half: ((bottom - top) / 2) * k,
     from: Math.min(...adds.map((a) => a.startFrame ?? 0)), to: Math.max(...adds.map((a) => (a.startFrame ?? 0) + a.item.durationInFrames)),
     label: String((items.length > 1 ? props.rsLineText : undefined) ?? props.text ?? '').replace(/\s+/g, ' ').slice(0, 30),
     pinned: items.some((i) => !!propsOf(i).rsFixedPosition), ...(props.rsTextStyle === BAND_STYLE_ID ? { fixed: true } : {}),
-    place: (c) => adds.forEach((a, i) => { a.item = movedTo(items[i]!, c + (all[i]!.centre - mid) * k, k); }),
+    place: (c) => adds.forEach((a, i) => { a.item = movedTo(items[i]!, c + (all[i]!.centre - mid) * k, k, all[i]!.centre); }),
   };
 }
 
 /** The line set smaller, on one line, or wrapped again: the ways it can fit a narrower gap between faces. */
 export function variants(b: Block, canvas: Canvas): Block[] {
   if (b.card || b.fixed) return [];
+  // a shot plan's small captions are as small as a phone can show
+  if (b.adds.some((a) => isWords(a.item) && (Number(a.item.props?.fontSize) * 0.8 * canvas.width) / (a.item.width || canvas.width) < 0.03 * canvas.height)) return [];
   if (b.adds.length > 1) return [asBlock({ adds: b.adds, items: b.adds.map((a) => a.item) }, canvas, 0.8)].filter((x): x is Block => !!x);
   const item = b.adds[0]!.item;
   const props = propsOf(item);

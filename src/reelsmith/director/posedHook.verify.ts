@@ -6,7 +6,7 @@ const tags = (scores: Record<string, number>): any => ({ scores, top: 'x', confi
 assert.ok(doingScore({ kind: 'video', tags: tags({ workout: 0.95 }) }) > 0.9);
 assert.equal(doingScore({ kind: 'image', tags: tags({ workout: 0.7 }) }), 0, 'a group photo the model calls a workout');
 assert.equal(doingScore({ kind: 'video' }), 0);
-const curve = { hz: 4, values: Array.from({ length: 40 }, (_, i) => (i >= 20 && i < 26 ? 0.6 : 0.05)) };
+const curve = { hz: 4, values: Array.from({ length: 40 }, (_, i) => (i >= 20 && i < 26 ? 0.4 : 0.05)) };
 const clips: PosedClip[] = [
   { n: 1, kind: 'image', someone: true, seconds: 5, doing: 0 },
   { n: 6, kind: 'image', someone: false, seconds: 5, doing: 0 },

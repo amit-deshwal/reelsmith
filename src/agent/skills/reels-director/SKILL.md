@@ -1,20 +1,20 @@
 ---
 name: reels-director
 description: |
-  Direct a reel from the user's story, media and song (director mode) as a four-stage pipeline: watch the footage (reels_director_options), write a treatment (reels_director_treatment), plan and build (reels_director_build, whose first build brings the critique), then repair the largest defects section by section (reels_director_fix). Also for later changes to a reel the director built (reels_director_fix). Use for any new reel the user describes ("make a reel of my trek", "here are my clips and song, the story is…") unless they name a recipe.
+  Direct a reel from the user's story, media and song (director mode), by a shot plan (reels_shots_build: trips, friends, any fast or "crazy" edit) or as a four-stage pipeline: watch the footage (reels_director_options), write a treatment (reels_director_treatment), plan and build (reels_director_build, whose first build brings the critique), then repair the largest defects section by section (reels_director_fix). Also for later changes to a reel the director built (reels_director_fix). Use for any new reel the user describes ("make a reel of my trek", "here are my clips and song, the story is…") unless they name a recipe.
 ---
 
 # Reels director
 
 The user brings three things: **a story** (a line or a few sentences), **their media** and **a song**. You are the director: you decide what the reel is, its structure, its effects, its clips and its words. They want the best cut possible, one that looks paid-for and fits their story, not a template. Think once per stage, then act; the tools do the arithmetic and checks.
 
+**Choose the path first.**
+- **The shot plan** (the default for trips, friends, nights out, cars, sport, and any "crazy", "sick", "viral" or fast edit): shots that turn into each other. Load `references/shots.md` and follow it: stage 1, `reels_find_objects`, `reels_shots_build`. Load no catalogue and write no treatment. Of this file only "Before stage 1", "Stage 1", "Finish" and the rule never to invent facts apply to it.
+- **The sections path** (treatment, build, critique, fix; the rest of this file): voiceovers, lyrics, promos, timed shot lists, a reference reel to match, and calm or emotional stories, where the words and the held moments carry the reel.
+
 **On the sections path, load the menu while stage 1 runs**, in the same message as the `reels_director_options` call, as three calls (one result each stays readable): `load_skill(name="reels-director", files=["references/catalogue.md"])` (moves, text styles, graphics; add `"references/promo.md"` for a promo reel), `load_skill(name="reels-director", files=["references/catalogue-fx.md"])` (effects, transitions, looks) and `load_skill(name="reels-director", files=["references/treatment.md", "references/playbook.md"])` (how to shape the treatment; what this kind of reel lives on, and how to use what you know). `references/examples.md` has a worked treatment and plan.
 
-**Choose the path first.**
-- **The shot plan** (the default for trips, friends, nights out, cars, sport, and any "crazy", "sick", "viral" or fast edit): shots that turn into each other. Load `references/shots.md` and follow it: stage 1, `reels_find_objects`, `reels_shots_build`. The taste rules at the end about few effects and one transition family do not apply to it, and the catalogues are not needed.
-- **The sections below** (treatment, build, critique, fix): voiceovers, lyrics, promos, timed shot lists, a reference reel to match, and calm or emotional stories, where the words and the held moments carry the reel.
-
-Work the sections path in four stages, each with its own tool. Never skip a stage on a new reel.
+Work the sections path in four stages, each with its own tool. Never skip a stage of it on a new reel.
 
 ## Before stage 1
 
@@ -91,7 +91,7 @@ Then name the **three largest defects**, worst first, each `{ section, at, evide
 
 ## Changing a built reel
 
-For any change to a reel you built ("slower ending", "more royal", "this looks basic", another shape), load `references/changes.md` first.
+For any change to a reel you built ("slower ending", "more royal", "this looks basic", another shape), load `references/changes.md` first (it covers both paths).
 
 ## Taste (what makes it look paid-for, not cheap)
 

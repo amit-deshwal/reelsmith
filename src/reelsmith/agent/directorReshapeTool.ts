@@ -9,10 +9,13 @@ import { framesAllowed } from '../framePrivacy';
 import { restoreDirectorSession } from '../director/directorSession';
 import { runBuild } from './directorTools';
 import { projectId, type ReelsDeps } from './reelsTools';
+import { shotReelAnswer } from './shotReel';
 
 export async function directorReshape(args: Record<string, unknown>, ctx: AgentContext, deps: ReelsDeps): Promise<unknown> {
   const ratio = String(args.ratio ?? '') as RatioId;
   if (!RATIO_IDS.includes(ratio)) return { error: `ratio must be one of ${RATIO_IDS.join(', ')}` };
+  const shotReel = shotReelAnswer(ctx, 'reshape');
+  if (shotReel) return shotReel;
   const id = projectId(ctx);
   const session = restoreDirectorSession(id, ctx.getState().items as never);
   const built = session?.lastBuild;

@@ -11,6 +11,7 @@
 // The sticker graphic's stickers are moved too, each to the nearest clear spot (stickerSpots.ts).
 import type { AtomicAction } from '../../editor/reducerActions';
 import { safeRect } from '../safeZone';
+import { isWords } from '../shots/wordBox';
 import type { PeopleFinder } from './aimMarkers';
 import { headOf } from './aimMarkers';
 import { blocksOf, variants, wordByWord, type Block } from './lineBlocks';
@@ -154,7 +155,7 @@ export async function clearCaptionsOfPeople(actions: AtomicAction[], assets: rea
     if (fit) {
       fit.b.place(fit.c);
       moved += 1;
-      if (box.pinned && !still && (box.card || box.adds.length === 1)) notes.push(`${what} at ${when} was placed on a head; it moved to y ${fit.c.toFixed(2)}${fit.b === box ? '' : ' and was set smaller'}`);
+      if (box.pinned && !still && (box.card || box.adds.length === 1 || isWords(box.adds[0]!.item))) notes.push(`${what} at ${when} was placed on a head; it moved to y ${fit.c.toFixed(2)}${fit.b === box ? '' : ' and was set smaller'}`);
     }
     if (still) stuck.push(`${what} at ${when} covers a head and no height in the safe area is clear of everyone: ${box.card ? 'put it on a shot with room above or below the people, or on a black section' : 'shorten it or make it smaller (size), or put it on a shot with room above or below the people'}`);
   }

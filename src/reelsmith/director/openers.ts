@@ -6,7 +6,7 @@
 import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
 import { soundWord, type SoundMoment, type SoundTag } from '../../../shared/reelsmith/clipSounds';
 import { AFTER, BEFORE, LOOK_HZ, REACTIONS as REACTS, type FaceLook } from '../../../shared/reelsmith/reactionFaces';
-import type { ClipFeatures } from '../assembler/scoring';
+import { isSoft, type ClipFeatures } from '../assembler/scoring';
 import { FEW_BLACK, blackShare } from '../assembler/litStretch';
 import { sidewaysShare } from '../assembler/uprightStretch';
 import { atOf } from './planMoments';
@@ -19,7 +19,6 @@ export interface Opener { n: number; at: number; tag: SoundTag; score: number; /
 const SHOT_SEC = 0.6;
 /** A face this much of the frame can be read at a glance (the pool's laughing heads, seen from across it, cannot). */
 const FACE = 0.008;
-const SHARP = 0.3;
 /** Mean brightness an opener needs: a laugh in the club (0.15-0.2) is a dark blur on a phone, the promenade reads 0.7. */
 const BRIGHT = 0.3;
 /** The same in a close look (RS-1314), as a share of the frame's height. */
@@ -70,7 +69,7 @@ export function openerMoments(clips: readonly OpenerClip[], fps: number): Opener
         const seen = looks && facesFrom(looks, at);
         if (looks && (!seen || seen[0]!.h < CLOSE)) continue;
         const face = Math.max(0, ...over.map((w) => w.face ?? 0));
-        if (!over.length || (!looks && measured && face < FACE) || over.some((w) => w.text || w.sharpness < SHARP)) continue;
+        if (!over.length || (!looks && measured && face < FACE) || over.some((w) => w.text || isSoft(w))) continue;
         if ((blackShare(f.lightCurve, at, at + SHOT_SEC) ?? 0) > FEW_BLACK) continue;
         if ((f.shotBoundariesFrame ?? []).some((b) => b > at * fps && b < (at + SHOT_SEC) * fps)) continue;
         const lumas = over.flatMap((w) => (w.color ? [w.color.luma] : []));

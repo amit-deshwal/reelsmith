@@ -145,6 +145,14 @@ console.log('catalogText: ok');
   assert.equal(storySite('see https://www.chaipoint.in/menu today'), 'https://www.chaipoint.in/menu');
   assert.equal(storySite('bro lied to me. 2 days of adventure'), undefined);
   assert.equal(storySite('used IMG_0307.MOV and clip.mp4'), undefined);
+  // a missing space after a full stop is no site; the short endings still are, where an address would be
+  for (const no of ['so much fun.In the evening we danced', 'so much fun.in the evening', 'chill trip.me and my friends', 'best life.Fit guys']) assert.equal(storySite(no), undefined, no);
+  for (const [yes, site] of [['promo for brand.in', 'brand.in'], ['a reel for brand.co, book now', 'brand.co'], ['our cafe brand.in opens today', 'brand.in'], ['so much fun.In the evening, see www.brand.in now', 'www.brand.in'], ['brand.in/menu is new', 'brand.in/menu'], ['join punetrekkers.org and climb', 'punetrekkers.org']] as const) assert.equal(storySite(yes), site, yes);
+  // one path's orders only
+  const trip = directorPrompt('so much fun.In the evening we danced', '9:16', 1), promo = directorPrompt('promo for punetrekkers.org', '9:16', 1);
+  assert.match(trip, /reels_shots_build/); assert.match(trip, /calm or emotional .*lyrics, its sections path/);
+  assert.doesNotMatch(trip, /four stages|reels_director_treatment/);
+  assert.match(promo, /four stages.*reels_director_treatment/); assert.doesNotMatch(promo, /reels_shots_build/);
   assert.match(directorPrompt('promo for punetrekkers.org', '9:16', 1), /pass it as brandUrl/);
   assert.doesNotMatch(directorPrompt('bro lied to me', '9:16', 1), /brandUrl/);
   console.log('directorPrompt site: ok');

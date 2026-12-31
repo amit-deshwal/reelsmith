@@ -28,6 +28,8 @@ assert.deepEqual(openerMoments([clip(4, [laugh(4)], { light: Array(150).fill(0.1
 }
 // the lit part of the laugh is the one named
 assert.ok(openerMoments([clip(4, [{ tag: 'laughter', from: 2, to: 6, peak: 0.8 }], { light: Array.from({ length: 150 }, (_, i) => (i < 60 ? 0.03 : 0.3)) })], fps)[0]!.at >= 4);
+// not the seconds filmed with the phone turned
+assert.deepEqual(openerMoments([{ ...loud, sideways: [[3, 8]] }], fps), []);
 assert.equal(openersText([]), undefined);
 assert.match(openersText(openerMoments([loud], fps))!, /^#2@[\d.]+ \(laughter\)$/);
 

@@ -2,6 +2,7 @@ import { effectivePreset } from '../captions/renderStyles';
 import type { CaptionsData } from '../captions/types';
 import { captionTrackEntries, type TimelineItem, type TimelineState } from '../editor/types';
 import { ensureFont } from './googleFonts';
+import { DEVANAGARI_FONT, hasDevanagari } from '../reelsmith/scriptFonts';
 
 const FONT_PROP_KEYS = new Set([
   'fontFamily', 'fontfamily', 'font_family', 'font', 'headingFont', 'bodyFont', 'titleFont',
@@ -36,6 +37,8 @@ function scanCodeForFonts(code: string | undefined, into: Set<string>): void {
 }
 
 function fontsFromItem(item: TimelineItem, into: Set<string>): void {
+  // Reelsmith: words drawn into a clip's picture (gl/textLayer.ts) are on the clip, not on a text item
+  if (typeof item.props?.rsFxText === 'string' && hasDevanagari(item.props.rsFxText)) into.add(DEVANAGARI_FONT);
   if (item.kind !== 'motion-graphic' && item.kind !== 'text') return;
   scanObjectForFonts(item.props, into);
   scanCodeForFonts(item.code, into);

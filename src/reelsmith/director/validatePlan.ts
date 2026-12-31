@@ -3,6 +3,7 @@
 // render, and spent a fix round on it. These rules are deterministic and need no clip analysis beyond the shot log:
 // the brief's song window and length, cuts on whole beats, the shots the user asked for, no shot under 0.5 s outside
 // a flash run, lines placed inside the safe area, and no shot shown twice (the same moment, or a near-identical clip).
+import { startsWhereAsked } from './songStartCheck';
 import { guessedPlaceViolations } from './guessedPlace';
 import type { KnownFact } from './ownKnowledge';
 import { repairHook } from './hookRepair';
@@ -231,7 +232,7 @@ export function validatePlan(input: ValidateInput): PlanViolation[] {
       issues.push(`the reel is ${fmt(total)}, under the brief's ${fmt(brief.minSeconds)}`);
       fixes.push(`add ${input.bpm ? `${Math.ceil((brief.minSeconds - total) / beatSec)} beats` : fmt(brief.minSeconds - total)}`);
     }
-    if (plan.music && brief.songFrom !== undefined && !(typeof plan.musicStart === 'number' && Math.abs(plan.musicStart - brief.songFrom) <= 0.25)) {
+    if (plan.music && brief.songFrom !== undefined && !(typeof plan.musicStart === 'number' && startsWhereAsked(plan.musicStart, brief.songFrom, beatSec, input.songGrid))) {
       issues.push(`the song starts at ${typeof plan.musicStart === 'number' ? fmt(plan.musicStart) : plan.musicStart ?? 'firstDownbeat'}, the brief names ${fmt(brief.songFrom)}`);
       fixes.push(`set musicStart to ${brief.songFrom}`);
     }

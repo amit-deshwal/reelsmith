@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { startsWhereAsked } from './songStartCheck';
 import { lineBeats, parseBrief, reelPhraseBeats, sectionTimes, validatePlan, violationText, type ValidateInput } from './validatePlan';
 import { hookWords } from './hookCheck';
 
@@ -319,4 +320,13 @@ console.log('validatePlan.verify: ok');
   assert.match(rule(hf('whole'))[0]!.fix, /keep fit "whole" for a later section/);
   assert.deepEqual(rule(hf(undefined, 'whole')), []);
   assert.deepEqual(rule(hf('whole', undefined, { shotList: true })), []);
+}
+
+// the start stage 1 snapped to a beat is the one that was asked for
+{
+  const at100 = { beatTimesSec: Array.from({ length: 100 }, (_, i) => 2 + i * 0.6), downbeatIndex: 0 };
+  assert.ok(startsWhereAsked(45.2, 45.5, 0.6), 'half a beat at 100 bpm');
+  assert.ok(!startsWhereAsked(44.6, 45.5, 0.6, at100), 'a beat and a half away is another start');
+  assert.ok(startsWhereAsked(2, 0, 0.6, at100), 'asked for 0:00, snapped to the first downbeat');
+  assert.ok(!startsWhereAsked(2.6, 0, 0.6, at100));
 }

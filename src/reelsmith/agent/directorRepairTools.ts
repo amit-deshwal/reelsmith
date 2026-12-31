@@ -14,6 +14,7 @@ import { directorVisuals, runBuild } from './directorTools';
 import { tasteForCritique } from './tasteTool';
 import { factsReportLine } from '../director/ownKnowledge';
 import { songReportLine } from '../exportMusic';
+import { shotReelAnswer } from './shotReel';
 import { projectId, type ReelsDeps } from './reelsTools';
 
 /** Frames the frame tool renders in one call (one contact sheet each). */
@@ -88,6 +89,8 @@ const treatmentBrief = (t?: Treatment) => (t ? {
  * largest defects, which reels_director_fix repairs section by section.
  */
 export async function directorCritique(ctx: AgentContext): Promise<unknown> {
+  const shotReel = shotReelAnswer(ctx, 'critique');
+  if (shotReel) return shotReel;
   const critique = await critiqueOfLastBuild(ctx);
   if ('error' in critique) return critique;
   const { images, body } = critique;
@@ -170,6 +173,8 @@ export function fixRound(previous: number | undefined, request: unknown, defects
 }
 
 export async function directorFix(args: Record<string, unknown>, ctx: AgentContext, deps: ReelsDeps): Promise<unknown> {
+  const shotReel = shotReelAnswer(ctx, 'fix');
+  if (shotReel) return shotReel;
   const id = projectId(ctx);
   const session = restoreDirectorSession(id, ctx.getState().items as never);
   const built = session?.lastBuild;

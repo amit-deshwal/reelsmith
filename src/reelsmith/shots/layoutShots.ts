@@ -3,7 +3,11 @@
 import type { ObjectBox, ObjectTrack } from '../../../shared/reelsmith/objectTrack';
 import { BLACK, LONG_ACCENTS, type ClipLayer, type JoinType, type RampType, type Shot, type ShotPlan, type WordLayer } from '../../../shared/reelsmith/shotPlan';
 import type { AssemblyClip } from '../assembler/types';
+import { fitAction } from '../assembler/actionFit';
 import { litPieces, litStart, meanLight } from '../assembler/litStretch';
+import { sidewaysShare, uprightStart } from '../assembler/uprightStretch';
+import { staysLit } from '../director/pickAudit';
+import { accentSec } from './accentFx';
 
 /** Accents that draw a dark picture as black, and the mean light under which they do. */
 const NEEDS_LIGHT: ReadonlySet<string> = new Set(['outline', 'ink']);
@@ -48,8 +52,9 @@ export const needKey = (index: number | string, phrase: string, box?: ObjectBox)
 
 /** [share of the shot, speed] stretches of a ramp; stutter is laid out on its own. */
 const RAMP_PARTS: Record<Exclude<RampType, 'stutter'>, Array<[number, number]>> = {
-  in: [[0.18, 4], [0.14, 2.4], [0.12, 1.5], [0.56, 0.9]],
-  out: [[0.56, 0.9], [0.12, 1.5], [0.14, 2.4], [0.18, 4]],
+  // the plain part at its own speed: 0.9 repeated one picture in ten
+  in: [[0.18, 4], [0.14, 2.4], [0.12, 1.5], [0.56, 1]],
+  out: [[0.56, 1], [0.12, 1.5], [0.14, 2.4], [0.18, 4]],
   slow: [[0.14, 3.2], [0.1, 1.6], [0.52, 0.5], [0.1, 1.6], [0.14, 3.2]],
 };
 
@@ -75,6 +80,20 @@ export function speedParts(ramp: RampType | undefined, speed: number, len: numbe
   }
   return out.filter((p, i) => i === 0 || p.at < len);
 }
+
+/** A join, a word or an accent hangs on a thing in this shot at this very second, so its start stays. */
+export function tiedToThing(plan: ShotPlan, index: number): boolean {
+  const s = plan.shots[index]!, beat = plan.shots.slice(0, index).reduce((n, x) => n + x.beats, 0);
+  return !!(s.join?.to || plan.shots[index + 1]?.join?.from || s.text?.behind || s.accents?.some((a) => a.on ?? a.around) || plan.words?.some((w) => w.beat < beat + s.beats && w.beat + w.beats > beat && behindIn(w, index)));
+}
+
+/** Shots at least this long (s) may move up to this far (s) so that a clear action is over before the cut. */
+const FIT_LEAST = 0.8, FIT_REACH = 0.5;
+/** Joins whose moving part is on the shot they open, and on the shot they leave. */
+const OPENS: ReadonlySet<JoinType> = new Set(['match-zoom', 'out-of', 'whip']);
+const LEAVES: ReadonlySet<JoinType> = new Set(['match-zoom', 'into', 'whip', 'pop-in']);
+/** Whole-picture accents that swallow a small line. */
+const SWALLOWS: ReadonlySet<string> = new Set(['negative', 'ink']);
 
 /** What a shot with no picture is, for everything that asks a shot for its clip. */
 const blackClip = (): AssemblyClip => ({ assetId: BLACK, name: 'Black', src: '', kind: 'image', durationInFrames: 1, score: 0 });
@@ -111,6 +130,14 @@ export function layoutShots(plan: ShotPlan, clips: readonly AssemblyClip[], cloc
     const parts = still ? [{ at: 0, src: 0, rate: 0 }] : speedParts(shot.ramp, shot.speed ?? 1, end - start, (clock(b0 + 0.5) - clock(b0)) * fps, index === lastPicture);
     shots.push({ shot, index, beat: b0, black: black || !found, clip, start, end, parts, lead: type === 'pop-in' || type === 'into' || type === 'whip' ? joinFrames : 0, tail: 0, inFrame, joinFrames });
   });
+  // a short shot with a join at both ends shares its frames between them, so it is never in two joins at once
+  shots.forEach((s, i) => {
+    const next = shots[i + 1], a = OPENS.has(s.shot.join?.type ?? 'cut') ? s.joinFrames : 0, b = next && LEAVES.has(next.shot.join?.type ?? 'cut') ? next.joinFrames : 0, len = s.end - s.start;
+    if (!a || !b || a + b <= len) return;
+    const shorten = (x: LaidShot, n: number) => { const t = x.shot.join!.type, p = shots[x.index - 1]; x.joinFrames = n; if (x.lead) x.lead = n; if (p && (t === 'out-of' || t === 'whip')) p.tail = n; };
+    const first = Math.max(1, Math.min(len - 1, Math.round((len * a) / (a + b))));
+    shorten(s, first); shorten(next!, Math.max(1, len - first));
+  });
   const total = frame(beat);
   // a card past the end of the reel is cut there
   shots.forEach((s, i) => { if (s.shot.join?.type === 'card') { s.joinFrames = Math.min(s.joinFrames, total - s.start); if (i) shots[i - 1]!.tail = s.joinFrames; } });
@@ -140,10 +167,19 @@ export function layoutShots(plan: ShotPlan, clips: readonly AssemblyClip[], cloc
   for (const s of shots) {
     if (s.clip.kind === 'image') continue;
     // RS-1327: out of the strobe's black, unless a join hangs on a thing at this very second
-    const held = s.shot.join?.to || shots[s.index + 1]?.shot.join?.from || s.shot.text?.behind || s.shot.accents?.some((a) => a.on ?? a.around) || plan.words?.some((w) => w.beat < s.beat + s.shot.beats && w.beat + w.beats > s.beat && behindIn(w, s.index));
+    const held = tiedToThing(plan, s.index), len = s.end - s.start;
+    // the source frames it plays, more than its length when it is sped up
+    const plays = Math.max(1, Math.ceil(Math.max(...s.parts.map((x, k) => x.src + ((s.parts[k + 1]?.at ?? len) - x.at) * x.rate))));
     if (!held) {
-      const len = s.end - s.start, taken = shots.filter((x) => x !== s && x.clip === s.clip).flatMap((x) => (pieces.get(x) ?? [x.inFrame]).map((from, _k, all) => [from, from + Math.ceil((x.end - x.start) / all.length)] as const));
-      const lit = litStart(s.clip, { fps, start: s.inFrame, frames: len, taken }), was = (s.inFrame / fps).toFixed(1);
+      const taken = shots.filter((x) => x !== s && x.clip === s.clip).flatMap((x) => (pieces.get(x) ?? [x.inFrame]).map((from, _k, all) => [from, from + Math.ceil((x.end - x.start) / all.length)] as const));
+      const a = s.clip.sourceAnalysis;
+      if (len >= FIT_LEAST * fps && s.parts.length === 1 && s.inFrame + plays <= s.clip.durationInFrames) {
+        const staysOn = staysLit(a, s.inFrame, plays), turned = (x: number) => sidewaysShare(a?.sideways, x / fps, (x + plays) / fps), now = turned(s.inFrame);
+        s.inFrame = fitAction(a?.motionCurve, fps, s.inFrame, plays, { lo: 0, hi: s.clip.durationInFrames - plays, maxShift: Math.round(FIT_REACH * fps), ok: (x) => staysOn(x) && turned(x) <= now && !taken.some(([p, q]) => x < q && x + plays > p) });
+      }
+      const up = uprightStart(s.clip, { fps, start: s.inFrame, frames: plays, taken });
+      if (up !== s.inFrame) { warnings.push(`shots[${s.index}]: "${s.clip.name}" was filmed with the phone turned at ${(s.inFrame / fps).toFixed(1)} s, so it starts at ${(up / fps).toFixed(1)} s, where people are upright.`); s.inFrame = up; }
+      const lit = litStart(s.clip, { fps, start: s.inFrame, frames: plays, taken }), was = (s.inFrame / fps).toFixed(1);
       const two = s.parts.length === 1 && s.parts[0]!.rate === 1 && !s.lead && !s.tail ? litPieces(s.clip, { fps, start: lit, frames: len, taken }) : null;
       if (two) {
         warnings.push(`shots[${s.index}]: "${s.clip.name}" flashes black at ${was} s and has no lit stretch this long, so it plays ${two.map((x) => (x / fps).toFixed(1)).join(' s and ')} s, half each.`);
@@ -153,6 +189,7 @@ export function layoutShots(plan: ShotPlan, clips: readonly AssemblyClip[], cloc
       } else if (Math.abs(lit - s.inFrame) > 2) { warnings.push(`shots[${s.index}]: "${s.clip.name}" was dark at ${was} s, so it starts at ${(lit / fps).toFixed(1)} s, where it is lit.`); s.inFrame = lit; }
     }
     s.inFrame = place(s, s.inFrame, s.lead, s.tail, `shots[${s.index}]`);
+    if (sidewaysShare(s.clip.sourceAnalysis?.sideways, s.inFrame / fps, (s.inFrame + plays) / fps) > 0.1) warnings.push(`shots[${s.index}]: "${s.clip.name}" lies on its side at ${(s.inFrame / fps).toFixed(1)} s (the phone was turned)${held ? ', and a join, word or accent hangs on that second' : ''}; take another second or clip.`);
     // RS-1329: edges and ink of a dark picture are a black frame
     const light = meanLight(s.clip.sourceAnalysis?.lightCurve, s.inFrame / fps, (s.inFrame + s.end - s.start) / fps);
     if (light !== undefined && light < DIM && s.shot.accents?.some((x) => NEEDS_LIGHT.has(x.type) && !x.on && !x.around)) {
@@ -178,6 +215,19 @@ export function layoutShots(plan: ShotPlan, clips: readonly AssemblyClip[], cloc
     const hits = pieces.map((_, k) => Math.min(end - 2, frame(w.beat + (w.hits?.[k] ?? k * step))));
     words.push({ words: w, index, start, end, hits, pieces });
   });
+
+  // a small line is lost while the whole picture is inverted or inked under it
+  for (const s of shots) {
+    const small = words.filter((w) => w.words.look === 'small' && w.start < s.end && w.end > s.start);
+    if (!small.length || !s.shot.accents?.some((a) => SWALLOWS.has(a.type) && !a.on && !a.around)) continue;
+    s.shot = { ...s.shot, accents: s.shot.accents.map((a) => {
+      if (!SWALLOWS.has(a.type) || a.on || a.around) return a;
+      const from = frame(s.beat + a.beat), to = Math.max(from + 1, a.beats === undefined ? from + Math.ceil(accentSec(a.type) * fps) : frame(s.beat + a.beat + a.beats));
+      if (!small.some((w) => w.start < to && w.end > from)) return a;
+      warnings.push(`shots[${s.index}]: ${a.type} would hide the small line over it, so the shot punches in instead.`);
+      return { type: 'punch' as const, beat: a.beat };
+    }) };
+  }
 
   // RS-1327: the same seconds twice read as a mistake
   shots.forEach((a, i) => {

@@ -16,6 +16,15 @@ assert.ok(best.motion >= LIVELY_MOTION);
 assert.ok(!stillThroughout(mixed, 4));
 // a veto keeps a start out (a stretch already used)
 assert.ok(liveliestStart(mixed, 4, 2, (at) => at < 1.5)!.at <= 1.5);
+// a whip pan is not action: the people moving after it are, and a shot never cuts into the whip when it can start clear of it
+const whip = { hz: 4, values: [0, ...Array(4).fill(0.05), ...Array(6).fill(0.8), ...Array(8).fill(0.35), ...Array(4).fill(0.05)] };
+assert.equal(liveliestStart(whip, 5.5, 1.5)!.at, 2.5);
+assert.ok(liveliestStart(whip, 5.5, 1.5)!.motion < 0.4);
+// one fast jump inside a settled shot does not rule it out
+assert.equal(liveliestStart({ hz: 4, values: [0, 0.05, 0.05, 0.05, 0.05, 0.3, 0.6, 0.4, 0.3] }, 2, 1)!.at, 1);
+// nothing but a whip: its start all the same, and it is not called still
+assert.ok(liveliestStart({ hz: 4, values: [0, ...Array(8).fill(0.9)] }, 2, 1));
+assert.ok(!stillThroughout({ hz: 4, values: [0, ...Array(8).fill(0.9)] }, 2));
 // no curve: nothing is said
 assert.equal(meanMotion(undefined, 0, 2), undefined);
 assert.equal(stillThroughout(undefined, 4), false);

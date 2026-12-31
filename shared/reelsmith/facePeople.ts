@@ -197,7 +197,7 @@ export function sidewaysSpans(c: ClipFaces): Array<[number, number]> {
 }
 
 /** RS-1328: by clip, seconds between looks and [second, faces big enough to know and not cut by the frame's side]. */
-export type FacesTogether = Record<string, { step: number; looks: Array<[number, number]> }>;
+export type FacesTogether = Record<string, { step: number; looks: Array<[number, number]>; /** the tallest face at each look, as a share of the frame's height */ tall?: number[] }>;
 /** Vision's quality of a face somebody can be known by; a group's faces are smaller and softer than one print needs. */
 const KNOWN_QUALITY = 0.15;
 
@@ -206,17 +206,20 @@ const KNOWN_QUALITY = 0.15;
  * it is there in the looks on both sides. Undefined when the clip never shows one.
  */
 export function facesTogether(c: ClipFaces): FacesTogether[string] | undefined {
-  const count = new Map<number, number>();
+  const count = new Map<number, number>(), size = new Map<number, number>();
   for (const f of c.faces) {
     if (f.box[3] < MIN_FACE || (f.q >= 0 && f.q < KNOWN_QUALITY) || Math.abs(f.roll ?? 0) >= SIDE_FROM) continue;
     if (f.box[0] < 0.005 || f.box[0] + f.box[2] > 0.995) continue;
     const k = Math.round(f.t / c.step);
     count.set(k, (count.get(k) ?? 0) + 1);
+    size.set(k, Math.max(size.get(k) ?? 0, Math.round(f.box[3] * 1000) / 1000));
   }
   const at = (k: number) => count.get(k) ?? 0;
   if (!count.size) return undefined;
   const looks = Array.from({ length: Math.max(...count.keys()) + 2 }, (_, k): [number, number] => [Math.round(k * c.step * 10) / 10, Math.max(at(k), Math.min(at(k - 1), at(k + 1)))]);
-  return { step: c.step, looks };
+  // a look whose faces were filled in from its neighbours has the smaller of theirs
+  const tall = looks.map(([, n], k) => size.get(k) ?? (n > 0 ? Math.min(size.get(k - 1) ?? 0, size.get(k + 1) ?? 0) : 0));
+  return { step: c.step, looks, tall };
 }
 
 /** Same person: average print similarity at least this (ArcFace-R34 on Vision-aligned crops; measured on the Goa clips). */

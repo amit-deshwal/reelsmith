@@ -15,7 +15,7 @@ export function planClips(visual: readonly MediaAsset[], session: Pick<DirectorS
     const log = session?.clips[k];
     const shape = log?.shape ?? (a.width && a.height ? (a.height > a.width ? 'portrait' as const : a.height < a.width ? 'landscape' as const : 'square' as const) : undefined);
     const fill = fillScale(a.width, a.height);
-    return { n: k + 1, seconds: log?.seconds ?? a.durationInFrames / fps, features: log?.features ?? null, ...(shape ? { shape } : {}), ...(fill !== undefined && fill > SOFT_FILL ? { soft: true } : {}), people: showsPeople(log), ...(log?.tags ? { group: showsGroup(log.tags), kind: log.kind, view: isEmptyView(log), someone: showsSomeone(log), doing: doingScore(log) } : {}) };
+    return { n: k + 1, seconds: log?.seconds ?? a.durationInFrames / fps, features: log?.features ?? null, ...(shape ? { shape } : {}), ...(log?.sideways?.length ? { sideways: log.sideways } : {}), ...(fill !== undefined && fill > SOFT_FILL ? { soft: true } : {}), people: showsPeople(log), ...(log?.tags ? { group: showsGroup(log.tags), kind: log.kind, view: isEmptyView(log), someone: showsSomeone(log), doing: doingScore(log) } : {}) };
   });
   const clipNumber = (ref: string) => {
     const r = ref.trim();

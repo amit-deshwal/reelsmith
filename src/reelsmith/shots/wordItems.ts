@@ -4,6 +4,7 @@ import type { WordLook } from '../../../shared/reelsmith/shotPlan';
 import { hasDevanagari } from '../scriptFonts';
 import { clamp, easeOut, placeAt, poseKeyframes, type Frame, type Place, type Pose } from './pose';
 import type { LaidWords } from './layoutShots';
+import { lineEms } from './wordBox';
 
 interface Style { font: string; weight: number; color: string; caps: boolean; /** width of a letter in ems */ em: number; size: number; y: number }
 const STYLES: Record<WordLook, Style> = {
@@ -12,20 +13,18 @@ const STYLES: Record<WordLook, Style> = {
   small: { font: 'Barlow Condensed', weight: 800, color: '#ffe600', caps: true, em: 0.45, size: 0.42, y: 0.72 },
   name: { font: 'Dancing Script', weight: 700, color: '#ff9d1c', caps: false, em: 0.45, size: 0.6, y: 0.5 },
 };
-/** Letters as they take room: Devanagari vowel signs sit on the letter before them. */
-const letters = (line: string) => [...line].filter((c) => !/\p{Mn}/u.test(c)).length;
 /** The text layer wraps at its box: a box three times the frame, drawn at a third, lets a line run edge to edge. */
 const BOX = 3;
 
 /** The font size (canvas pixels) at which the widest line takes `share` of the frame's width. */
 export function wordSize(text: string, em: number, share: number, f: Frame): number {
-  return Math.min(f.H * 0.3, (f.W * share) / Math.max(1, ...text.split('\n').map((l) => letters(l) * (hasDevanagari(l) ? 0.56 : em))));
+  return Math.min(f.H * 0.3, (f.W * share) / Math.max(1, ...text.split('\n').map((l) => lineEms(l, em))));
 }
 
 /** Captions stay readable on a phone: letters at least this share of the frame's height, on two lines when one is too long for them. */
 export const SMALL_MIN = 0.03;
 export function captionLines(text: string, em: number, f: Frame): string {
-  const at = f.H * SMALL_MIN, wide = (l: string) => letters(l) * (hasDevanagari(l) ? 0.56 : em) * at;
+  const at = f.H * SMALL_MIN, wide = (l: string) => lineEms(l, em) * at;
   if (text.includes('\n') || wide(text) <= f.W * 0.86) return text;
   const words = text.trim().split(/\s+/), cuts = words.slice(1).map((_, k) => [words.slice(0, k + 1).join(' '), words.slice(k + 1).join(' ')]);
   const best = cuts.sort((a, b) => Math.max(...a.map(wide)) - Math.max(...b.map(wide)))[0];
@@ -58,7 +57,7 @@ export function wordItems(w: LaidWords, o: { f: Frame; fps: number; frame: (beat
     out.push({ type: 'add', startFrame: from, item: {
       id: o.id(key), track: o.lane(from, to), kind: 'text', name: text.trim().slice(0, 24), durationInFrames: to - from, width: f.W * BOX, height: f.H * BOX,
       props: {
-        text: text.trim(), align: 'center', lineHeight: hasDevanagari(text) ? 1.25 : 1, fontFamily: plan.font && key !== 'sub' ? plan.font : s.font, fontWeight: s.weight, fontSize: Math.round(size * BOX), color: color ?? s.color, rsFixedPosition: true, rsWords: w.index + 1,
+        text: text.trim(), align: 'center', lineHeight: hasDevanagari(text) ? 1.25 : 1, fontFamily: plan.font && key !== 'sub' ? plan.font : s.font, fontWeight: s.weight, fontSize: Math.round(size * BOX), color: color ?? s.color, rsFixedPosition: true, rsWords: w.index + 1, rsLine: `words-${w.index + 1}`, rsLineText: pieces.join(swap ? ' ' : '').trim(),
         textShadow: hard ? `${edge}px ${edge}px 0 #d3122a` : `0 ${edge / 2}px ${edge * 2}px rgba(0,0,0,0.45)`,
       },
       transform: { x: 0, y: 0 }, keyframes: poseKeyframes(f, poses),

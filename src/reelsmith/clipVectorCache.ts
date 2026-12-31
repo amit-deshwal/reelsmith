@@ -4,7 +4,7 @@
 // the model reads it.
 import { normalizeSha256Hash } from '../../shared/content-hash';
 import type { MediaAsset } from '../editor/types';
-import { readSamplingConfig } from '../media/semantic-search/samplingConfig';
+import { samplePlanKey } from '../media/semantic-search/mediaFrames';
 import { SEMANTIC_MODEL_VERSION, type SemanticVectorRecord } from '../media/semantic-search/types';
 
 export interface ReadingStore { get(key: string): Promise<unknown>; put(key: string, value: unknown): Promise<void> }
@@ -45,8 +45,7 @@ type Sample = Pick<SemanticVectorRecord, 'sampleTime' | 'sceneId' | 'sceneStart'
 export function clipReadingKey(asset: Pick<MediaAsset, 'kind' | 'sourceContentHash'>): string | undefined {
   const content = normalizeSha256Hash(asset.sourceContentHash);
   if (!content) return undefined;
-  const c = readSamplingConfig();
-  return `clip|${SEMANTIC_MODEL_VERSION}|${asset.kind}|${c.intervalSeconds}/${c.maxFallbackFrames}/${c.maxSceneFrames}/${c.longVideoSeconds}|${content}`;
+  return `clip|${SEMANTIC_MODEL_VERSION}|${asset.kind}|${samplePlanKey()}|${content}`;
 }
 
 export async function keepClipVectors(asset: MediaAsset, records: readonly SemanticVectorRecord[], store = browserReadings): Promise<void> {

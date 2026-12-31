@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import type { AtomicAction } from '../../editor/reducerActions';
 import { textStyleById } from '../director/moves';
-import { textOffFaces } from './textOffFaces';
+import { lintSafeZone, textBox } from '../safeZone';
+import { textOffFaces, wordsInSafeArea } from './textOffFaces';
+import { wordItems } from './wordItems';
 
 const canvas = { width: 1080, height: 1920 }, fps = 30;
 const build = (shiftY: number) => {
@@ -25,4 +27,45 @@ assert.equal(yOf(off.actions), before, 'the keyframes put the face elsewhere, so
 const kept = build(0), stay = yOf(kept.actions);
 await textOffFaces(kept.actions, new Set(), assets, canvas, fps, face);
 assert.equal(yOf(kept.actions), stay, 'words that go behind a thing are not moved');
+
+// a shot plan's own words: measured as drawn, moved whole by their keyframes
+const say = (w: object, extra: object = {}) => {
+  const words = { text: 'chill trip', beat: 0, beats: 4, ...w } as any, pieces = words.text.split('|');
+  const items = wordItems({ index: 0, start: 0, end: 60, hits: pieces.map((_: string, k: number) => k * 10), pieces, words }, { f: { W: 1080, H: 1920 }, fps, frame: (b) => b * 15, id: (...p) => p.join('-'), lane: () => 'T5' }) as any[];
+  return { items, actions: [{ ...build(0).actions[0]!, ...extra }, ...items] as AtomicAction[], lines: new Set<string>(items.map((a) => a.item.id)) };
+};
+const box = (a: any) => { const b = textBox(a.item, canvas); return { top: b.y / 1920, bottom: (b.y + b.h) / 1920, w: b.w / 1080 }; };
+const at = (y0: number, h: number) => async () => [{ x: 0.42, y: y0, w: 0.16, h, face: { x: 0.42, y: y0, w: 0.16, h } }] as never;
+// (the shot is zoomed 1.6 about its middle)
+const small = say({ look: 'small', at: [0.5, 0.72] });
+assert.ok(box(small.items[0]).top > 0.68 && box(small.items[0]).bottom < 0.76 && box(small.items[0]).w < 0.6, 'the box is where the letters are');
+const clearKeys = JSON.stringify(small.items[0].item.keyframes.y);
+await textOffFaces(small.actions, small.lines, assets, canvas, fps, at(0.45, 0.06));
+assert.equal(JSON.stringify(small.items[0].item.keyframes.y), clearKeys, 'a face it is clear of leaves it alone');
+const on2 = say({ text: 'NO |SLEEP', at: [0.5, 0.5], size: 0.5, sub: { text: '4:24 am' } }), gaps = on2.items.map((a) => box(a).top - box(on2.items[0]).top);
+const said = await textOffFaces(on2.actions, on2.lines, assets, canvas, fps, at(0.46, 0.08));
+const face2: [number, number] = [0.5 + (0.46 - 0.5) * 1.6, 0.5 + (0.54 - 0.5) * 1.6];
+for (const a of on2.items) assert.ok(box(a).bottom <= face2[0] || box(a).top >= face2[1], `${a.item.id} is off the face`);
+on2.items.forEach((a, k) => assert.ok(Math.abs(box(a).top - box(on2.items[0]).top - gaps[k]!) < 1e-3 || said.join().includes('smaller'), 'the line keeps its shape'));
+assert.match(said.join(), /moved to y/);
+const full = say({ text: 'NO SLEEP', at: [0.5, 0.5] });
+assert.match((await textOffFaces(full.actions, full.lines, assets, canvas, fps, at(0.1, 0.8))).join(), /covers a head/);
+
+// under Instagram's caption: just inside, as wide as it was; the lint agrees
+const low = say({ text: 'THE BOYS', at: [0.5, 0.8] }), wide = box(low.items[0]).w;
+const lint = () => lintSafeZone(low.items.map((a) => ({ ...a.item, startFrame: 0 })), canvas);
+assert.equal(lint().length, 1); assert.match(lint()[0]!.message, /"THE BOYS".*\(bottom\)/);
+wordsInSafeArea(low.actions, low.lines, canvas);
+assert.deepEqual(lint(), []); assert.equal(box(low.items[0]).w, wide);
+const split = say({ text: 'THE| BOYS', at: [0.5, 0.95], sub: { text: 'again' } });
+assert.equal(lintSafeZone(split.items.map((a) => ({ ...a.item, startFrame: 0 })), canvas).length, 1, 'one line, one warning');
+
+// white words on a white wall get an outline; two lines at one place part
+const wall = async () => ({ people: [], hands: [], pixels: { width: 8, height: 8, data: new Uint8ClampedArray(256).fill(255) } });
+const two = say({ text: 'hello there', look: 'white', size: 0.5, at: [0.5, 0.5] }), other = say({ text: 'who is this', look: 'small', at: [0.5, 0.5] });
+other.items.forEach((a) => { a.item.id += 'b'; a.item.props = { ...a.item.props, rsLine: 'words-2', rsWords: 2 }; });
+const both = [...two.actions, ...other.items], every = new Set([...two.lines, ...other.items.map((a) => a.item.id as string)]);
+await textOffFaces(both, every, assets, canvas, fps, async () => [], wall as never);
+assert.ok(two.items[0].item.props.strokeWidth > 0);
+assert.ok(box(two.items[0]).bottom <= box(other.items[0]).top || box(two.items[0]).top >= box(other.items[0]).bottom);
 console.log('textOffFaces: ok');

@@ -12,28 +12,48 @@ export const LONG_SHOT_SEC = 1.8;
 /** A livelier stretch is worth naming only when it moves at least this much. */
 export const LIVELY_MOTION = 0.2;
 
+/**
+ * Above this leftover movement nothing lines up between two samples: a cut, a flash or a whip pan, not somebody moving.
+ * In 19 of 32 clips the liveliest 1.5 s held such a sample, and it opened reels on a smear. The clip reading uses it too:
+ * a new value needs a new READINGS.clip version (server/reelsmith/featureDiskCache.ts).
+ */
+export const PAN_LOST = 0.45;
+/** The movement of a sample as something to look at: one where nothing lines up counts as ordinary movement. */
+export const readableMotion = (value: number): number => (value > PAN_LOST ? LIVELY_MOTION : value);
+/** A shot starts on a picture that has settled for this long (s). */
+const SETTLED_SEC = 0.25;
+
 /** Mean movement of the stretch [startSec, startSec + sec) of the clip; undefined without a curve that covers it. */
-export function meanMotion(curve: MotionCurve | undefined, startSec: number, sec: number): number | undefined {
+export function meanMotion(curve: MotionCurve | undefined, startSec: number, sec: number, of: (value: number) => number = (v) => v): number | undefined {
   if (!curve?.values.length || curve.hz <= 0) return undefined;
   // sample 0 has no frame before it (always 0)
   const a = Math.max(1, Math.round(startSec * curve.hz) + 1);
   const b = Math.min(curve.values.length, Math.round((startSec + sec) * curve.hz) + 1);
   if (b - a < Math.max(2, Math.floor(sec * curve.hz * 0.6))) return undefined;
   let sum = 0;
-  for (let i = a; i < b; i += 1) sum += curve.values[i]!;
+  for (let i = a; i < b; i += 1) sum += of(curve.values[i]!);
   return sum / (b - a);
 }
 
-/** The liveliest start (s) of a `sec` stretch of the clip, at quarter seconds, and its movement; undefined without a curve. */
+/** Something lines up from this start on: it does not cut into a whip. */
+function settled(curve: MotionCurve, at: number): boolean {
+  const a = Math.round(at * curve.hz) + 1, b = Math.max(a + 1, Math.round((at + SETTLED_SEC) * curve.hz) + 1);
+  return curve.values.slice(a, b).every((v) => v <= PAN_LOST);
+}
+
+/**
+ * The liveliest start (s) of a `sec` stretch of the clip, at quarter seconds, and its movement (readableMotion);
+ * undefined without a curve. A start in the middle of a whip is taken only when the clip has no other.
+ */
 export function liveliestStart(curve: MotionCurve | undefined, clipSec: number, sec: number, ok?: (startSec: number) => boolean): { at: number; motion: number } | undefined {
   if (!curve?.values.length) return undefined;
-  let best: { at: number; motion: number } | undefined;
+  let best: { at: number; motion: number; calm: boolean } | undefined;
   for (let at = 0; at + sec <= clipSec + 1e-6; at += 0.25) {
     if (ok && !ok(at)) continue;
-    const m = meanMotion(curve, at, sec);
-    if (m !== undefined && (!best || m > best.motion + 1e-9)) best = { at: Math.round(at * 100) / 100, motion: m };
+    const m = meanMotion(curve, at, sec, readableMotion), calm = settled(curve, at);
+    if (m !== undefined && (!best || (calm !== best.calm ? calm : m > best.motion + 1e-9))) best = { at: Math.round(at * 100) / 100, motion: m, calm };
   }
-  return best;
+  return best && { at: best.at, motion: best.motion };
 }
 
 /**
@@ -60,8 +80,10 @@ export function livelyFor(moveId: string, plan: { shotList?: boolean; tone?: str
 
 /** The clip is still from end to end: no stretch of `sec` moves (a tripod view, a seated crowd). */
 export function stillThroughout(curve: MotionCurve | undefined, clipSec: number, sec = 2.5): boolean {
-  const best = liveliestStart(curve, clipSec, Math.min(sec, clipSec));
-  return !!best && best.motion < STILL_MOTION;
+  const len = Math.min(sec, clipSec);
+  let most: number | undefined;
+  for (let at = 0; at + len <= clipSec + 1e-6; at += 0.25) { const m = meanMotion(curve, at, len); if (m !== undefined) most = Math.max(most ?? 0, m); }
+  return most !== undefined && most < STILL_MOTION;
 }
 
 /**

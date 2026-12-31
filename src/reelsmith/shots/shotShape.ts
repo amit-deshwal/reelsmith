@@ -2,6 +2,7 @@
 // leaves out between its joins (the first reels had the joins of the reference edit and nothing for the seconds between).
 import { BLACK, type ShotPlan } from '../../../shared/reelsmith/shotPlan';
 import type { AssemblyMusic } from '../assembler/types';
+import { beatClock } from '../director/directorClock';
 
 /** Beats of the reel before the shot marked as the drop; null without one. */
 export function dropBeat(plan: ShotPlan): number | null {
@@ -17,16 +18,38 @@ export function dropBeat(plan: ShotPlan): number | null {
 export function dropStart(plan: ShotPlan, m: AssemblyMusic): number | null {
   const lead = dropBeat(plan), e = m.energyPerBeat, t = m.beatTimesSec;
   if (lead === null || !e?.length || (plan.musicStart !== undefined && plan.musicStart !== 'drop')) return null;
-  const after = plan.shots.reduce((n, s) => n + s.beats, 0) - lead, whole = Math.round(lead);
+  const after = plan.shots.reduce((n, s) => n + s.beats, 0) - lead;
   const mean = (a: number, b: number) => { const xs = e.slice(Math.max(0, a), b); return xs.length ? xs.reduce((n, x) => n + x, 0) / xs.length : 0; };
   const top = Math.max(...e.map((_, i) => mean(i, i + 8)));
   let best = -1, score = 0;
   for (let i = m.downbeatIndex; i < t.length; i += m.beatsPerBar) {
-    if (i < whole || i + after > t.length) continue;
+    if (i < lead || i + after > t.length) continue;
     const step = (mean(i, i + 8) - mean(i - 4, i)) / Math.max(1e-6, top) + 0.3 * (mean(i, i + 16) / Math.max(1e-6, top));
     if (step > score + 1e-9) { score = step; best = i; }
   }
-  return best < 0 ? null : t[best - whole]!;
+  if (best < 0) return null;
+  return t[best - Math.round(lead)]!;
+}
+
+/**
+ * The plan with its drop on a whole beat: the song starts on a beat, so a drop after 4.5 beats always landed half a beat
+ * off the song's. The shot before it takes the difference; words and layers from the drop on keep to their pictures.
+ */
+export function wholeDrop(plan: ShotPlan): ShotPlan {
+  const lead = dropBeat(plan), k = plan.shots.findIndex((s) => s.part === 'drop') - 1;
+  if (lead === null || k < 0 || Math.abs(lead - Math.round(lead)) < 0.01 || (plan.musicStart !== undefined && plan.musicStart !== 'drop')) return plan;
+  const down = Math.floor(lead) - lead, up = Math.ceil(lead) - lead, by = Math.abs(down) < up && plan.shots[k]!.beats + down >= 0.5 ? down : up;
+  const move = <T extends { beat: number }>(x: T): T => (x.beat >= lead - 0.01 ? { ...x, beat: x.beat + by } : x);
+  return { ...plan, shots: plan.shots.map((s, i) => (i === k ? { ...s, beats: s.beats + by } : s)), ...(plan.words ? { words: plan.words.map(move) } : {}), ...(plan.layers ? { layers: plan.layers.map(move) } : {}) };
+}
+
+/** Whether the song gets louder where the drop lands: the four beats before it against the eight after. */
+export function dropLift(plan: ShotPlan, m: AssemblyMusic, startSec: number): { reelSec: number; songSec: number; rises: boolean } | null {
+  const lead = dropBeat(plan), e = m.energyPerBeat, t = m.beatTimesSec;
+  if (lead === null || !e?.length) return null;
+  const reelSec = beatClock(m, startSec)(lead), songSec = startSec + reelSec, i = t.findIndex((x) => x >= songSec - 0.12);
+  const mean = (xs: number[]) => (xs.length ? xs.reduce((n, x) => n + x, 0) / xs.length : 0);
+  return { reelSec, songSec, rises: i >= 0 && mean(e.slice(i, i + 8)) > mean(e.slice(Math.max(0, i - 4), i)) * 1.1 };
 }
 
 /** Longest stretch (beats) a reel of this kind goes without anything new on screen. */

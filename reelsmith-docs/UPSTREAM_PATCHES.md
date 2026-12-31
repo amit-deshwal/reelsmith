@@ -777,3 +777,13 @@ is 0600; the temp-file rename had left `~/.claude.json`, which holds the editor 
 Unused parameters removed (2027-01-01): `FontFamilyPicker` `style`/`showRefresh`, `PreviewTransitionIn` `isolated`
 (with `TimelineComposition`'s always-false flag), and the legacy `ownerGone` cancellation field with its
 `discardOwnerSessions` chain. On a merge conflict keep the removal unless upstream started using it.
+
+## Frames read of a video (2027-01-01)
+
+- `src/media/semantic-search/samplingConfig.ts` (+ verify): a frame every 3 s, 48 at most (was 15 s, 12, and 96 for scenes); stored settings that still hold the three old defaults follow the new ones.
+- `src/media/semantic-search/mediaFrames.ts` (+ verify): `videoSamplePlan`, one plan for the app, the agent eval and `find-shots.mts`; a long video takes its shots' middles and the grid between them. `samplePlanKey` and `sparselySampled` decide when a clip is read again.
+
+## Hindi in the picture (2027-01-01)
+
+- `src/gl/textLayer.ts`: every cell's font list ends in the bundled Devanagari face; Devanagari is drawn a little smaller, never letter-spaced, and a cell drawn before that face has loaded is not cached.
+- `src/fonts/projectFonts.ts`: a clip whose in-picture words (`rsFxText`) are Devanagari asks for that face.

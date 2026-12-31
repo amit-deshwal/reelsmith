@@ -13,6 +13,8 @@ export interface WindowFeatures {
   startFrame: number;
   endFrame: number;
   sharpness: number;
+  /** how sharp its frames are at 480 px, against the clip's own best (server/reelsmith/frameFocus.ts); absent in older readings. Read it through focusOf */
+  focus?: number;
   /** 1 = well exposed, 0 = crushed or blown out */
   exposure: number;
   /** 0 = static, 1 = lots of motion */
@@ -62,6 +64,12 @@ export interface ClipFeatures {
   flaws?: FootageFlaws;
 }
 
+/** A window's sharpness, 0..1: the measure that sees blur, where the clip was read with it. */
+export const focusOf = (w: Pick<WindowFeatures, 'sharpness' | 'focus'>): number => w.focus ?? w.sharpness;
+/** Below these a window is out of focus on a phone. Of 104 Goa frames, 0.5 names 1 as filmed (it is blurred) and 103 of the same ones blurred (sigma 4 at 1080 px). */
+const SOFT_FOCUS = 0.5, SOFT_SHARPNESS = 0.3;
+export const isSoft = (w: Pick<WindowFeatures, 'sharpness' | 'focus'>): boolean => (w.focus !== undefined ? w.focus < SOFT_FOCUS : w.sharpness < SOFT_SHARPNESS);
+
 /** RS-1286: a window with text burned into it keeps this much of its score, so a clean stretch of any clip beats it. */
 export const TEXT_PENALTY = 0.2;
 
@@ -74,7 +82,7 @@ export const DEFAULT_WEIGHTS: ScoreWeights = { sharpness: 0.3, exposure: 0.25, m
 export function scoreWindow(w: WindowFeatures, weights: ScoreWeights = DEFAULT_WEIGHTS, shape?: { width: number; height: number; targetAspect: number }): number {
   const total = weights.sharpness + weights.exposure + weights.motion + weights.subject + weights.speech;
   const retention = shape ? focusRetention(shape.width, shape.height, shape.targetAspect, w.focusRect) : 1;
-  const sum = w.sharpness * weights.sharpness + w.exposure * weights.exposure + w.motion * weights.motion
+  const sum = focusOf(w) * weights.sharpness + w.exposure * weights.exposure + w.motion * weights.motion
     + Math.min(1, Math.max(w.subject, w.face ?? 0) * 3) * weights.subject * (0.5 + 0.5 * retention) + (w.speech ? weights.speech : 0);
   return Math.max(0, Math.min(1, (sum / total) * (w.text ? TEXT_PENALTY : 1)));
 }
@@ -143,7 +151,7 @@ export function toAssemblyClips(
     return {
       ...c,
       score: win ? scoreWindow(win, weights, shape) : 0,
-      ...(win ? { sharpness: win.sharpness } : {}),
+      ...(win ? { sharpness: focusOf(win) } : {}),
       groupId: groups.get(c.assetId),
       captureTimeMs: f.captureTimeMs,
       ...(f.camera ? { camera: f.camera } : {}),

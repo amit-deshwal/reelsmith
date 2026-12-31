@@ -1,7 +1,7 @@
 // RS-1273 (1): the clips a build left out, each with a reason, so the agent can say it (or cast them) instead of
 // dropping a third of the user's footage in silence (34 of 48 Goa clips used after "include my missing videos").
-import { groupNearDuplicates, type ClipFeatures } from '../assembler/scoring';
-import { SOFT, UNSEEN_EXPOSURE } from './pickAudit';
+import { groupNearDuplicates, isSoft, type ClipFeatures } from '../assembler/scoring';
+import { UNSEEN_EXPOSURE } from './pickAudit';
 
 export type UnusedWhy = 'short' | 'dark' | 'soft' | 'duplicate' | 'not picked';
 export interface UnusedClipsInput {
@@ -23,7 +23,7 @@ export function unusedClips(r: UnusedClipsInput): UnusedClips {
     const ws = r.features.get(c.id)?.windows ?? [];
     const reason: UnusedWhy = c.kind === 'video' && c.seconds < 1 ? 'short'
       : ws.length && ws.every((w) => w.exposure < UNSEEN_EXPOSURE) ? 'dark'
-        : ws.length && Math.max(...ws.map((w) => w.sharpness)) < SOFT ? 'soft'
+        : ws.length && ws.every(isSoft) ? 'soft'
           : groups.has(c.id) && usedGroups.has(groups.get(c.id)!) ? 'duplicate'
             : 'not picked';
     why[reason] = (why[reason] ?? 0) + 1;

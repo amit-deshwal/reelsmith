@@ -5,7 +5,7 @@
 // shots whose camera sweeps the same way, and one way into a place that suits what is in the picture; the next reel of
 // the project gets another one, and hears its unused moves first.
 import type { ShotLogClip } from './shotLog';
-import type { WindowFeatures } from '../assembler/scoring';
+import { focusOf, isSoft, type WindowFeatures } from '../assembler/scoring';
 import { footageFitText, type FitLine, tag, lit } from './footageFit';
 import { sweepsOf, type Heading } from './carryMotion';
 
@@ -24,12 +24,12 @@ function sweeping(clips: readonly ShotLogClip[], fps: number, way: Heading): str
 const WAYS_IN: ReadonlyArray<{ id: string; ok: (c: ShotLogClip, w: WindowFeatures) => boolean }> = [
   { id: 'ripple-dissolve', ok: (c, w) => tag(c, 'water') >= 0.25 && lit(w) },
   { id: 'light-leak', ok: (c, w) => tag(c, 'sunrise') >= 0.2 && lit(w) },
-  { id: 'luma-blend', ok: (c, w) => tag(c, 'night') >= 0.25 && tag(c, 'night') > tag(c, 'sunrise') && (w.color?.luma ?? 1) < 0.3 && w.exposure >= 0.2 && w.sharpness >= 0.25 },
+  { id: 'luma-blend', ok: (c, w) => tag(c, 'night') >= 0.25 && tag(c, 'night') > tag(c, 'sunrise') && (w.color?.luma ?? 1) < 0.3 && w.exposure >= 0.2 && !isSoft(w) },
 ];
 
 function wayIn(clips: readonly ShotLogClip[], fps: number, used: ReadonlySet<string>): string | undefined {
   const found = WAYS_IN.flatMap(({ id, ok }) => {
-    const refs = clips.flatMap((c) => { const w = (c.features?.windows ?? []).filter((x) => ok(c, x)).sort((a, b) => b.sharpness - a.sharpness)[0]; return w ? [{ ref: at(c.n, w.startFrame / fps), s: w.sharpness }] : []; });
+    const refs = clips.flatMap((c) => { const w = (c.features?.windows ?? []).filter((x) => ok(c, x)).sort((a, b) => focusOf(b) - focusOf(a))[0]; return w ? [{ ref: at(c.n, w.startFrame / fps), s: focusOf(w) }] : []; });
     return refs.length ? [{ id, refs: refs.sort((a, b) => b.s - a.s).slice(0, 2).map((r) => r.ref) }] : [];
   });
   const next = found.find((f) => !used.has(f.id)) ?? found[0];

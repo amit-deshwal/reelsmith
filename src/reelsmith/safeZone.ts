@@ -1,5 +1,8 @@
 // RS-303: Instagram safe zones and the timeline lint that warns when text lands outside them.
 // Defaults are configurable; confirm the real values in the Instagram app.
+import type { Keyframe } from '../editor/types';
+import { isWords, wordBox } from './shots/wordBox';
+
 export interface SafeZone { topPx: number; bottomPx: number; rightFrac: number; leftFrac: number }
 
 /** Reference canvas 1080x1920. Values scale with the canvas. */
@@ -55,14 +58,17 @@ export function safeAreaFor(canvas: { width: number; height: number }, z: SafeZo
 interface LintItem {
   id: string; kind: string; name?: string; startFrame: number; durationInFrames: number;
   width?: number; height?: number; props?: Record<string, unknown>; transform?: { x?: number; y?: number; scale?: number };
+  keyframes?: Partial<Record<string, Keyframe[]>>;
 }
+/** Words of a shot plan this wide (of the canvas) are a shout across the frame. */
+const WIDE = 0.7;
 export interface SafeZoneIssue { itemId: string; startFrame: number; message: string }
 
 /** Average glyph width in em for faces whose real width is far from the 0.55 default (the director styles fit text with the same numbers). */
 const FACE_EM: Record<string, number> = { 'Bebas Neue': 0.42, Anton: 0.5, 'Libre Baskerville': 0.84 };
 
 /** Estimated text box: single or multi line, centred on the canvas then offset by transform x/y (percent of canvas). */
-type TextLike = Pick<LintItem, 'props' | 'transform'>;
+type TextLike = Pick<LintItem, 'props' | 'transform'> & Partial<Pick<LintItem, 'keyframes' | 'durationInFrames' | 'width'>>;
 
 function naturalWidth(item: TextLike): number {
   const props = item.props ?? {};
@@ -71,6 +77,7 @@ function naturalWidth(item: TextLike): number {
 }
 
 export function textBox(item: TextLike, canvas: { width: number; height: number }): Rect {
+  if (isWords(item)) return wordBox({ ...item, durationInFrames: item.durationInFrames ?? 1 } as never, canvas);
   const props = item.props ?? {};
   const size = Number(props.fontSize ?? 96) * (item.transform?.scale ?? 1);
   const w = Math.min(canvas.width, naturalWidth(item));
@@ -109,6 +116,8 @@ export function lintSafeZone(
   const safe = area.safe;
   const where = area.kind === 'reel' ? 'the Instagram UI' : 'the 3:4 profile-grid crop';
   const issues: SafeZoneIssue[] = [];
+  // the parts and the second line of a shot plan's words are one line
+  const said = new Map<unknown, { issue: SafeZoneIssue; sides: Set<string>; text: string }>();
   for (const it of items) {
     if (it.kind !== 'text') continue;
     const b = textBox(it, canvas);
@@ -117,6 +126,17 @@ export function lintSafeZone(
     if (b.y + b.h > safe.y + safe.h) out.push('bottom');
     if (b.x < safe.x) out.push('left');
     if (b.x + b.w > safe.x + safe.w) out.push('right');
+    if (isWords(it)) {
+      // a shout is meant to run from edge to edge: only its height counts, or letters that leave the frame
+      const cut = b.x < 0 || b.x + b.w > canvas.width;
+      const sides = b.w >= canvas.width * WIDE && !cut ? out.filter((s) => s === 'top' || s === 'bottom') : out;
+      if (!sides.length) continue;
+      const line = said.get(it.props?.rsWords) ?? { issue: { itemId: it.id, startFrame: it.startFrame, message: '' }, sides: new Set<string>(), text: String(it.props?.rsLineText ?? it.props?.text ?? '').replace(/\s+/g, ' ').slice(0, 24) };
+      if (!said.has(it.props?.rsWords)) { said.set(it.props?.rsWords, line); issues.push(line.issue); }
+      sides.forEach((s) => line.sides.add(s));
+      line.issue.message = `Text "${line.text}" overlaps ${where} (${[...line.sides].join(', ')})`;
+      continue;
+    }
     if (out.length) issues.push({ itemId: it.id, startFrame: it.startFrame, message: `Text "${String(it.props?.text ?? it.name ?? '').slice(0, 24)}" overlaps ${where} (${out.join(', ')})` });
   }
   return issues;

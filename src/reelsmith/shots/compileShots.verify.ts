@@ -136,4 +136,46 @@ for (const type of ['out-of', 'into'] as const) {
   assert.ok(size('just a chill Goa trip, they said') >= 1920 * SMALL_MIN - 1);
   assert.ok(size('it was supposed to be a chill trip with the boys') >= 1920 * SMALL_MIN - 1);
 }
+// words with a place are offered to the face pass, all their parts and their second line
+assert.equal(build([{ clip: 'a@2', beats: 8 }], true, { words: [{ text: 'par|ty', beat: 0, beats: 4, at: [0.5, 0.5], sub: { text: 'tonight' } }] }).lines.size, 3);
+// the camera, the cut's kick and a punch together never push a face out of the frame; the face grows in place
+const winClip = (id: string, more: object, sec = 20) => ({ ...clip(id, sec), sourceAnalysis: { minShotFrames: 1, shotBoundariesFrame: [], windows: [{ startFrame: 0, endFrame: sec * fps, score: 1 }], ...more } } as unknown as AssemblyClip);
+const withClips = (cs: AssemblyClip[], shots: Shot[], more: Partial<ShotPlan> = {}) => { const laid = layoutShots(plan(shots, more), cs, (b) => b * 0.5, fps), out = compileShots(laid, new Map(), f, fps, 1); return { laid, ...out, items: out.actions.flatMap((x) => (x.type === 'add' ? [{ ...x.item, at: x.startFrame ?? 0 } as any] : [])) }; };
+{
+  const face = { x: 0.35, y: 0.18, w: 0.3, h: 0.2 }, man = winClip('man', { windows: [{ startFrame: 0, endFrame: 600, score: 1, focusRect: face }] });
+  for (const camera of [undefined, 'push', 'pull', 'still'] as const) for (let lead = 1; lead <= 6; lead += 1) {
+    const r = withClips([man, ...clips], [...Array.from({ length: lead }, (): Shot => ({ clip: 'a@2', beats: 2 })), { clip: 'man@2', beats: 4, ...(camera ? { camera } : {}), accents: [{ type: 'punch', beat: 0 }] }]), it = r.items.find((x) => x.src === '/m/man');
+    const s = it.keyframes.scaleY, y = it.keyframes.y;
+    for (const k of s) { const v = y.reduce((p: any, q: any) => (Math.abs(q.frame - k.frame) < Math.abs(p.frame - k.frame) ? q : p)).value; const top = 0.5 + v / 100 + (face.y - 0.5) * k.value; assert.ok(top >= 0, `${camera} after ${lead}: face top ${top.toFixed(3)}`); }
+  }
+}
+// baked-in bars are cropped off
+{
+  const r = withClips([winClip('bars', { flaws: { content: { x: 0, y: 0.25, w: 1, h: 0.5 } } })], [{ clip: 'bars@2', beats: 4, camera: 'still' }]);
+  assert.ok(r.items[0].keyframes.scaleY.every((k: any) => k.value >= 2));
+}
+// a whip goes the way the camera goes; the sweep's own second shot decides when the first stands; else they alternate
+{
+  const pan = (id: string, dx: number) => winClip(id, { panCurve: { hz: 4, dx: Array(80).fill(dx), dy: Array(80).fill(0) } });
+  const way = (a: string, b: string, flip = false) => { const r = withClips([pan('l', -0.1), pan('r', 0.1), ...clips], [{ clip: `${a}@2`, beats: 2, ...(flip ? { flip } : {}) }, { clip: `${b}@2`, beats: 2, join: { type: 'whip' } }]); return Math.sign(r.items.find((x) => x.track === 'V2').keyframes.x.at(-1).value); };
+  assert.equal(way('l', 'a'), -1); assert.equal(way('r', 'a'), 1); assert.equal(way('a', 'l'), -1); assert.equal(way('l', 'a', true), 1);
+}
+// two joins in one short shot share its frames
+{
+  const r = build([{ clip: 'a@2', beats: 4 }, { clip: 'b@2', beats: 2, join: { type: 'out-of', to: 'screen' } }, { clip: 'a@9', beats: 4, join: { type: 'into', from: 'door' } }]);
+  filled(r); assert.ok(r.laid.shots[1]!.joinFrames + r.laid.shots[2]!.joinFrames <= 30); assert.equal(r.laid.shots[2]!.lead, r.laid.shots[2]!.joinFrames);
+  const lane = r.items.filter((i) => i.track === 'V2').sort((x, y) => x.at - y.at);
+  lane.slice(1).forEach((x, k) => assert.ok(x.at >= lane[k].at + lane[k].durationInFrames, 'one picture at a time on V2'));
+}
+// seconds filmed with the phone turned: a free shot leaves them, a tied one is told
+{
+  const turned = winClip('turned', { sideways: [[2, 6]] }), l = (more: object) => layoutShots(plan([{ clip: 'turned@3', beats: 2, ...more }]), [turned], (b) => b * 0.5, fps);
+  const free = l({}); assert.ok(free.shots[0]!.inFrame >= 180 || free.shots[0]!.inFrame + 30 <= 60); assert.match(free.warnings.join(), /phone turned/);
+  const tied = l({ accents: [{ type: 'grey', beat: 0, on: 'man' }] }); assert.equal(tied.shots[0]!.inFrame, 90); assert.match(tied.warnings.join(), /on its side/);
+}
+// no whole-picture negative under a small line; aimed or later ones stay
+{
+  const l = lay([{ clip: 'a@2', beats: 4, accents: [{ type: 'negative', beat: 0 }, { type: 'ink', beat: 3 }] }], { words: [{ text: 'us', look: 'small', beat: 0, beats: 2 }] });
+  assert.deepEqual(l.shots[0]!.shot.accents!.map((a) => a.type), ['punch', 'ink']);
+}
 console.log('compileShots: ok');

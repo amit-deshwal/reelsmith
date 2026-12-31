@@ -23,6 +23,8 @@ assert.match(choicesNote(choices)!, /^#2, #3 \(photos\).*#14 shows people from b
 assert.deepEqual((await openingChoices(trek, 30, async () => false)).refs, ['#14@0'], 'from the front it opens');
 assert.deepEqual((await openingChoices(trek.map((c) => (c.n === 14 ? { ...c, features: features(0.1) } : c)), 30, async () => false)).refs, ['#2', '#3'], 'too dark to read');
 
+assert.deepEqual((await openingChoices(trek.map((c) => (c.n === 14 ? { ...c, sideways: [[0, 6]] as Array<[number, number]> } : c)), 30, async () => false)).refs, ['#2', '#3'], 'filmed with the phone turned');
+
 const plan = (refs: string[], move = 'zoom-punch', o: object = {}): any => ({ version: 1, ratio: '9:16', sections: [{ move, beats: 4, clips: refs }, { move: 'hold', beats: 8, clips: ['#11@1'] }, { move: 'hold', beats: 8, clips: ['#3'] }], ...o });
 const base = { clips: trek, clipNumber: num, choices, story: 'make a reel of our trek', tone: 'playful' };
 const rules = (p: any) => [...planEndsViolations(p, { ...base, backs: choices.backs }), ...posedViolations(p, { ...base, backs: choices.backs }), ...(num(p.sections[0].clips[0]) === 14 ? [behindViolation(14, trek)!] : [])];

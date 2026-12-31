@@ -2,15 +2,13 @@
 // picks against the clip analysis: a shot placed on a soft, dark or blown-out stretch while a sharper stretch of the
 // same clip exists, and strong clips left out while weaker ones play. Pure, so the same footage always gives the same
 // findings; the numbers come from the analysis every clip already has.
-import type { ClipFeatures, WindowFeatures } from '../assembler/scoring';
+import { focusOf, isSoft, type ClipFeatures, type WindowFeatures } from '../assembler/scoring';
 import { kindWords, textIn } from '../../../shared/reelsmith/footageFlaws';
 
 /** One shot the build placed: which clip, where in it (source frame at the timeline rate) and for how long. */
 export interface UsedShot { section: number; assetId: string; inFrame: number; frames: number }
 export interface PickFinding { section?: number; issue: string; fix: string }
 
-/** Below this a stretch reads as out of focus on a phone screen (the extractor's log-variance scale). */
-export const SOFT = 0.3;
 /**
  * Below this exposure a moment is nearly black or blown out: nothing to see on a phone. RS-1272 (6): this is the one
  * dark threshold. The review used to flag up to 0.3 while the plan rule refused under 0.15, so every hype run paid a
@@ -26,17 +24,17 @@ export const nightClip = (features: ClipFeatures) => features.windows.length > 0
 const BETTER_BY = 0.15;
 
 /** Sharpness and exposure of a window, the two things a viewer cannot forgive. */
-const quality = (w: Pick<WindowFeatures, 'sharpness' | 'exposure'>) => 0.6 * w.sharpness + 0.4 * w.exposure;
+const quality = (w: Pick<WindowFeatures, 'sharpness' | 'focus' | 'exposure'>) => 0.6 * focusOf(w) + 0.4 * w.exposure;
 
-/** Mean of the windows a shot overlaps, weighted by how much of the shot each one covers. */
-export function stretchOf(features: ClipFeatures, inFrame: number, frames: number): { sharpness: number; exposure: number; motion: number } | null {
-  let covered = 0; let sharpness = 0; let exposure = 0; let motion = 0;
+/** Mean of the windows a shot overlaps, weighted by how much of the shot each one covers (`sharpness`: focusOf; `soft`: out of focus). */
+export function stretchOf(features: ClipFeatures, inFrame: number, frames: number): { sharpness: number; exposure: number; motion: number; soft: boolean } | null {
+  let covered = 0; let sharpness = 0; let measured = false; let exposure = 0; let motion = 0;
   for (const w of features.windows) {
     const overlap = Math.min(inFrame + frames, w.endFrame) - Math.max(inFrame, w.startFrame);
     if (overlap <= 0) continue;
-    covered += overlap; sharpness += w.sharpness * overlap; exposure += w.exposure * overlap; motion += w.motion * overlap;
+    covered += overlap; sharpness += focusOf(w) * overlap; measured ||= w.focus !== undefined; exposure += w.exposure * overlap; motion += w.motion * overlap;
   }
-  return covered ? { sharpness: sharpness / covered, exposure: exposure / covered, motion: motion / covered } : null;
+  return covered ? { sharpness: sharpness / covered, exposure: exposure / covered, motion: motion / covered, soft: isSoft({ sharpness: sharpness / covered, ...(measured ? { focus: sharpness / covered } : {}) }) } : null;
 }
 
 /** A window whose mean picture is this dark is not "lit", whatever its exposure score: strobes swing it from frame to
@@ -136,7 +134,7 @@ export function auditPicks(r: PickAuditInput): PickFinding[] {
     if (!features) continue;
     const stretch = stretchOf(features, shot.inFrame, shot.frames);
     if (!stretch) continue;
-    const soft = stretch.sharpness < SOFT;
+    const soft = stretch.soft;
     const dark = stretch.exposure < UNSEEN_EXPOSURE && !nightClip(features);
     if (!soft && !dark) continue;
     const key = `${shot.section}:${shot.assetId}:${Math.round(shot.inFrame / 15)}`;

@@ -43,6 +43,10 @@ const alive = faceMoments(together, lit, (_c, t) => (t === 1 ? 0.9 : 0.1));
 assert.ok(alive.every((m) => m.clip !== 'club')); assert.equal(alive.find((m) => m.clip === 'car')!.at, 1);
 assert.ok(alive.every((m) => m.clip !== 'glimpse'), 'a face seen once in a clip is nobody');
 assert.equal(new Set(alive.slice(0, 3).map((m) => m.clip)).size, 3, 'every clip once before any twice');
+// a close face beats a far one that moves a little more; a whole-frame smear is the caller's to discount
+const near: ClipFaces = { clip: 'near', seconds: 8, step: 1, faces: [face(1, 0.3, { box: [0.3, 0.3, 0.05, 0.06] }), face(2, 0.3, { box: [0.3, 0.3, 0.05, 0.06] }), face(6, 0.3, { box: [0.3, 0.2, 0.3, 0.4] })] };
+assert.deepEqual(facesTogether(near)!.tall, [0, 0.06, 0.06, 0, 0, 0, 0.4, 0]);
+assert.equal(faceMoments({ near: facesTogether(near)! }, () => 0.6, (_c, t) => (t === 1 ? 0.2 : 0.1))[0]!.at, 6);
 const burstOf = (a: string, b: string) => plan([{ clip: 'mirror@3', beats: 2 }, { clip: a, beats: 0.5, part: 'burst' }, { clip: b, beats: 0.5 }, { clip: 'mirror@3', beats: 4, part: 'end' }]);
 const seen = (x: ShotPlan) => endingNotes(x, layoutShots(x, clips, (b) => b * 0.5, fps), { together, endings: groupEndings(groupMoments(together, lit)), faces: alive }, fps).filter((n) => /burst/.test(n));
 assert.match(seen(burstOf('car@10', 'walk@12'))[0]!, /no face in shots\[1\], shots\[2\].*"(car|walk)@/);

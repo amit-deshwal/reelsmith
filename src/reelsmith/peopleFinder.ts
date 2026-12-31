@@ -19,24 +19,65 @@ const EDGE = 640;
 const FACE_EDGE = 1280;
 const TILES = 4;
 const MIN_SCORE = 0.3;
+/** A video that shows no picture in this long is not waited for: ffmpeg reads the frame instead (looks of a shot plan hung
+ *  15 s each, and then found nobody: 162 s of a 299 s build, 2027-01-01). */
+const VIDEO_MS = 3_000;
 const TIMEOUT_MS = 15_000;
 
-let detectors: Promise<{ people: ObjectDetector; faces: FaceDetector } | null> | null = null;
+/**
+ * The detectors read a picture through a WebGL context even on the CPU. Chrome keeps about 16 a page and drops the oldest
+ * without an error, and a finished reel's preview opens many: every picture then showed nobody, or the same thirteen
+ * people. Each detector gets a canvas of our own, so a dropped one is noticed and made again.
+ */
+export interface Guarded<T> { lost: () => boolean; tasks: T }
+const ownCanvas = () => { const canvas = new OffscreenCanvas(1, 1); return { canvas, lost: () => !!(canvas.getContext('webgl2') as WebGL2RenderingContext | null)?.isContextLost() }; };
+
+/** `work` on the loaded detectors; when their context was dropped (before it or during it) they are made again, once. */
+export async function onLiveDetectors<T, R>(load: () => Promise<Guarded<T> | null>, drop: () => void, work: (tasks: T) => R): Promise<R | null> {
+  for (let i = 0; i < 2; i += 1) {
+    const ready = await load();
+    if (!ready) return null;
+    if (!ready.lost()) {
+      const found = work(ready.tasks);
+      if (!ready.lost()) return found;
+    }
+    drop();
+  }
+  throw new Error('the page keeps dropping the detectors');
+}
+
+type Detectors = { people: ObjectDetector; faces: FaceDetector };
+let detectors: Promise<Guarded<Detectors> | null> | null = null;
 
 function load() {
   detectors ??= (async () => {
     const { FaceDetector, FilesetResolver, ObjectDetector } = await import('@mediapipe/tasks-vision');
     const files = await FilesetResolver.forVisionTasks(WASM_PATH);
+    const a = ownCanvas(), b = ownCanvas();
     const [people, faces] = await Promise.all([
-      ObjectDetector.createFromOptions(files, { baseOptions: { modelAssetPath: PERSON_MODEL, delegate: 'CPU' }, runningMode: 'IMAGE', scoreThreshold: MIN_SCORE, categoryAllowlist: ['person'], maxResults: 10 }),
-      FaceDetector.createFromOptions(files, { baseOptions: { modelAssetPath: FACE_MODEL, delegate: 'CPU' }, runningMode: 'IMAGE', minDetectionConfidence: 0.5 }),
+      ObjectDetector.createFromOptions(files, { baseOptions: { modelAssetPath: PERSON_MODEL, delegate: 'CPU' }, runningMode: 'IMAGE', scoreThreshold: MIN_SCORE, categoryAllowlist: ['person'], maxResults: 10, canvas: a.canvas }),
+      FaceDetector.createFromOptions(files, { baseOptions: { modelAssetPath: FACE_MODEL, delegate: 'CPU' }, runningMode: 'IMAGE', minDetectionConfidence: 0.5, canvas: b.canvas }),
     ]);
-    return { people, faces };
+    return { tasks: { people, faces }, lost: () => a.lost() || b.lost() };
   })().catch(() => { detectors = null; return null; });
   return detectors;
 }
+const dropDetectors = () => { const old = detectors; detectors = null; void old?.then((d) => { try { d?.tasks.people.close(); d?.tasks.faces.close(); } catch { /* its context is gone */ } }); };
 
-async function frameOf(shot: AimShot, signal: AbortSignal, edge = EDGE): Promise<HTMLCanvasElement> {
+async function frameOf(shot: AimShot, edge = EDGE): Promise<HTMLCanvasElement> {
+  if (shot.kind === 'image') return drawnFrame(shot, AbortSignal.timeout(TIMEOUT_MS), edge);
+  return drawnFrame(shot, AbortSignal.timeout(VIDEO_MS), edge).catch(() => serverFrame(shot, edge));
+}
+
+/** The frame as ffmpeg reads it. */
+async function serverFrame(shot: AimShot, edge: number): Promise<HTMLCanvasElement> {
+  const response = await fetch('/api/reelsmith/frame-jpeg', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ src: shot.src, atSec: shot.sec }), signal: AbortSignal.timeout(TIMEOUT_MS) });
+  const read = await response.json() as { base64?: string };
+  if (!read.base64) throw new Error('no frame');
+  return drawnFrame({ ...shot, kind: 'image', src: `data:image/jpeg;base64,${read.base64}` }, AbortSignal.timeout(TIMEOUT_MS), edge);
+}
+
+async function drawnFrame(shot: AimShot, signal: AbortSignal, edge: number): Promise<HTMLCanvasElement> {
   const scale = Math.min(1, edge / Math.max(shot.width, shot.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(2, Math.round(shot.width * scale));
@@ -72,10 +113,9 @@ async function frameOf(shot: AimShot, signal: AbortSignal, edge = EDGE): Promise
 /** The people in the shot's picture, biggest box first, as fractions of the picture. */
 export async function findPeople(shot: AimShot): Promise<FoundPerson[]> {
   if (typeof document === 'undefined') return [];
-  const ready = await load();
-  if (!ready) return [];
-  const signal = AbortSignal.timeout(TIMEOUT_MS);
-  return peopleIn(ready, await frameOf(shot, signal, FACE_EDGE));
+  if (!await load()) return [];
+  const frame = await frameOf(shot, FACE_EDGE);
+  return await onLiveDetectors(load, dropDetectors, (ready) => peopleIn(ready, frame)) ?? [];
 }
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -106,7 +146,7 @@ export function mergeFaces(faces: ReadonlyArray<Box & { score: number }>): Box[]
   return kept.map(({ x, y, w, h }) => ({ x, y, w, h }));
 }
 
-async function peopleIn(ready: { people: ObjectDetector; faces: FaceDetector }, big: HTMLCanvasElement): Promise<FoundPerson[]> {
+function peopleIn(ready: Detectors, big: HTMLCanvasElement): FoundPerson[] {
   const faces = facesInTiles(big, (c) => ready.faces.detect(c).detections.flatMap((d) => (d.boundingBox
     ? [{ x: d.boundingBox.originX / c.width, y: d.boundingBox.originY / c.height, w: d.boundingBox.width / c.width, h: d.boundingBox.height / c.height, score: d.categories[0]?.score ?? 0 }] : [])));
   // the person detector reads the picture at EDGE
@@ -135,16 +175,19 @@ async function peopleIn(ready: { people: ObjectDetector; faces: FaceDetector }, 
 // ---- RS-1288: hands, for keeping captions off them (captionPlace.ts) ----
 
 const HAND_MODEL = '/mediapipe/hand_landmarker.task';
-let handDetector: Promise<import('@mediapipe/tasks-vision').HandLandmarker | null> | null = null;
+let handDetector: Promise<Guarded<import('@mediapipe/tasks-vision').HandLandmarker> | null> | null = null;
 
 function loadHands() {
   handDetector ??= (async () => {
     const { FilesetResolver, HandLandmarker } = await import('@mediapipe/tasks-vision');
     const files = await FilesetResolver.forVisionTasks(WASM_PATH);
-    return HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: HAND_MODEL, delegate: 'CPU' }, runningMode: 'IMAGE', numHands: 6, minHandDetectionConfidence: 0.4 });
+    const own = ownCanvas();
+    const tasks = await HandLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: HAND_MODEL, delegate: 'CPU' }, runningMode: 'IMAGE', numHands: 6, minHandDetectionConfidence: 0.4, canvas: own.canvas });
+    return { tasks, lost: own.lost };
   })().catch(() => { handDetector = null; return null; });
   return handDetector;
 }
+const dropHands = () => { const old = handDetector; handDetector = null; void old?.then((d) => { try { d?.tasks.close(); } catch { /* its context is gone */ } }); };
 
 /** Each hand's box (its 21 points, grown by a fifth), as fractions of the picture. */
 export function handBoxes(hands: ReadonlyArray<ReadonlyArray<{ x: number; y: number }>>): Array<{ x: number; y: number; w: number; h: number }> {
@@ -159,10 +202,10 @@ export function handBoxes(hands: ReadonlyArray<ReadonlyArray<{ x: number; y: num
 /** One look at a shot for the captions: the people, their hands and the pixels (one decoded frame for all three). */
 export async function lookAtShot(shot: AimShot): Promise<{ people: FoundPerson[]; hands: Array<{ x: number; y: number; w: number; h: number }>; pixels: { width: number; height: number; data: Uint8ClampedArray } } | null> {
   if (typeof document === 'undefined') return null;
-  const [ready, hands] = await Promise.all([load(), loadHands()]);
-  const canvas = await frameOf(shot, AbortSignal.timeout(TIMEOUT_MS));
+  await Promise.all([load(), loadHands()]);
+  const canvas = await frameOf(shot);
   const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
-  const people = ready ? await peopleIn(ready, canvas) : [];
-  const found = hands ? handBoxes(hands.detect(canvas).landmarks) : [];
+  const people = await onLiveDetectors(load, dropDetectors, (ready) => peopleIn(ready, canvas)) ?? [];
+  const found = await onLiveDetectors(loadHands, dropHands, (hands) => handBoxes(hands.detect(canvas).landmarks)) ?? [];
   return { people, hands: found, pixels: { width: pixels.width, height: pixels.height, data: pixels.data } };
 }

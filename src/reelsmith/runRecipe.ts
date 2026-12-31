@@ -45,7 +45,8 @@ export interface AnalyzeApi {
   geoGraphic?(req: { graphic: string; clips: MediaAsset[]; width: number; height: number; tiles?: string; gpx?: string; follow?: string; at?: number }): Promise<{ props: Record<string, unknown>; notes: string[] } | { error: string }>;
   /** RS-1284: where the clips were filmed, in short (null when none has GPS) */
   places?(assets: MediaAsset[]): Promise<PlacesSummary | null>;
-  musicGrid(asset: MediaAsset): Promise<Omit<AssemblyMusic, 'assetId' | 'name' | 'src'> | null>;
+  /** `wait`: once the song model has analysed the song (minutes the first time; `signal` gives up), else what there is now */
+  musicGrid(asset: MediaAsset, opts?: { wait?: boolean; signal?: AbortSignal }): Promise<Omit<AssemblyMusic, 'assetId' | 'name' | 'src'> | null>;
   /** A still image of one moment of a video, saved as a new upload (freeze frames); null when it cannot be read */
   stillFrame?(asset: Pick<MediaAsset, 'src'>, atSec: number): Promise<{ src: string; width: number; height: number } | null>;
   /** RS-1223: a reversed copy of `frames` frames of the source from `startSec` (its error message on failure) */

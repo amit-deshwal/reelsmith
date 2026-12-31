@@ -5,6 +5,7 @@ import { TEXT_GRAPHIC_CODE, type TextGraphicProps, type TextPreset } from './tex
 import { POS_PARAMS, wrapToFit } from './basicTextStyles';
 import type { MoveParam, TextContext, TextStyleDef } from './moves';
 import { num, str } from './moveKit';
+import { hasDevanagari } from '../scriptFonts';
 
 
 /** Average glyph width in em per typeface, for shrink-to-fit and for a line's box (lineBlocks.ts). */
@@ -63,7 +64,9 @@ function engine(ctx: TextContext, look: Look, extra: Partial<TextGraphicProps> =
   const tall = ctx.H > ctx.W;
   const base = Math.min(ctx.W, ctx.H) * num(ctx.params.size, 1) * look.size;
   // capitals run about 20% wider than mixed case; tracking-in also starts wider than it ends
-  const em = (EM[look.fontFamily] ?? 0.6) * (look.uppercase ? 1.2 : 1) + (look.spacing ?? 0) + (look.preset === 'tracking-in' ? 0.12 : 0);
+  // Devanagari letters hang from one line: space between them breaks it, and they have no capitals
+  const hindi = hasDevanagari(ctx.text), spacing = hindi ? 0 : look.spacing ?? 0;
+  const em = (EM[look.fontFamily] ?? 0.6) * (look.uppercase && !hindi ? 1.2 : 1) + spacing + (look.preset === 'tracking-in' ? 0.12 : 0);
   const maxWidth = look.maxWidth ?? 0.84;
   // a long line wraps into balanced lines before it shrinks: a 41-letter typewriter hook on one line came out 37px
   // the *accent* marks are punch-caps' own syntax: every other style printed the asterisks ("*DANCING LIKE MAD*." in a
@@ -73,7 +76,7 @@ function engine(ctx: TextContext, look: Look, extra: Partial<TextGraphicProps> =
   const total = (ctx.end - ctx.start) / ctx.fps;
   const props: TextGraphicProps = {
     text, preset: look.preset, fontFamily: look.fontFamily, fontWeight: look.fontWeight, fontSize, color: str(ctx.params.color, look.color),
-    accent: str(ctx.params.accent, look.accent), spacing: look.spacing ?? 0, uppercase: !!look.uppercase, align: look.align ?? 'center',
+    accent: str(ctx.params.accent, look.accent), spacing, uppercase: !!look.uppercase, align: look.align ?? 'center',
     x: num(ctx.params.x, x), y: num(ctx.params.y, y), maxWidth, enter: look.enter ?? 0.6, stagger: look.stagger ?? (undefined as unknown as number),
     exit: Math.min(0.35, total * 0.15), total, ...(look.shadow ? { shadow: true } : {}), ...(look.stroke ? { stroke: look.stroke } : {}),
     ...(look.opacity !== undefined ? { opacity: look.opacity } : {}), ...(look.subFontFamily ? { subFontFamily: look.subFontFamily } : {}), ...extra,
@@ -162,6 +165,11 @@ const behindYou: ClipTextStyle = {
  * word ("AMK") a fifth of the frame wide and barely visible.
  */
 export function sceneryTitleSize(text: string, W: number, H: number): number {
+  // Devanagari is set tight and heavy in its own face (about 100 px a letter; signs above and below take no width)
+  if (hasDevanagari(text)) {
+    const own = [...text.trim()].filter((c) => !/\p{Mn}/u.test(c)).length, high = H > W;
+    return Math.round(Math.min(high ? 0.16 : 0.22, Math.max(0.03, (high ? 0.8 : 0.55) / (((own * 100 + 120) / 320) * (H / W)))) * 1000) / 1000;
+  }
   const letters = [...text.trim()].length;
   const long = letters >= SCENERY_TIGHT_FROM;
   // a long name is set tight and heavier (about 136 px a letter) and may span 86% of a tall frame: at 183 px and 72%,
@@ -185,7 +193,7 @@ const landscape: ClipTextStyle = {
     { id: 'solid', type: 'boolean', label: 'Solid letters instead of outlines', default: false },
   ],
   build: () => {},
-  clipEffect: (ctx) => ({ assetId: 'builtin:fx-text-scenery', overrides: { y: num(ctx.params.y, 0.2), rise: num(ctx.params.rise, 1.8), outline: ctx.params.solid === true || [...ctx.text.trim()].length >= SCENERY_TIGHT_FROM ? 0 : 1, size: sceneryTitleSize(ctx.text, ctx.W, ctx.H) } }),
+  clipEffect: (ctx) => ({ assetId: 'builtin:fx-text-scenery', overrides: { y: num(ctx.params.y, 0.2), rise: num(ctx.params.rise, 1.8), outline: ctx.params.solid === true || hasDevanagari(ctx.text) || [...ctx.text.trim()].length >= SCENERY_TIGHT_FROM ? 0 : 1, size: sceneryTitleSize(ctx.text, ctx.W, ctx.H) } }),
 };
 
 const followTag: ClipTextStyle = {

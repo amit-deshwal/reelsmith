@@ -54,4 +54,30 @@ assert.deepEqual((await call('reels_shots_build', {}, [{ id: 'bg', props: { rsSh
   assert.match((await call('reels_shots_build', { plan: tag('Baga') })).error, /never named.*"Baga"/);
   assert.match((await call('reels_shots_build', { plan: tag('Goa') })).error, /unknown music/);
 }
+// the song's lift lands on the drop through the tool: stage 1's own start used to be filled in and turned that off
+{
+  const energy = Array.from({ length: 128 }, (_, i) => (i >= 60 && i < 64 ? 0.05 : i >= 64 ? 0.4 : 0.28));
+  const grid = { durationSec: 64, beatTimesSec: energy.map((_, i) => i * 0.5), beatsPerBar: 4, downbeatIndex: 0, energyPerBeat: energy };
+  const song = { ...asset('tune', 'audio'), durationInFrames: 1920 };
+  const reel = async (project: string, session: object, shots: unknown[], more: object = {}, beats: object = grid) => {
+    updateDirectorSession(project, { song: { assetId: 'tune', musicStart: 10 }, ...session });
+    let built: any;
+    const ctx = { getDoc: () => ({ assets: [...assets, song] }), getProjectId: () => project, getState: () => ({ fps: 30, width: 1080, height: 1920, items: [], tracks: {} }), commands: { batch: (actions: any) => { built = actions; } } } as unknown as AgentContext;
+    const out = await execReelsTool('reels_shots_build', { story: 'the boys in "PURE BLISS"', plan: { music: 'tune', shots, ...more } }, ctx, { api: { clipFeatures: async () => null, musicGrid: async () => beats } } as never) as any;
+    assert.equal(out.ok, true, JSON.stringify(out));
+    return { out, music: built.find((a: any) => a.item?.kind === 'audio' && a.item.track.startsWith('A') && a.item.sourceAssetId === 'tune')?.item, plan: built.find((a: any) => a.item?.props?.rsShotPlan)?.item.props.rsShotPlan };
+  };
+  const shots = [{ clip: '#1@1', beats: 8 }, { clip: '#2@1', beats: 8, part: 'drop' }];
+  const r = await reel('p-drop', {}, shots);
+  assert.equal(r.out.song.startsAtSec, 28); assert.equal(r.out.song.dropAtSongSec, 32); assert.equal(r.out.song.risesAtDrop, true);
+  assert.equal(r.music.srcInFrame, 28 * 30, 'the song on the timeline starts there too');
+  assert.equal(r.plan.musicStart, undefined, 'the saved plan does not pin the start');
+  const asked = await reel('p-drop-asked', { songFromAsked: true }, shots);
+  assert.equal(asked.out.song.startsAtSec, 10); assert.equal(asked.out.song.risesAtDrop, false); assert.match(asked.out.notes.join(), /does not get louder/);
+  assert.equal((await reel('p-drop-none', {}, [shots[0], { clip: '#2@1', beats: 8 }])).out.song.startsAtSec, 10, 'no drop: stage 1 decides');
+  assert.equal((await reel('p-drop-flat', {}, shots, {}, { ...grid, energyPerBeat: undefined })).out.song.startsAtSec, 10, 'no place found: stage 1 decides');
+  const half = await reel('p-drop-half', {}, [{ clip: '#1@1', beats: 8.5 }, shots[1]], { words: [{ text: 'GOA', beat: 8.5, beats: 2 }, { text: 'PURE BLISS', beat: 11, beats: 2 }, { text: 'making memories', beat: 13, beats: 2 }] });
+  assert.equal(half.out.song.dropAtSongSec, 32); assert.equal(half.out.song.risesAtDrop, true); assert.equal(half.plan.words[0].beat, 9);
+  assert.match(half.out.notes.join(), /"making memories" could sit on any reel/); assert.doesNotMatch(half.out.notes.join(), /"PURE BLISS"/);
+}
 console.log('shotTools: ok');

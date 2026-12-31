@@ -20,7 +20,7 @@ import { lintReel } from '../reelLint';
 import { keepLookColour } from '../lookColour';
 import { execFramesTool } from '../../agent/tools/frames-tool';
 import type { ClipFeatures } from '../assembler/scoring';
-import { directorSession, reelHistory, restoreDirectorSession, savedDirector, updateDirectorSession } from '../director/directorSession';
+import { directorSession, plannedGridApi, reelHistory, restoreDirectorSession, savedDirector, updateDirectorSession } from '../director/directorSession';
 import { PLAN_BRIEF, checkTreatment, parseTreatment, treatmentCard, treatmentIds } from '../director/treatment';
 import { catalogKind, catalogSlice } from '../director/catalogText';
 import { soundCheck } from '../director/soundCheck';
@@ -90,6 +90,8 @@ export async function runBuild(args: Record<string, unknown>, ctx: AgentContext,
   const plan = parsed.plan;
   const id = projectId(ctx);
   const session = restoreDirectorSession(id, ctx.getState().items as never);
+  // the song on the grid the plan was made on, even if a better one has arrived since
+  deps = { ...deps, api: plannedGridApi(deps.api, session) };
   // RS-1219: the treatment's tone sets how things move unless the plan names its own
   if (!plan.tone && session?.treatment) plan.tone = session.treatment.tone;
   // RS-1249: a shot list is built as written
@@ -286,6 +288,7 @@ const userFixOf = (args: Record<string, unknown>) => Array.isArray(args.keep) &&
 
 async function checkPlan(plan: ReelPlan, ctx: AgentContext, deps: ReelsDeps, assets: readonly MediaAsset[], brief: PlanBrief | undefined, repaired?: string[], keepMoments = false): Promise<PlanViolation[]> {
   const session = directorSession(projectId(ctx));
+  deps = { ...deps, api: plannedGridApi(deps.api, session) };
   const visual = directorVisuals(ctx);
   const fps = ctx.getState().fps;
   const song = plan.music ? assets.find((a) => a.id === plan.music) : undefined;

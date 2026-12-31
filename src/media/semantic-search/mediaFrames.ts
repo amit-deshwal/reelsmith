@@ -75,7 +75,7 @@ async function seekVideo(video: HTMLVideoElement, time: number, signal: AbortSig
 
 function fallbackSamplePlan(
   duration: number,
-  config: SemanticSamplingConfig = readSamplingConfig(),
+  config: SemanticSamplingConfig,
 ): SceneSamplePlan[] {
   if (!Number.isFinite(duration) || duration <= MIN_VIDEO_DURATION_SECONDS) {
     return [{ sampleTime: 0 }];
@@ -152,6 +152,47 @@ export function sceneAwareSamplePlan(
   return [...selected].sort((left, right) => left.sampleTime - right.sampleTime);
 }
 
+/** Raised when the plan below changes, so vectors kept from another plan are read again. */
+const PLAN_VERSION = 2;
+/** What decides which frames of a clip are read, for the keys its vectors are kept under. */
+export const samplePlanKey = (c: SemanticSamplingConfig = readSamplingConfig()): string =>
+  `p${PLAN_VERSION}/${c.intervalSeconds}/${c.maxFallbackFrames}/${c.maxSceneFrames}/${c.longVideoSeconds}`;
+
+/**
+ * Reelsmith: the frames read of a video, for the app, the agent eval and the command-line search alike. An even grid;
+ * a long video also takes the middle of each detected shot (`boundaries`), and the grid fills what those leave open: an
+ * uncut 65 s take used to get one frame, fewer than a 45 s clip.
+ */
+export function videoSamplePlan(
+  duration: number,
+  config: SemanticSamplingConfig = readSamplingConfig(),
+  boundaries: readonly number[] | null = null,
+): SceneSamplePlan[] {
+  const grid = fallbackSamplePlan(duration, config);
+  if (!boundaries || !(duration >= config.longVideoSeconds)) return grid;
+  const scenes = sceneAwareSamplePlan(duration, boundaries, config.maxSceneFrames);
+  const shots = sceneAwareSamplePlan(duration, boundaries, Infinity);
+  const near = Math.min(config.intervalSeconds, duration / grid.length) / 2;
+  const open = grid
+    .filter((g) => scenes.every((s) => Math.abs(s.sampleTime - g.sampleTime) >= near))
+    .map((g) => {
+      const shot = shots.find((s) => g.sampleTime >= s.sceneStart! && g.sampleTime < s.sceneEnd!);
+      return shot ? { ...shot, sampleTime: g.sampleTime } : g;
+    });
+  const room = Math.max(0, config.maxSceneFrames - scenes.length);
+  return [...scenes, ...(room ? evenlySelect(open, room) : [])].sort((left, right) => left.sampleTime - right.sampleTime);
+}
+
+/**
+ * Reelsmith: were these samples of one video read with a sparser plan than today's? (Their gaps are wider than the
+ * interval and the budget is not spent.) A clip indexed before the plan changed is read again.
+ */
+export function sparselySampled(times: readonly number[], config: SemanticSamplingConfig = readSamplingConfig()): boolean {
+  if (!times.length || times.length >= Math.min(config.maxFallbackFrames, config.maxSceneFrames)) return false;
+  const sorted = [...times].sort((a, b) => a - b);
+  return sorted[0]! > config.intervalSeconds || sorted.some((t, i) => i > 0 && t - sorted[i - 1]! > config.intervalSeconds * 2);
+}
+
 export async function detectSceneBoundaries(
   asset: MediaAsset,
   signal: AbortSignal,
@@ -175,17 +216,6 @@ export async function detectSceneBoundaries(
   }
 }
 
-async function scenePlanForLongVideo(
-  asset: MediaAsset,
-  duration: number,
-  signal: AbortSignal,
-  config: SemanticSamplingConfig,
-): Promise<SceneSamplePlan[] | null> {
-  if (duration < config.longVideoSeconds) return null;
-  const boundaries = await detectSceneBoundaries(asset, signal);
-  return boundaries ? sceneAwareSamplePlan(duration, boundaries, config.maxSceneFrames) : null;
-}
-
 async function sampleVideo(asset: MediaAsset, signal: AbortSignal): Promise<FramePixels[]> {
   const video = document.createElement('video');
   video.crossOrigin = 'anonymous';
@@ -195,8 +225,8 @@ async function sampleVideo(asset: MediaAsset, signal: AbortSignal): Promise<Fram
   try {
     await waitForMedia(video, 'loadeddata', signal);
     const config = readSamplingConfig();
-    const plan = await scenePlanForLongVideo(asset, video.duration, signal, config)
-      ?? fallbackSamplePlan(video.duration, config);
+    const boundaries = video.duration >= config.longVideoSeconds ? await detectSceneBoundaries(asset, signal) : null;
+    const plan = videoSamplePlan(video.duration, config, boundaries);
     const frames: FramePixels[] = [];
     for (const sample of plan) {
       throwIfAborted(signal);

@@ -8,7 +8,8 @@ import { steadyBoxAt } from '../../../shared/reelsmith/objectTrack';
 import { LONG_ACCENTS, type LayerMove } from '../../../shared/reelsmith/shotPlan';
 import { outlineLikeness } from '../../../shared/reelsmith/objectTrack';
 import { stableId } from '../assembler/rng';
-import { fillTransformForFocus } from '../cropFocus';
+import { fillTransformForContent, fillTransformForFocus } from '../cropFocus';
+import { clipHeading } from '../director/carryMotion';
 import { focusForRange } from '../titleClear';
 import { FRONT_CUTOUT } from '../director/frontCutout';
 import { textStyleById } from '../director/moves';
@@ -26,6 +27,12 @@ interface Cut { white?: number; invert?: number; /** a round window instead of a
 export interface Compiled { actions: AtomicAction[]; sfx: SfxEvent[]; warnings: string[]; joins: Array<{ shot: number; type: string; asked: string }>; /** text items that may be moved off faces */ lines: Set<string> }
 
 const CARD = 0.46;
+/** Canvas pixels per source pixel at which two things meet, past which the meeting is soft. */
+const SOFT_MEET = 2;
+/** A face keeps this much clear of the frame's edge (share of the frame) through the camera's move... */
+const FACE_GAP = 0.02;
+/** ...but a close-up that nearly fills the frame may still grow this much. */
+const LEAST_ZOOM = 1.12;
 /** Below this the two things of a match zoom do not look like one shape. */
 export const LIKE = 0.7;
 /** the engine's own text style: a word as wide as the frame */
@@ -35,7 +42,10 @@ export function compileShots(laid: Laid, tracks: Tracks, f: Frame, fps: number, 
   const actions: AtomicAction[] = [], sfx: SfxEvent[] = [], warnings: string[] = [], joins: Compiled['joins'] = [], lines: Compiled['lines'] = new Set();
   const { shots } = laid;
   const id = (...p: Array<string | number>) => stableId('rs-shots', seed, ...p);
-  const pics = shots.map((s) => pictureOn(f, s.clip.width ?? 0, s.clip.height ?? 0, s.shot.flip));
+  /** the picture inside a re-shared clip's baked-in bars */
+  const contentOf = (p: Playing): ObjectBox | undefined => { const c = p.clip.sourceAnalysis?.flaws?.content; return c && c.w > 0 && c.h > 0 ? [c.x, c.y, c.w, c.h] : undefined; };
+  const pics = shots.map((s) => pictureOn(f, s.clip.width ?? 0, s.clip.height ?? 0, s.shot.flip, contentOf(s)));
+  const canvas = { fps, W: f.W, H: f.H };
 
   const box = (t: ObjectTrack | undefined, s: Playing, frame: number) => (t && steadyBoxAt(t, sourceSec(s, frame, fps))) || null;
   const track = (index: number | string, phrase: string | undefined, b?: ObjectBox) => (phrase ? tracks.get(needKey(index, phrase, b)) : undefined);
@@ -61,7 +71,8 @@ export function compileShots(laid: Laid, tracks: Tracks, f: Frame, fps: number, 
   const own = shots.map((s, i) => {
     const p = pics[i]!;
     const len = s.end - s.start, from = Math.round(sourceFrame(s, s.start));
-    const fill = fillTransformForFocus(s.clip.width ?? 0, s.clip.height ?? 0, f.W, f.H, focusForRange(s.clip, from, Math.max(from + 1, Math.round(sourceFrame(s, s.end)))));
+    const face = focusForRange(s.clip, from, Math.max(from + 1, Math.round(sourceFrame(s, s.end)))), content = s.clip.sourceAnalysis?.flaws?.content;
+    const fill = (content && fillTransformForContent(s.clip.width ?? 0, s.clip.height ?? 0, f.W, f.H, content)) ?? fillTransformForFocus(s.clip.width ?? 0, s.clip.height ?? 0, f.W, f.H, face);
     const cover = coverScale(f, p);
     const base = { s: Math.max(cover, fill?.scale ?? cover), x: ((s.shot.flip ? -1 : 1) * (fill?.x ?? 0) / 100) * f.W, y: ((fill?.y ?? 0) / 100) * f.H };
     // RS-1327: a thing that pops out of its shot whole has to be whole in the frame
@@ -72,20 +83,50 @@ export function compileShots(laid: Laid, tracks: Tracks, f: Frame, fps: number, 
       if (popped[0] < 0.008 || popped[0] + popped[2] > 0.992) warnings.push(`shots[${s.index}]: "${s.shot.join!.to}" is cut by the edge of its own picture, so the cut-out has a straight side; take a second where it is whole, or another join.`);
     }
     // RS-1324: no shot sits still. A cut lands with a small kick, then the camera keeps going, faster at first
-    const camera = s.shot.camera ?? CAMERA_TURN[i % CAMERA_TURN.length]!, travel = Math.min(0.24, 0.05 * (len / fps) + 0.07);
+    const travel = Math.min(0.24, 0.05 * (len / fps) + 0.07), focus: ObjectBox | undefined = face && [face.x, face.y, face.w, face.h];
+    // where the face is before the camera moves, and how far it may grow about its own middle and stay whole
+    const seen = focus && boxOnCanvas(f, p, keepCovered(f, p, base), focus), mid = seen && { x: seen.x + seen.w / 2, y: seen.y + seen.h / 2 };
+    const camera = s.shot.camera ?? autoCamera(i, travel, seen);
     const kick = i > 0 && (s.shot.join?.type ?? 'cut') === 'cut' && camera !== 'still';
     const punches = (s.shot.accents ?? []).filter((a) => a.type === 'punch').map((a) => accentFrame(s, a.beat));
-    return (frame: number): Pose => {
-      const u = clamp((frame - s.start) / Math.max(1, len - 1), 0, 1), t = 1 - (1 - u) ** 1.5;
-      const side = camera === 'left' || camera === 'right' || camera === 'up' || camera === 'down';
+    const side = camera === 'left' || camera === 'right' || camera === 'up' || camera === 'down', wide = camera === 'left' || camera === 'right';
+    const zoomAt = (frame: number) => {
+      const t = 1 - (1 - clamp((frame - s.start) / Math.max(1, len - 1), 0, 1)) ** 1.5;
       let z = camera === 'still' ? 1 : side ? 1 + travel : 1 + travel * (camera === 'push' ? t : 1 - t);
-      const slide = side ? travel * (2 * t - 1) * (camera === 'left' || camera === 'up' ? 1 : -1) * 0.5 : 0;
       if (kick && frame >= s.start) z *= 1 + 0.1 * Math.exp(-(frame - s.start) / (0.09 * fps));
       for (const at of punches) if (frame >= at) z *= 1 + 0.16 * Math.exp(-(frame - at) / (0.09 * fps));
-      const wide = camera === 'left' || camera === 'right';
+      return z;
+    };
+    // the camera, the kick and the punches together stop where the face would leave the frame
+    const peak = Math.max(...Array.from({ length: len }, (_, k) => zoomAt(s.start + k)));
+    const reach = (at: number, size: number, whole: number) => (Math.min(at, whole - at) - FACE_GAP * whole) / Math.max(1, size / 2);
+    // along a slide the picture grows about the frame's middle, and the slide takes its share
+    const past = (at: number, size: number, whole: number) => (whole * (0.5 - FACE_GAP - travel / 2)) / (Math.abs(at - whole / 2) + size / 2);
+    const room = seen && mid ? Math.max(LEAST_ZOOM, Math.min(wide ? past(mid.x, seen.w, f.W) : reach(mid.x, seen.w, f.W), side && !wide ? past(mid.y, seen.h, f.H) : reach(mid.y, seen.h, f.H))) : Infinity;
+    const less = peak > room ? (room - 1) / (peak - 1) : 1;
+    return (frame: number): Pose => {
+      const u = clamp((frame - s.start) / Math.max(1, len - 1), 0, 1), t = 1 - (1 - u) ** 1.5;
+      const slide = side ? travel * (2 * t - 1) * (camera === 'left' || camera === 'up' ? 1 : -1) * 0.5 : 0;
+      const z = 1 + (zoomAt(frame) - 1) * less;
+      if (focus && mid) { const q = poseFor(f, p, focus, base.s * z, mid.x, mid.y); return keepCovered(f, p, { s: q.s, x: wide ? base.x * z + slide * f.W : q.x, y: side && !wide ? base.y * z + slide * f.H : q.y }); }
       return keepCovered(f, p, { s: base.s * z, x: base.x * z + (wide ? slide * f.W : 0), y: base.y * z + (side && !wide ? slide * f.H : 0) });
     };
   });
+  /**
+   * The camera of a shot whose plan names none: the next of the turn, but along with a clip that already sweeps (never
+   * against it), and not up or down (or sideways) when that would push the face there out of the frame.
+   */
+  function autoCamera(i: number, travel: number, face: { x: number; y: number; w: number; h: number } | undefined): (typeof CAMERA_TURN)[number] {
+    const s = shots[i]!, turn = CAMERA_TURN[i % CAMERA_TURN.length]!;
+    if (turn === 'push' || turn === 'pull') return turn;
+    const a = sourceSec(s, s.start, fps), b = sourceSec(s, s.end - 1, fps), heading = clipHeading(s.clip, Math.min(a, b), Math.max(a, b), canvas, s.shot.flip);
+    // the picture slides right when the camera goes left
+    const go = heading ? (turn === 'left' || turn === 'right' ? (heading === 'right' ? 'left' : 'right') : 'push') : turn;
+    if (go === 'push' || !face) return go;
+    const [at, size, whole] = go === 'left' || go === 'right' ? [face.x, face.w, f.W] : [face.y, face.h, f.H];
+    const z = 1 + travel, m = (at + size / 2 - whole / 2) * z, half = (size / 2) * z, slip = (travel / 2) * whole, edge = whole * (0.5 - FACE_GAP);
+    return Math.abs(m) + half + slip > edge ? 'push' : go;
+  }
   function accentFrame(s: LaidShot, beat: number): number {
     return clamp(laid.frame(s.beat + beat), s.start, s.end - 1);
   }
@@ -154,6 +195,8 @@ export function compileShots(laid: Laid, tracks: Tracks, f: Frame, fps: number, 
       const ba = box(tout, prev, cut - 1), bb = box(tin, s, cut);
       if (!ba || !bb) { missing(i, !ba ? j.from! : j.to!); return; }
       const m = meet(f, pa, ba, pb, bb);
+      const big = Math.max(prev.clip.width ? (m.a.s * pa.w) / prev.clip.width : 0, s.clip.width ? (m.b.s * pb.w) / s.clip.width : 0);
+      if (big > SOFT_MEET) warnings.push(`shots[${s.index}]: "${j.from}" and "${j.to}" are enlarged ${big.toFixed(1)}x where they meet, so the zoom goes soft; match bigger things (about 10% of the picture or more).`);
       if (tin!.outline && tout!.outline) {
         const like = outlineLikeness({ outline: tout!.outline, aspect: (ba[2] * pa.w) / (ba[3] * pa.h), flip: pa.flip }, { outline: tin!.outline, aspect: (bb[2] * pb.w) / (bb[3] * pb.h), flip: pb.flip });
         if (like < LIKE) warnings.push(`shots[${s.index}]: "${j.from}" and "${j.to}" do not have one shape as filmed (${Math.round(like * 100)}% alike, a good match is over ${Math.round(LIKE * 100)}%), so the zoom looks like a jump; match two things seen from the same side, or use another join.`);
@@ -213,7 +256,10 @@ export function compileShots(laid: Laid, tracks: Tracks, f: Frame, fps: number, 
       sfx.push({ frame: cut, cue: 'whoosh-soft' });
     } else if (j.type === 'whip') {
       // two pictures side by side on one strip, thrown past the frame; each is on the shot's lane on its own side of the cut
-      const way = whips++ % 2 ? 1 : -1, u = (fr: number) => easeInOut(clamp((fr - (cut - n) + 0.5) / (2 * n), 0, 1));
+      // the way the camera already goes out of the first shot, else into the second; else each whip the other way
+      const near = 0.5, out = sourceSec(prev, cut - 1, fps), into = sourceSec(s, cut, fps);
+      const heading = clipHeading(prev.clip, out - near, out, canvas, prev.shot.flip) ?? clipHeading(s.clip, into, into + near, canvas, s.shot.flip);
+      const way = heading ? (heading === 'right' ? 1 : -1) : whips++ % 2 ? 1 : -1, u = (fr: number) => easeInOut(clamp((fr - (cut - n) + 0.5) / (2 * n), 0, 1));
       const outA = (fr: number): Pose => { const o = ownA(fr); return { ...o, x: o.x + way * u(fr) * f.W }; };
       const inB = (fr: number): Pose => { const o = ownB(fr); return { ...o, x: o.x - way * (1 - u(fr)) * f.W }; };
       before.pose = (fr) => (fr < cut - n ? ownA(fr) : outA(fr));
@@ -298,9 +344,11 @@ export function compileShots(laid: Laid, tracks: Tracks, f: Frame, fps: number, 
       extra = { matte: t, cut: {}, name: `${l.clip.name} (${p.thing} cut out)` };
     } else {
       const focus = focusForRange(l.clip, Math.round(sourceFrame(l, l.start)), Math.round(sourceFrame(l, l.end)));
-      const aspect = p.as === 'circle' ? 1 : clamp(pic.w / pic.h, 0.8, 1.4), w = Math.min(pic.w, pic.h * aspect) * (p.as === 'circle' ? 0.98 : 1), h = w / aspect;
-      const mid = (at: number, whole: number, part: number) => clamp((at - 0.5) * whole, -(whole - part) / 2, (whole - part) / 2);
-      mx = mid(focus ? focus.x + focus.w / 2 : 0.5, pic.w, w); my = mid(focus ? focus.y + focus.h / 2 : 0.5, pic.h, h); wide = w;
+      // (inside its black bars, when it has them)
+      const [bx, by, bw, bh] = contentOf(l) ?? [0, 0, 1, 1];
+      const aspect = p.as === 'circle' ? 1 : clamp((pic.w * bw) / (pic.h * bh), 0.8, 1.4), w = Math.min(pic.w * bw, pic.h * bh * aspect) * (p.as === 'circle' ? 0.98 : 1), h = w / aspect;
+      const mid = (at: number, from: number, share: number, whole: number, part: number) => clamp((at - 0.5) * whole, (from - 0.5) * whole + part / 2, (from + share - 0.5) * whole - part / 2);
+      mx = mid(focus ? focus.x + focus.w / 2 : bx + bw / 2, bx, bw, pic.w, w); my = mid(focus ? focus.y + focus.h / 2 : by + bh / 2, by, bh, pic.h, h); wide = w;
       extra = p.as === 'circle' ? { cut: { circle: [0.5 + mx / f.W, 0.5 - my / f.H, w / Math.min(f.W, f.H)] }, name: `${l.clip.name} (round)` }
         : { crop: { left: 0.5 + (mx - w / 2) / f.W, right: 0.5 - (mx + w / 2) / f.W, top: 0.5 + (my - h / 2) / f.H, bottom: 0.5 - (my + h / 2) / f.H }, name: `${l.clip.name} (card)` };
     }
@@ -323,8 +371,8 @@ export function compileShots(laid: Laid, tracks: Tracks, f: Frame, fps: number, 
   for (const w of laid.words) {
     const items = wordItems(w, { f, fps, frame: laid.frame, id: (...p) => id('words', w.index, ...p), lane: (a, b) => lane('T', 5, a, b) });
     actions.push(...items);
-    // words nobody placed may be moved off faces; a line in parts or with a second line would come apart
-    if (!w.words.at && !w.words.behind && !w.words.moves && items.length === 1 && items[0]!.type === 'add') lines.add(items[0]!.item.id);
+    // moved off faces as one line, its parts and its second line together; words behind a thing stay with it
+    if (!w.words.behind) for (const a of items) if (a.type === 'add') lines.add(a.item.id);
     if (w.words.look !== 'small') for (const at of w.hits) sfx.push({ frame: at, cue: 'thud' });
   }
   return { actions, sfx, warnings, joins, lines };

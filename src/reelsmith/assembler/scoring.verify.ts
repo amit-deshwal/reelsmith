@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { bestWindow, groupNearDuplicates, hammingDistance, scoreWindow, toAssemblyClips, type ClipFeatures, type WindowFeatures } from './scoring';
+import { bestWindow, groupNearDuplicates, hammingDistance, isSoft, scoreWindow, toAssemblyClips, type ClipFeatures, type WindowFeatures } from './scoring';
 import { pickClips } from './strobe';
 
 const win = (start: number, end: number, o: Partial<WindowFeatures> = {}): WindowFeatures => ({
@@ -41,6 +41,13 @@ assert.equal(picked.length, 3, 'a,b,c collapse to one; d and e remain');
 assert.ok(picked.some((c) => c.assetId === 'b'), 'best of the group wins');
 assert.ok(!picked.some((c) => c.assetId === 'a' || c.assetId === 'c'));
 
+// the 480 px focus decides where it was measured: a blurred window loses to a sharp one the thumbnail cannot tell apart
+{
+  const w = (focus?: number): WindowFeatures => ({ startFrame: 0, endFrame: 60, sharpness: 1, exposure: 0.8, motion: 0.2, subject: 0, speech: false, ...(focus !== undefined ? { focus } : {}) });
+  assert.ok(scoreWindow(w(0.3)) < scoreWindow(w(0.9)));
+  assert.ok(isSoft(w(0.49)) && !isSoft(w(0.5)) && !isSoft(w()));
+  assert.ok(isSoft({ sharpness: 0.29 }) && !isSoft({ sharpness: 0.2, focus: 0.8 }));
+}
 console.log('scoring.verify: ok');
 
 assert.equal(hammingDistance('not-a-hash', 'not-a-hash'), 64, 'invalid hashes must not create duplicate groups');

@@ -376,12 +376,15 @@ export function reelsmithAnalyzePlugin(): Plugin {
         // the delivered file has the preset's size when it passes (a 4K render is re-encoded down to it)
         return { result: await finalizeForInstagram(file, sized, {}, holds), width: sized.width, height: sized.height };
       });
-      route('/api/reelsmith/music-grid', async (body) => {
+      route('/api/reelsmith/music-grid', async (body, gone) => {
         const file = localFile(body.src);
         if (typeof file !== 'string') throw new Error(file.error);
         // RS-1294: once the song model has analysed this song (the first read starts it), its sections, beats and bars
-        const structure = cachedStructure(file);
-        if (!structure) warmSongStructure(file);
+        let structure = cachedStructure(file);
+        if (!structure) {
+          warmSongStructure(file);
+          if (body.wait === true) structure = await analyzeSongStructure(file, undefined, gone);
+        }
         return { grid: await songGridOf(file, structure) };
       });
       route('/api/reelsmith/voice-model', async (body, gone) => {

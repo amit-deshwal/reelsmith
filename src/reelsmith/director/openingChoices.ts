@@ -8,6 +8,7 @@ import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
 import { planEndsViolations } from './endsCheck';
 import { openingLuma, type HookClip } from './hookRepair';
 import { openerMoments } from './openers';
+import { sidewaysShare } from '../assembler/uprightStretch';
 import { atOf } from './planMoments';
 import { DOING, posedViolations } from './posedHook';
 import { liveliestStart } from './stillShots';
@@ -37,6 +38,7 @@ export async function openingChoices(clips: readonly OpeningClip[], fps: number,
   const backs: number[] = [], good: string[] = [];
   for (const c of acting) {
     const at = lively(c);
+    if (sidewaysShare(c.sideways, at, at + SHOT_SEC) > 0) continue;
     if (await look(c.n, at)) { backs.push(c.n); continue; }
     if ((openingLuma(c, at, fps) ?? 1) >= LIT && !reacting.some((r) => r.startsWith(`#${c.n}@`))) good.push(`#${c.n}@${at}`);
   }

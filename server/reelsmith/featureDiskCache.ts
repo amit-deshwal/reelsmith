@@ -18,7 +18,7 @@ const HEAD_BYTES = 4 * 1024 * 1024;
  * featureDiskCache.verify.ts fails when one is edited, so that choice is made each time.
  */
 export const READINGS = {
-  clip: { version: '7d5108f07b5b', sources: ['./clipFeatures.ts', './clipSounds.ts', './footageFlaws.ts', '../../shared/reelsmith/footageFlaws.ts', '../../shared/reelsmith/shotColor.ts'] },
+  clip: { version: 'focus-480', sources: ['./clipFeatures.ts', './frameFocus.ts', './clipSounds.ts', './footageFlaws.ts', '../../shared/reelsmith/footageFlaws.ts', '../../shared/reelsmith/shotColor.ts'] },
   speech: { version: 'cfed6d8f5bcd', sources: ['./clipFeatures.ts'] },
   grid: { version: '86d1809707a6', sources: ['./songGrid.ts', './beatDetect.ts', './songChroma.ts', './songOnsets.ts', '../../src/reelsmith/assembler/drop.ts'] },
   'reaction-faces': { version: '762feec86d97', sources: ['./reactionFaces.ts', '../../shared/reelsmith/reactionFaces.ts'] },

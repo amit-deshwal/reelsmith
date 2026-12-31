@@ -33,6 +33,13 @@ const hole = inFrame(f, { x: 300, y: 1000, w: 260, h: 150 }), q = coverRect(f, t
 assert.ok(f.W / 2 + q.x - (tall.w * q.s) / 2 <= hole.x + 0.5 && f.W / 2 + q.x + (tall.w * q.s) / 2 >= hole.x + hole.w - 0.5);
 assert.ok(f.H / 2 + q.y - (tall.h * q.s) / 2 <= hole.y + 0.5 && f.H / 2 + q.y + (tall.h * q.s) / 2 >= hole.y + hole.h - 0.5);
 
+// a picture with baked-in bars: every pose keeps the bars out, whatever the join asks for
+{
+  const barred = pictureOn(f, 1080, 1920, false, [0, 0.25, 1, 0.5]), inside = (q: Pose) => { const b = boxOnCanvas(f, barred, q, [0, 0.25, 1, 0.5]); assert.ok(b.x <= 0.5 && b.y <= 0.5 && b.x + b.w >= f.W - 0.5 && b.y + b.h >= f.H - 0.5, JSON.stringify(b)); };
+  near(coverScale(f, barred), 2, 1e-9);
+  inside(keepCovered(f, barred, { s: 1, x: 500, y: -900 })); inside(meet(f, barred, [0.4, 0.3, 0.2, 0.1], tall, mirror).a); inside(coverRect(f, barred, { s: 2.4, x: 100, y: 80 }, { x: 0, y: 0, w: f.W, h: f.H }));
+}
+
 assert.equal(thin(Array.from({ length: 60 }, (_, i) => i * 2), 0.01).length, 2, 'a straight line needs its ends');
 const curve = Array.from({ length: 40 }, (_, i) => Math.sin(i / 6)), keys = thin(curve, 0.01);
 assert.ok(keys.length < 30);

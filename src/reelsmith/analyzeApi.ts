@@ -14,8 +14,8 @@ import type { PointTrack } from '../../shared/reelsmith/pointTrack';
 import type { PlacesSummary } from '../../shared/reelsmith/geoMap';
 
 export function createAnalyzeApi(fetcher: typeof fetch = fetch, subjects: typeof analyzeSubjects = analyzeSubjects, tags?: AnalyzeApi['shotTags']): AnalyzeApi {
-  async function post<T>(path: string, body: unknown): Promise<T | null> {
-    const response = await fetcher(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  async function post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T | null> {
+    const response = await fetcher(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...(signal ? { signal } : {}) });
     return response.ok ? await response.json() as T : null;
   }
   /** A route that makes a smoothed copy of a span: the copy, why it was skipped, or why it failed. */
@@ -147,7 +147,7 @@ export function createAnalyzeApi(fetcher: typeof fetch = fetch, subjects: typeof
       const r = await transcribePath(asset.src, (note) => { if (note) onProgress?.(note); }, opts?.language ? { languageCode: opts.language } : {});
       return r.words.length ? r.words.map((w) => ({ text: w.text, start: w.start, end: w.end })) : null;
     },
-    musicGrid: async (asset) => (await post<{ grid: never }>('/api/reelsmith/music-grid', { src: asset.src }))?.grid ?? null,
+    musicGrid: async (asset, opts) => (await post<{ grid: never }>('/api/reelsmith/music-grid', { src: asset.src, ...(opts?.wait ? { wait: true } : {}) }, opts?.signal))?.grid ?? null,
   };
 }
 

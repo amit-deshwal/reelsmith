@@ -26,7 +26,7 @@ A person who stays in one place for four beats is for words behind them and effe
 
 **The shape** (24-32 s with a song; for a shorter reel cut the body, keep the rest):
 
-1. `intro`, about 20 beats. The first picture is what stops the scroll: a sharp, close person or face when a good one can lead into the match zoom, never a parked thing alone if there is a choice. A `small` line is on it from beat 0, about these people: a tease, a contrast, a promise ("it was supposed to be a chill trip"), not the place's name. Then the best match zoom by second 2, a pop-in, big words from beat 5 on, one held shot (4 beats) with words behind the person, grey on them and `liquid` round them, `paint` for its last half beat.
+1. `intro`, about 20 beats. The first picture is what stops the scroll: a sharp, close person or face when a good one can lead into the match zoom, never a parked thing alone if there is a choice. A `small` line is on it from beat 0, about these people: a tease, a contrast, a promise, not the place's name. Then the best match zoom by second 2, a pop-in, big words from beat 5 on, one held shot (4 beats) with words behind the person, grey on them and `liquid` round them, `paint` for its last half beat.
 2. `title`: `{ "clip": "black", "beats": 4 }`: who, then where. The last line holds over the first shot of the drop.
 3. `drop`: the place, the vehicle, the biggest picture. Leave `musicStart` out: the song is started so its lift falls here.
 4. `body`, 16-20 beats: a join every second or third shot, one card that stays over three shots, one thing cut out over another scene.
@@ -37,7 +37,7 @@ A person who stays in one place for four beats is for words behind them and effe
 
 **Words** (`words`: 8-13 lines, on beats of the reel, free of the shots)
 - One to three words each, written for these people and this trip. Facts only from the user's story or the picture.
-- `|` splits a line into parts that land on `hits`: `"PAR|TY"`, `"READY |FOR THIS"` (keep the space). `parts: "swap"` replaces instead of adding.
+- `|` splits a line into parts that land on `hits`: `"WO|RD"` in one word, `"TWO |WORDS"` between words (keep the space). `parts: "swap"` replaces instead of adding.
 - `look`: `white` (the shout), `yellow` (the second voice: Hindi if the user or the song speaks it), `small` (a caption at y 0.76, above Instagram's own text), `name` (the place). `sub` puts a second language under the line.
 - `behind` a thing: put the line where the head covers its lower half (the head's top edge, `at` y a little above it). A word nobody's head touches is simply in the sky: still good.
 - Hold one word over two or three shots and `moves` it to a free place on each cut.
@@ -67,15 +67,17 @@ A person who stays in one place for four beats is for words behind them and effe
   { "clip": "black", "beats": 4, "part": "title" },
   { "clip": "#26@13.6", "beats": 2, "part": "drop", "accents": [{ "type": "shake", "beat": 0 }] }
 ], "words": [
-  { "text": "two years of 'next month'", "look": "small", "beat": 0, "beats": 3, "at": [0.5, 0.76] },
-  { "text": "READY |FOR THIS", "beat": 5, "beats": 2.5, "hits": [0, 0.5], "at": [0.5, 0.66], "sub": { "text": "तैयार हो?", "beat": 1 } },
-  { "text": "गोवा", "look": "yellow", "beat": 7.5, "beats": 3.5, "at": [0.5, 0.29], "behind": "man" },
-  { "text": "PAR|TY", "beat": 11.5, "beats": 3, "at": [0.5, 0.24], "behind": "man in plaid shirt" },
-  { "text": "WELCOME TO", "beat": 15, "beats": 4, "at": [0.5, 0.42], "sub": { "text": "Goa", "look": "name", "beat": 1 } }
+  { "text": "<a tease about these people>", "look": "small", "beat": 0, "beats": 3, "at": [0.5, 0.76] },
+  { "text": "<A SHOUT |IN TWO>", "beat": 5, "beats": 2.5, "hits": [0, 0.5], "at": [0.5, 0.66], "sub": { "text": "<its answer, second language>", "beat": 1 } },
+  { "text": "<one word, second language>", "look": "yellow", "beat": 7.5, "beats": 3.5, "at": [0.5, 0.29], "behind": "man" },
+  { "text": "<WO|RD>", "beat": 11.5, "beats": 3, "at": [0.5, 0.24], "behind": "man in plaid shirt" },
+  { "text": "<WHO THEY ARE>", "beat": 15, "beats": 4, "at": [0.5, 0.42], "sub": { "text": "<the place, if the user named it>", "look": "name", "beat": 1 } }
 ], "layers": [
   { "clip": "#12@4.5", "as": "card", "beat": 25, "beats": 5, "at": [0.5, 0.42], "size": 0.6, "leave": "drop", "moves": [{ "beat": 2, "at": [0.42, 0.38] }] }
 ] }
 ```
+
+The example shows the shape, not the words: everything in `<…>` is yours to write for this story, and no bracket reaches the screen.
 
 Beats in `words` and `layers` count from the reel's start: add up the shots before writing them. Beats in `accents` count from their shot's start, in `moves` from their layer's.
 

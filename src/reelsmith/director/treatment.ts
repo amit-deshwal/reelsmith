@@ -444,7 +444,7 @@ function checkTreatmentAll(t: Treatment, ctx: TreatmentContext): TreatmentFindin
   t.parts.forEach((p, i) => { const min = moveById(p.move)?.beats.min; if (min !== undefined && p.beats < min) out.push({ issue: `part ${i} is ${p.beats} beats and ${p.move} needs at least ${min}`, fix: `give it ${Math.ceil(min / 4) * 4} beats out of a neighbour's, or a move that fits ${p.beats} (zoom-punch, cut, hold)` }); });
   // RS-1313: nor a quiet picture, when the footage has a face shouting or laughing
   if (!posed && !STILL_TONES.has(t.tone)) {
-    const quiet = quietOpening(firstRef, { clips: ctx.clips.map((c) => ({ n: c.n, seconds: c.seconds, kind: c.kind, features: c.features, someone: showsSomeone(c), doing: doingScore(c) })), clipNumber: (r) => clipOf(r, ctx.clips)?.clip.n, fps: ctx.fps });
+    const quiet = quietOpening(firstRef, { clips: ctx.clips.map((c) => ({ n: c.n, seconds: c.seconds, kind: c.kind, features: c.features, ...(c.sideways ? { sideways: c.sideways } : {}), someone: showsSomeone(c), doing: doingScore(c) })), clipNumber: (r) => clipOf(r, ctx.clips)?.clip.n, fps: ctx.fps });
     if (quiet) out.push(quiet);
   }
   // RS-1272 (6): a hero or a cast moment the plan rule will refuse as dark (#26@9.6 at exposure 0.05 was a hero in both runs)

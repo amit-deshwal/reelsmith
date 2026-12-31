@@ -13,6 +13,8 @@ export interface WarmDeps {
   clipMeasure?: (asset: MediaAsset, fps: number) => Promise<unknown>;
   mediaFps?: (srcs: string[]) => Promise<Array<number | null>>;
   shotTags?: (projectId: string, assets: MediaAsset[]) => Promise<unknown>;
+  /** a song's beat grid: reading it starts the song model on the server, so its sections are there when stage 1 asks */
+  songGrid?: (asset: MediaAsset) => Promise<unknown>;
 }
 
 export interface WarmInput {
@@ -45,10 +47,28 @@ export async function warmupFps(input: Pick<WarmInput, 'assets' | 'fps' | 'timel
 const started = new Map<string, Promise<void>>();
 export const warmKey = (projectId: string, visuals: readonly MediaAsset[], fps: number) => `${projectId}|${fps}|${visuals.map((a) => `${a.id}:${a.src}`).join(',')}`;
 
+/** The songs stage 1 reads: the first four imported audio files, uploads done (directorOptions narrationOptions). */
+async function warmSongs(input: WarmInput, read: (asset: MediaAsset) => Promise<unknown>): Promise<void> {
+  for (const a of input.assets.filter((x) => x.kind === 'audio').slice(0, 4)) {
+    const key = `${input.projectId}|song|${a.id}:${a.src}`;
+    if (!a.src || a.src.startsWith('blob:') || started.has(key)) continue;
+    const work = read(a).then(() => undefined, () => undefined);
+    remember(key, work);
+    await work;
+  }
+}
+
+const remember = (key: string, work: Promise<void>) => {
+  started.set(key, work);
+  if (started.size > 20) started.delete(started.keys().next().value!);
+};
+
 /** Analyse the clips the way stage 1 will (three at a time, like it), and read their shot tags; never throws. */
 export function warmDirectorAnalysis(input: WarmInput, deps: WarmDeps): Promise<void> {
+  if (!input.projectId) return Promise.resolve();
+  const songs = deps.songGrid ? warmSongs(input, deps.songGrid) : Promise.resolve();
   const visuals = warmupVisuals(input.assets, input.referenceId);
-  if (!visuals.length || !input.projectId) return Promise.resolve();
+  if (!visuals.length) return songs;
   const run = async () => {
     const fps = await warmupFps(input, deps.mediaFps);
     const key = warmKey(input.projectId, visuals, fps);
@@ -63,11 +83,12 @@ export function warmDirectorAnalysis(input: WarmInput, deps: WarmDeps): Promise<
         const read = visuals.length > POOL_MAX && deps.clipMeasure ? deps.clipMeasure : deps.clipFeatures;
         while (next < videos.length) await read(videos[next++]!, fps).catch(() => undefined);
       }));
+      // photos: the server's measurements only (dark, soft, twins for the shot log)
+      if (deps.clipMeasure) for (const a of visuals) if (a.kind === 'image') await deps.clipMeasure(a, fps).catch(() => undefined);
       await tags;
     })();
-    started.set(key, work);
-    if (started.size > 20) started.delete(started.keys().next().value!);
+    remember(key, work);
     return work;
   };
-  return run().catch(() => undefined);
+  return Promise.all([run().catch(() => undefined), songs]).then(() => undefined);
 }

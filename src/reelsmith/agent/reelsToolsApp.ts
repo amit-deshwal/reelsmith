@@ -14,6 +14,7 @@ export function warmDirectorInApp(input: WarmInput): Promise<void> {
     clipMeasure: (asset, fps) => analyzeApi.clipMeasure!(asset, fps),
     mediaFps: (srcs) => analyzeApi.mediaFps!(srcs),
     shotTags: (id, assets) => warmShotTagsFor(id, assets, (list) => loadShotTags(id, list)),
+    songGrid: (asset) => analyzeApi.musicGrid(asset),
   });
 }
 

@@ -47,6 +47,8 @@ export function groupMoments(together: FacesTogether | undefined, lit?: Lit): Gr
 /** The moments worth ending on: three faces or more, or a pair when the footage has nothing bigger. */
 export const groupEndings = (all: readonly GroupMoment[]): GroupMoment[] => (all[0] ? all.filter((g) => g.faces >= Math.min(3, all[0]!.faces)).slice(0, 3) : []);
 
+/** What a face's height adds to its moment: a close one (0.4 of the frame) as much as two more friends, a far one next to nothing. */
+const CLOSE = 0.5;
 /** Seconds between two face moments of one clip, and how many a clip gives. */
 const APART = 2, A_CLIP = 3;
 /** A burst wants bright pictures (0..1): a night on the sand reads 0.3, the car, the beach and the bar over 0.4. */
@@ -56,11 +58,11 @@ const BRIGHT = 0.4;
  * tags cannot say this: the umbrellas on the beach are "face / selfie" to them, and the burst cut to them.
  */
 export function faceMoments(together: FacesTogether | undefined, lit?: Lit, motion?: Lit): FaceMoment[] {
-  const by = Object.entries(together ?? {}).map(([clip, { step, looks }]) => {
+  const by = Object.entries(together ?? {}).map(([clip, { step, looks, tall }]) => {
     const out: Array<FaceMoment & { life: number }> = [];
     // one look in a whole clip is a face in the waves (Goa #7), not somebody
     if (looks.filter(([, n]) => n > 0).length < 2) return out;
-    const all = looks.filter(([t, n]) => n > 0 && (lit?.(clip, t, t + 0.5) ?? 1) >= BRIGHT).map(([t, n]) => ({ clip, at: t, faces: n, life: (motion?.(clip, t, t + 0.5) ?? 0) + 0.1 * Math.min(3, n) }));
+    const all = looks.map(([t, n], k) => ({ t, n, size: tall?.[k] ?? 0 })).filter(({ t, n }) => n > 0 && (lit?.(clip, t, t + 0.5) ?? 1) >= BRIGHT).map(({ t, n, size }) => ({ clip, at: t, faces: n, life: (motion?.(clip, t, t + 0.5) ?? 0) + 0.1 * Math.min(3, n) + CLOSE * Math.min(0.4, size) }));
     for (const m of all.sort((a, b) => b.life - a.life || a.at - b.at)) if (out.length < A_CLIP && out.every((x) => Math.abs(x.at - m.at) >= Math.max(APART, step))) out.push(m);
     return out;
   });
@@ -68,7 +70,7 @@ export function faceMoments(together: FacesTogether | undefined, lit?: Lit, moti
 }
 
 /** Which shots are the burst: from the one marked so to the next part, short ones only. */
-function burstShots(plan: ShotPlan): number[] {
+export function burstShots(plan: ShotPlan): number[] {
   const out: number[] = [];
   let on = false;
   plan.shots.forEach((s, i) => { if (s.part) on = s.part === 'burst'; if (on && s.clip !== BLACK && s.beats <= BURST_BEATS) out.push(i); });

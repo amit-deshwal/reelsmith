@@ -3,7 +3,7 @@ import { OUTLINE, outlineLikeness, outlineOf } from '../../../shared/reelsmith/o
 import type { ShotPlan } from '../../../shared/reelsmith/shotPlan';
 import type { AssemblyMusic } from '../assembler/types';
 import { LIKE } from './compileShots';
-import { dropStart, shapeNotes } from './shotShape';
+import { dropStart, shapeNotes, wholeDrop } from './shotShape';
 
 const plan = (more: Partial<ShotPlan> = {}): ShotPlan => ({ version: 2, ratio: '9:16', shots: [{ clip: 'a', beats: 8 }, { clip: 'black', beats: 4, part: 'title' }, { clip: 'b', beats: 24, part: 'drop' }], ...more });
 // a quiet bar before beat 64 and a loud song after it; a smaller step at beat 16
@@ -12,6 +12,10 @@ const song = { durationSec: 64, beatTimesSec: energy.map((_, i) => i * 0.5), bea
 assert.equal(dropStart(plan(), song), (64 - 12) * 0.5);
 assert.equal(dropStart(plan({ musicStart: 3 }), song), null, 'a second the plan names is kept');
 assert.equal(dropStart(plan({ shots: [{ clip: 'a', beats: 8 }] }), song), null);
+
+const uneven = wholeDrop(plan({ shots: [{ clip: 'a', beats: 4.5 }, { clip: 'b', beats: 4, part: 'drop' }], words: [{ text: 'x', beat: 1, beats: 1 }, { text: 'y', beat: 4.5, beats: 1 }] }));
+assert.equal(uneven.shots[0]!.beats, 5); assert.deepEqual(uneven.words!.map((w) => w.beat), [1, 5]);
+assert.equal(wholeDrop(plan({ musicStart: 3, shots: [{ clip: 'a', beats: 4.5 }, { clip: 'b', beats: 4, part: 'drop' }] })).shots[0]!.beats, 4.5);
 
 const notes = shapeNotes(plan());
 assert.match(notes[0]!, /beats 0 to 8, beats 12 to 36/); assert.match(notes[1]!, /words as a layer/);

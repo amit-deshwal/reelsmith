@@ -15,7 +15,7 @@ assert.notEqual(await contentKey(a), await contentKey(c));
 // the code behind each reading, as last looked at. After an edit: if it changes what is read, give the reading a new
 // `version` in READINGS; if it does not (a cleanup), leave the version. Then put the new hash here.
 const LOOKED_AT: Record<keyof typeof READINGS, string> = {
-  clip: '45562b6005a8', speech: 'a98cfbc48e12', grid: '4fcdf1f0c19f', 'reaction-faces': 'bb6c6222c972',
+  clip: '096a35cfd841', speech: 'e254a99e4ec5', grid: '4fcdf1f0c19f', 'reaction-faces': 'bb6c6222c972',
 };
 for (const kind of Object.keys(READINGS) as Array<keyof typeof READINGS>) {
   const h = createHash('sha1');

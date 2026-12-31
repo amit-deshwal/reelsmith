@@ -29,7 +29,7 @@ export function scriptWeight(weight: number | undefined, text: string): number |
   return Math.max(800, weight ?? 0);
 }
 
-const TEXT_KEYS = /^(text|sub|label|title|subtitle|line|lines|caption|words?|content)$/i;
+const TEXT_KEYS = /^(text|sub|label|title|subtitle|line|lines|caption|words?|content|items|kicker|name|tagline|action|stamp|done|app)$/i;
 
 /** Every on-screen string in an item's props (the keys that hold words, a few levels deep). */
 function propText(obj: unknown, depth = 0, key = ''): string {
@@ -52,6 +52,23 @@ function patchFonts(obj: unknown, text: string, depth = 0): unknown {
   return out;
 }
 
+/** Faces with one light-looking weight (400): Devanagari beside them needs a heavy cut to match. */
+const ONE_WEIGHT = /'(?:Anton|Archivo Black|Bebas Neue)'/;
+
+/**
+ * A graphic's code names its faces itself ("fontFamily: 'Anton'"), out of reach of its props: the Devanagari face goes
+ * after each of them. Text with no Latin letters also gets a heavy cut where the face is a one-weight display face.
+ */
+export function withScriptCode(code: string, text: string): string {
+  if (!hasDevanagari(text)) return code;
+  const heavy = !LATIN.test(text);
+  return code.replace(/fontFamily:\s*([^,}]+)(,\s*fontWeight:\s*\d+)?/g, (all, face: string, weight: string | undefined) => {
+    if (!face.includes("'")) return all;
+    const faces = face.replace(/'([^']+)'/g, (_, f: string) => `'${withScriptFont(f, text)}'`);
+    return `fontFamily: ${faces}${heavy && ONE_WEIGHT.test(face) ? ', fontWeight: 800' : weight ?? ''}`;
+  });
+}
+
 /**
  * A built batch with Devanagari-ready fonts: text and motion-graphic items whose words are Devanagari get the stack and
  * weight above, and the captions do when their words or any transcript in the batch (a voiceover) are Devanagari.
@@ -65,7 +82,11 @@ export function withScriptFonts(actions: AtomicAction[]): AtomicAction[] {
       const own = (a.item as unknown as { text?: unknown }).text;
       const text = propText(a.item.props) + ' ' + (typeof own === 'string' ? own : '');
       if (!hasDevanagari(text)) return a;
-      return { ...a, item: { ...a.item, props: patchFonts(a.item.props, text) as typeof a.item.props } };
+      const props = patchFonts(a.item.props, text) as typeof a.item.props;
+      const code = (a.item as { code?: string }).code, patched = code && withScriptCode(code, text);
+      if (!patched || patched === code) return { ...a, item: { ...a.item, props } };
+      // the font loader reads props and plain "fontFamily: '...'" code: the prop names the face for every other form
+      return { ...a, item: { ...a.item, code: patched, props: { ...props, scriptFontFamily: DEVANAGARI_FONT } } } as AtomicAction;
     }
     if (a.type === 'setCaptions' && hasDevanagari(spoken)) {
       const c = a.captions as { styleOverride?: { fontFamily?: string; fontWeight?: number }; rsSmart?: { script?: string } } | null;

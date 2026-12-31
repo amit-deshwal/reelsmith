@@ -16,6 +16,9 @@ import type { SoundFinding } from './soundCheck';
 import type { Treatment } from './treatment';
 import { withReel } from './moveVariety';
 import type { BrandKit } from '../../../shared/reelsmith/brandKit';
+import type { AnalyzeApi } from '../runRecipe';
+
+export type SongGrid = NonNullable<Awaited<ReturnType<AnalyzeApi['musicGrid']>>>;
 
 export interface DirectorBuildRecord {
   plan: ReelPlan;
@@ -51,6 +54,13 @@ export interface DirectorSession {
   /** phraseBeats: reel beats where a 4-bar phrase starts (stage 1's `phrases.fourBar`), for the treatment's title check */
   /** payoffAtBeat (RS-1279): the reel beat where the song's chorus or drop comes in from musicStart; reelSections names them */
   song?: { assetId: string; musicStart?: number; bpm?: number; beatsFor18s?: number; dropAtBeat?: number; phraseBeats?: number[]; payoffAtBeat?: number; reelSections?: string };
+  /**
+   * The beat grid stage 1 planned each song on, by asset. The song model can finish between the plan and the build, and
+   * its beats are not the fast finder's: the plan's musicStart and drop beat would then sit on other seconds.
+   */
+  songGrids?: Record<string, { src: string; grid: SongGrid }>;
+  /** the user named the song second it starts at (stage 1's songFrom): a shot plan's drop does not move it */
+  songFromAsked?: boolean;
   treatment?: Treatment;
   /** RS-1217: the reel to match (left out of the clip list); its measurements once stage 1 has watched it */
   reference?: { assetId: string; profile?: ReferenceProfile };
@@ -94,6 +104,13 @@ export function updateDirectorSession(projectId: string, patch: Partial<Director
   const next = { fps: 30, clips: [], ...sessions.get(projectId), ...patch };
   sessions.set(projectId, next);
   return next;
+}
+
+/** The analysis client with every song read on the grid stage 1 planned on; other songs, and a replaced file, are read now. */
+export function plannedGridApi<T extends Pick<AnalyzeApi, 'musicGrid'>>(api: T, session: Pick<DirectorSession, 'songGrids'> | undefined): T {
+  const kept = session?.songGrids;
+  if (!kept) return api;
+  return { ...api, musicGrid: async (asset, opts) => { const own = kept[asset.id]; return own && own.src === asset.src ? own.grid : api.musicGrid(asset, opts); } };
 }
 
 /** The prop on the canvas item that carries the saved run. */

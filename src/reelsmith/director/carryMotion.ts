@@ -53,6 +53,12 @@ const startsMoving = (c: AssemblyClip, from: number, o: Canvas) => { const d = c
 /** ...and as it ends at source frame `to`. */
 const endsMoving = (c: AssemblyClip, to: number, o: Canvas) => { const d = c.kind === 'video' ? drawn(c, o) : undefined; return d && headingOf(c.sourceAnalysis, to / o.fps - SIDE_SEC, to / o.fps, ...d)?.way; };
 
+/** The way a clip's picture moves between two of its seconds, as drawn: turned round when the shot is mirrored. */
+export function clipHeading(c: AssemblyClip, fromSec: number, toSec: number, o: Canvas, flip?: boolean): Heading | undefined {
+  const d = c.kind === 'video' ? drawn(c, o) : undefined, way = d && headingOf(c.sourceAnalysis, Math.max(0, fromSec), toSec, ...d)?.way;
+  return way && flip ? (way === 'left' ? 'right' : 'left') : way;
+}
+
 interface Built { startFrame: number; item: { kind: string; sourceAssetId?: string; srcInFrame?: number; durationInFrames: number; playbackRate?: number; props?: Record<string, unknown> } }
 const clipOf = (a: Built, clips: readonly AssemblyClip[]) => clips.find((x) => x.assetId === a.item.sourceAssetId);
 

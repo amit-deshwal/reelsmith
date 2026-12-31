@@ -6,7 +6,7 @@ import type { MediaAsset } from '../editor/types';
 import { fetchModelPackCatalog } from '../../shared/model-packs/client';
 import { SemanticClient } from '../media/semantic-search/semanticClient';
 import { indexSemanticAssets } from '../media/semantic-search/semanticOperations';
-import { isSemanticMedia } from '../media/semantic-search/mediaFrames';
+import { isSemanticMedia, sparselySampled } from '../media/semantic-search/mediaFrames';
 import { readSemanticVectors, replaceAssetVectors } from '../media/semantic-search/vectorStore';
 import { keepClipVectors, keptClipVectors, phraseVectors } from './clipVectorCache';
 import { embedTagPrompts, SHOT_TAG_INFO, SHOT_TAGS, tagClips, type ClipShotTags, type TagPrompts } from './shotTags';
@@ -136,7 +136,9 @@ export async function loadShotTags(scopeId: string, assets: MediaAsset[], onProg
   const current = async () => (await readSemanticVectors(scopeId)).filter((r) => revisions.has(r.assetId) && r.sourceRevision === revisions.get(r.assetId));
   let records = await current();
   const deadline = Date.now() + SHOT_TAG_LIMIT_MS;
-  const unread = assets.filter(isSemanticMedia).filter((a) => !records.some((r) => r.assetId === a.id));
+  // a clip read with a sparser plan is read again; until then its old vectors serve
+  const isRead = (a: MediaAsset) => { const mine = records.filter((r) => r.assetId === a.id); return mine.length > 0 && !(a.kind === 'video' && sparselySampled(mine.map((r) => r.sampleTime))); };
+  const unread = assets.filter(isSemanticMedia).filter((a) => !isRead(a));
   if (unread.length && await adoptKept(scopeId, unread)) records = await current();
   // the tag phrases kept from an earlier page: with the vectors kept too, the model is not loaded at all
   if (records.length && !promptCache) promptCache = await tagPrompts(() => Promise.reject(new Error('not read yet'))).catch(() => null);
@@ -144,8 +146,7 @@ export async function loadShotTags(scopeId: string, assets: MediaAsset[], onProg
   for (let round = 0; round < 3; round += 1) {
     let reading = readings.get(scopeId);
     if (!reading) {
-      const indexed = new Set(records.map((r) => r.assetId));
-      const missing = assets.filter(isSemanticMedia).filter((a) => !indexed.has(a.id) && !isUnreadable(a));
+      const missing = assets.filter(isSemanticMedia).filter((a) => !isRead(a) && !isUnreadable(a));
       if (!(missing.length || (records.length && !promptCache)) || missing.length > MAX_AUTO_INDEX || !await packInstalled()) break;
       reading = readings.get(scopeId) ?? startReading(scopeId, missing, onProgress);
     } else if (onProgress) reading.report = onProgress;

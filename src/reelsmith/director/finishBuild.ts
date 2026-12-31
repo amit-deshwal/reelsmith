@@ -12,18 +12,13 @@ import { muffleSong } from './songBuild';
 import { clearCaptionsOfPeople } from './clearOfPeople';
 import { closeInOnPeople } from './closerWhole';
 import { layoutLines } from './lineLayout';
-import { findPeople as findPeopleNow, lookAtShot as lookAtShotNow } from '../peopleFinder';
-import { once, rememberLooks } from './lookMemo';
+import { findPeople, lookAtShot } from './pageLooks';
+import { once } from './lookMemo';
 import { placeSmartCaptions, withSmartPlacement, type ShotLooker } from '../captionPlace';
 import type { CaptionsData } from '../../captions/types';
 import type { TimelineItem } from '../../editor/types';
 import { DIRECTOR_PROP, type SavedDirector } from './directorSession';
 import { depthSrcOf, depthTrackSrcOf, wantsDepthTrack, wantsStillDepth, withDepthMap } from '../depthMaps';
-
-/** Each picture is looked at once a session: a fix round lays its lines out over the shots the build looked at already. */
-const findPeople = rememberLooks(findPeopleNow, (people) => people, 400);
-/** (these carry the picture's pixels, about 1 MB each) */
-const lookAtShot = rememberLooks(lookAtShotNow, (seen) => seen?.people, 48);
 
 /** RS-1238: every clip with a depth effect gets its photo's depth map (so the review frames and the export show the move);
  *  RS-1260: a video with lens blur, haze or relight gets its depth track (after slow motion is smoothed: the track follows

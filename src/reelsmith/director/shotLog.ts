@@ -2,10 +2,11 @@
 // 2 s window of every clip (sharpness, exposure, motion, subject, faces, speech) and tags what each clip shows; the
 // agent used to see only four frames at fixed points and guessed its "#n@seconds". Now each clip gets one log line
 // (its best moments, where it moves, talks or goes soft) and the contact sheet cells are taken at those best moments.
-import type { ClipFeatures, WindowFeatures } from '../assembler/scoring';
+import { focusOf, isSoft, type ClipFeatures, type WindowFeatures } from '../assembler/scoring';
 import type { ClipShotTags, ShotTag } from '../shotTags';
 import { SHOT_TAG_INFO } from '../shotTags';
 import { sidewaysShare } from '../assembler/uprightStretch';
+import { photoNoteText, type PhotoNote } from './photoNotes';
 import { nightClip, stretchOf, UNSEEN_EXPOSURE } from './pickAudit';
 import { panSpeed, SLOW_PAN, stillThroughout } from './stillShots';
 import { soundLogText } from '../../../shared/reelsmith/clipSounds';
@@ -27,6 +28,8 @@ export interface ShotLogClip {
   who?: string;
   /** RS-1319: the seconds filmed with the phone turned (everybody lies on their side) */
   sideways?: Array<[number, number]>;
+  /** a photo that is dark, soft or nearly the same as another (photoNotes.ts) */
+  photo?: PhotoNote;
 }
 
 /**
@@ -73,13 +76,16 @@ function scaleOf(clips: readonly ShotLogClip[]): Scale {
   if (!motion.some((m) => m >= hi) && med >= lo * 3 && med > 1e-3) hi = med;
   return {
     motionHi: hi, motionLo: lo,
-    stillOk: lo < med * 0.8 || lo < 1e-3, sharpLo: quantile(ws.map((w) => w.sharpness), 0.5) * 0.5,
+    stillOk: lo < med * 0.8 || lo < 1e-3, sharpLo: quantile(ws.map(focusOf), 0.5) * 0.5,
   };
 }
 
+/** Out of focus: by the measure that sees blur, else against the project's own clips (the 64 px sharpness). */
+const softIn = (w: WindowFeatures, s: Scale) => (w.focus !== undefined ? isSoft(w) : w.sharpness < s.sharpLo);
+
 /** What makes a moment worth casting: sharp, well exposed, a subject in it, and some life (motion or a face). */
 function momentScore(w: WindowFeatures, s: Scale): number {
-  const sharp = w.sharpness < s.sharpLo ? 0 : 1;
+  const sharp = softIn(w, s) ? 0 : 1;
   const life = Math.min(1, w.motion / Math.max(1e-6, s.motionHi));
   const subject = Math.min(1, Math.max(w.subject, w.face ?? 0) * 3);
   // RS-1270: a nearly black or blown-out moment is never a best moment: the plan check refuses it (validatePlan's dark
@@ -153,7 +159,7 @@ export function shotLogLines(clips: readonly ShotLogClip[], fps: number, k: numb
   const lines = clips.map((c) => {
     const head = `#${c.n} ${r1(c.seconds)}s ${c.kind === 'image' ? 'photo' : 'video'}${c.shape ? ` ${c.shape}` : ''}`;
     const tags = [tagWords(c.tags), c.who ?? '', c.filmedAt ? `filmed ${c.filmedAt}` : '', c.enlarged ? `low resolution (${c.enlarged}x to fill the frame, soft): a split row, a photo-stack or under a second` : ''].filter(Boolean).join(' · ');
-    if (c.kind === 'image') { moments.set(c.n, [0]); return [head, tags].filter(Boolean).join(' · '); }
+    if (c.kind === 'image') { moments.set(c.n, [0]); return [head, tags, photoNoteText(c.photo)].filter(Boolean).join(' · '); }
     const best = bestMoments(c, k, fps, scale);
     moments.set(c.n, best);
     const ws = c.features?.windows ?? [];
@@ -168,7 +174,7 @@ export function shotLogLines(clips: readonly ShotLogClip[], fps: number, k: numb
     const panning = still && panSpeed(c.features?.panCurve, c.seconds) >= SLOW_PAN;
     const talking = spans(ws, fps, (w) => w.speech);
     // RS-1272 (6): "dark" means what the plan rule and the review mean by it
-    const soft = spans(ws, fps, (w) => w.sharpness < scale.sharpLo || w.exposure < UNSEEN_EXPOSURE);
+    const soft = spans(ws, fps, (w) => softIn(w, scale) || w.exposure < UNSEEN_EXPOSURE);
     const face = ws.some((w) => (w.face ?? 0) > 0.01);
     const cuts = (c.features?.shotBoundariesFrame ?? []).map((f) => `${r1(f / fps)}s`);
     return [

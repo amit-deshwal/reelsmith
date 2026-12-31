@@ -4,7 +4,7 @@
 // round could still turn a good hook into four club shots. Like the dark and still rules (RS-1302) this changes the plan
 // and says so: a refusal would cost a model turn for a fix that is already worked out.
 import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
-import type { ClipFeatures, WindowFeatures } from '../assembler/scoring';
+import { focusOf, isSoft, type ClipFeatures, type WindowFeatures } from '../assembler/scoring';
 import { atOf } from './planMoments';
 import { strobes } from './pickAudit';
 import { DOING } from './posedHook';
@@ -12,7 +12,7 @@ import { strongerOpening } from './openers';
 import { STILL_TONES } from './stillShots';
 import { soundWord } from '../../../shared/reelsmith/clipSounds';
 
-export interface HookClip { n: number; seconds: number; features?: ClipFeatures | null; kind?: 'video' | 'image'; someone?: boolean; people?: boolean; soft?: boolean; view?: boolean; shape?: 'portrait' | 'landscape' | 'square'; doing?: number }
+export interface HookClip { n: number; seconds: number; features?: ClipFeatures | null; kind?: 'video' | 'image'; someone?: boolean; people?: boolean; soft?: boolean; view?: boolean; shape?: 'portrait' | 'landscape' | 'square'; doing?: number; /** the seconds filmed with the phone turned */ sideways?: Array<[number, number]> }
 export interface HookRepairInput {
   clips: readonly HookClip[];
   clipNumber: (ref: string) => number | undefined;
@@ -95,9 +95,9 @@ const IN_TURN = new Set(['cut', 'flash-cuts', 'zoom-punch', 'match-cut', 'break-
 /** The clip's best lit, sharp, lively moment away from the stretches already used (from, to), in seconds; in a clip with
  *  no room left, one that at least does not start where they do. */
 function teaseMoment(clip: HookClip, used: ReadonlyArray<readonly [number, number]>, fps: number): { at: number; seen: boolean } | undefined {
-  const score = (w: WindowFeatures) => 0.5 * w.sharpness + 0.3 * w.exposure + 0.2 * w.motion;
+  const score = (w: WindowFeatures) => 0.5 * focusOf(w) + 0.3 * w.exposure + 0.2 * w.motion;
   const at = (w: WindowFeatures) => w.startFrame / fps;
-  const ok = (clip.features?.windows ?? []).filter((w) => !w.text && w.sharpness >= 0.3 && w.exposure >= 0.35 && (w.color?.luma ?? 0) >= LIT
+  const ok = (clip.features?.windows ?? []).filter((w) => !w.text && !isSoft(w) && w.exposure >= 0.35 && (w.color?.luma ?? 0) >= LIT
     && used.every(([from]) => Math.abs(at(w) - from) >= APART_SEC) && at(w) <= clip.seconds - OPENING_SEC);
   const unseen = ok.filter((w) => used.every(([from, to]) => at(w) + OPENING_SEC <= from || at(w) >= to));
   const best = (unseen.length ? unseen : ok).sort((a, b) => score(b) - score(a) || a.startFrame - b.startFrame)[0];

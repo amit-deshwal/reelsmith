@@ -104,4 +104,16 @@ assert.match(faked.error, /no clip shows what "cooked on the cliff" names/);
   assert.deepEqual(reelHistory({ fps: 30, clips: [], history }, onTimeline as never), history);
   assert.deepEqual(reelHistory(undefined, []), []);
 }
+// the build reads a song on the grid stage 1 planned on, even when the song model has finished since
+{
+  const { plannedGridApi } = await import('./directorSession');
+  const grid = (bpm: number) => ({ durationSec: 60, beatTimesSec: Array.from({ length: 20 }, (_, i) => (i * 60) / bpm), beatsPerBar: 4, downbeatIndex: 0 });
+  const song = (id: string, src: string) => ({ id, src, kind: 'audio', name: id, durationInFrames: 900 }) as never;
+  const api = { musicGrid: async (_asset: never) => grid(90) };
+  const planned = plannedGridApi(api, { songGrids: { tune: { src: '/a.mp3', grid: grid(120) } } });
+  assert.equal((await planned.musicGrid(song('tune', '/a.mp3')))!.beatTimesSec[1], 0.5);
+  assert.notEqual((await planned.musicGrid(song('tune', '/replaced.mp3')))!.beatTimesSec[1], 0.5);
+  assert.notEqual((await planned.musicGrid(song('other', '/b.mp3')))!.beatTimesSec[1], 0.5);
+  assert.equal(plannedGridApi(api, undefined), api);
+}
 console.log('directorSession.verify ok');

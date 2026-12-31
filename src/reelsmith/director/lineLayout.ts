@@ -11,6 +11,7 @@
 // outline and a shadow. A line the plan placed itself (x/y) moves only off another line.
 import type { AtomicAction } from '../../editor/reducerActions';
 import { safeRect } from '../safeZone';
+import { isWords } from '../shots/wordBox';
 import { drawnRect, type ShotLooker } from '../captionPlace';
 import { needsScrim, pictureStats, type PictureStats, type Pixels } from '../captionScrim';
 import { headOf, type FoundPerson } from './aimMarkers';
@@ -122,7 +123,8 @@ export function readableProps(item: Add['item'], stats: PictureStats | null): { 
   if (luma === undefined) return null;
   const size = Number(props.fontSize ?? 96);
   // small type needs a heavier edge: 3 px round a 67 px typewriter line was lost on a white shirt and on bright water
-  const width = Math.max(2, Math.round(size * (size < SMALL_TYPE ? 0.1 : 0.05)));
+  const drawn = isWords(item) ? (size * 1080) / Math.max(1080, Number((item as { width?: number }).width ?? 1080)) : size;
+  const width = Math.max(2, Math.round(size * (drawn < SMALL_TYPE ? 0.1 : 0.05)));
   if (luma < DARK && stats.luma < DARK_PICTURE) {
     const c = channels(props.color)!;
     if (Math.max(...c) - Math.min(...c) < CHOSEN) return { props: { ...props, color: '#ffffff' }, change: 'white' };
@@ -139,6 +141,8 @@ export function readableProps(item: Add['item'], stats: PictureStats | null): { 
     if ((stroke?.width ?? 0) >= width * 0.8 && props.shadow && !bold) return null;
     return { props: { ...props, stroke: { width: Math.max(width, stroke?.width ?? 0), color: '#000000cc' }, shadow: true, ...(bold ? { fontWeight: 700 } : {}) }, change: 'outline' };
   }
+  // a shot plan's words keep the shadow of their look
+  if (isWords(item)) return Number(props.strokeWidth ?? 0) >= width * 0.8 ? null : { props: { ...props, strokeWidth: width, strokeColor: '#000000cc' }, change: 'outline' };
   if (Number(props.strokeWidth ?? 0) >= width * 0.8 && props.shadow) return null;
   return {
     props: { ...props, strokeWidth: Math.max(width, Number(props.strokeWidth ?? 0)), strokeColor: props.strokeColor ?? '#000000cc', shadow: props.shadow ?? { color: '#000000b0', blurPx: 14, dx: 0, dy: 3 } },

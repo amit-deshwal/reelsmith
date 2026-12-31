@@ -3,6 +3,7 @@ import {
   DEFAULT_SAMPLING_CONFIG,
   normalizeSamplingConfig,
   readSamplingConfig,
+  withoutOldSampling,
   writeSamplingConfig,
 } from './samplingConfig';
 
@@ -18,7 +19,7 @@ assert.deepEqual(
 );
 assert.deepEqual(
   normalizeSamplingConfig({ intervalSeconds: 30 }),
-  { intervalSeconds: 30, maxFallbackFrames: 12, maxSceneFrames: 96, resultLimit: 24, relativeFloor: 0.65, duplicateThreshold: 0.985, longVideoSeconds: 60 },
+  { intervalSeconds: 30, maxFallbackFrames: 48, maxSceneFrames: 48, resultLimit: 24, relativeFloor: 0.65, duplicateThreshold: 0.985, longVideoSeconds: 60 },
   'partial patch keeps defaults for the remaining fields',
 );
 assert.deepEqual(
@@ -28,14 +29,14 @@ assert.deepEqual(
 );
 assert.deepEqual(
   normalizeSamplingConfig({ intervalSeconds: 'abc', maxFallbackFrames: 5, maxSceneFrames: 5 }),
-  { intervalSeconds: 15, maxFallbackFrames: 5, maxSceneFrames: 5, resultLimit: 24, relativeFloor: 0.65, duplicateThreshold: 0.985, longVideoSeconds: 60 },
+  { intervalSeconds: 3, maxFallbackFrames: 5, maxSceneFrames: 5, resultLimit: 24, relativeFloor: 0.65, duplicateThreshold: 0.985, longVideoSeconds: 60 },
   'non-numeric fields fall back independently',
 );
 assert.deepEqual(
   normalizeSamplingConfig({
     resultLimit: 0, relativeFloor: 2, duplicateThreshold: -1, longVideoSeconds: 5,
   }),
-  { intervalSeconds: 15, maxFallbackFrames: 12, maxSceneFrames: 96, resultLimit: 1, relativeFloor: 1, duplicateThreshold: 0, longVideoSeconds: 10 },
+  { intervalSeconds: 3, maxFallbackFrames: 48, maxSceneFrames: 48, resultLimit: 1, relativeFloor: 1, duplicateThreshold: 0, longVideoSeconds: 10 },
   'search parameters are clamped to their documented bounds',
 );
 assert.deepEqual(
@@ -45,6 +46,12 @@ assert.deepEqual(
   DEFAULT_SAMPLING_CONFIG,
   'non-numeric search parameters fall back independently',
 );
+
+// the form saves every field: sampling nobody touched follows the new defaults, a choice of the user's stays
+const old = { intervalSeconds: 15, maxFallbackFrames: 12, maxSceneFrames: 96, resultLimit: 40 };
+assert.deepEqual(normalizeSamplingConfig(withoutOldSampling(old)), { ...DEFAULT_SAMPLING_CONFIG, resultLimit: 40 });
+assert.deepEqual(normalizeSamplingConfig(withoutOldSampling({ ...old, intervalSeconds: 10 })), { ...DEFAULT_SAMPLING_CONFIG, ...old, intervalSeconds: 10 });
+assert.deepEqual(normalizeSamplingConfig(withoutOldSampling(null)), DEFAULT_SAMPLING_CONFIG);
 
 // tsx runs under Node: no localStorage, so reads must degrade to defaults
 // and writes must be safe no-ops.
@@ -60,7 +67,7 @@ assert.equal(
 );
 
 // mediaFrames consumes the config: explicit caps are honored, and the
-// default resolves through readSamplingConfig (no stored config → 96).
+// default resolves through readSamplingConfig (no stored config → 48).
 const mediaFrames = await import('./mediaFrames');
 const boundaries = [10, 20, 30];
 assert.equal(

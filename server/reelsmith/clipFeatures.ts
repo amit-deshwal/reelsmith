@@ -10,6 +10,8 @@ import { footageFlaws } from './footageFlaws.ts';
 import { textIn } from '../../shared/reelsmith/footageFlaws.ts';
 import { addFrame, addSums, colorOf, emptySums, type ColorSums, type ShotColor } from '../../shared/reelsmith/shotColor.ts';
 import { HDR_TO_SDR_FILTERS } from '../media-normalization.ts';
+import { PAN_LOST } from '../../src/reelsmith/director/stillShots.ts';
+import { focusOfFrames, FocusReader } from './frameFocus.ts';
 
 const W = 64;
 const H = 64;
@@ -22,15 +24,23 @@ const decodeArgs = (stillImage: boolean) => (!stillImage && process.platform ===
 const LIGHT_FPS = 15;
 const LIGHT_EDGE = 16;
 
-function readGrayFrames(file: string, maxSec: number, stillImage = false, light?: number[]): Promise<Buffer[]> {
+/** Frames a second the focus is measured at. */
+const FOCUS_FPS = 2;
+/** Short side 480 (a smaller clip as it is), each frame as a PGM. */
+const FOCUS_SCALE = "scale=w='if(gt(iw,ih),-2,min(480,iw))':h='if(gt(iw,ih),min(480,ih),-2)':flags=area,format=gray";
+
+function readGrayFrames(file: string, maxSec: number, stillImage = false, light?: number[], focus?: number[]): Promise<Buffer[]> {
   return new Promise((resolve, reject) => {
     const gray = `fps=${SAMPLE_FPS},scale=${W}:${H}:flags=area,format=gray`;
     // the light is read from the same decode, on a third pipe
-    const args = light ? ['-v', 'error', ...decodeArgs(false), '-t', String(maxSec), '-i', file, '-an', '-filter_complex', `[0:v:0]split=2[a][b];[a]${gray}[g];[b]fps=${LIGHT_FPS},scale=${LIGHT_EDGE}:${LIGHT_EDGE}:flags=area,format=gray[l]`,
-      '-map', '[g]', '-f', 'rawvideo', 'pipe:1', '-map', '[l]', '-f', 'rawvideo', 'pipe:3'] : ['-v', 'error', ...decodeArgs(stillImage), '-t', String(maxSec), ...(stillImage ? ['-loop', '1'] : []), '-i', file, '-an', '-vf', gray, '-f', 'rawvideo', '-'];
-    const ff = spawn(ffmpegBin(), args, { stdio: ['ignore', 'pipe', 'pipe', ...(light ? ['pipe' as const] : [])] });
+    const args = light ? ['-v', 'error', ...decodeArgs(false), '-t', String(maxSec), '-i', file, '-an', '-filter_complex', `[0:v:0]split=${focus ? 3 : 2}[a][b]${focus ? '[c]' : ''};[a]${gray}[g];[b]fps=${LIGHT_FPS},scale=${LIGHT_EDGE}:${LIGHT_EDGE}:flags=area,format=gray[l]${focus ? `;[c]fps=${FOCUS_FPS},${FOCUS_SCALE}[f]` : ''}`,
+      '-map', '[g]', '-f', 'rawvideo', 'pipe:1', '-map', '[l]', '-f', 'rawvideo', 'pipe:3', ...(focus ? ['-map', '[f]', '-c:v', 'pgm', '-f', 'image2pipe', 'pipe:4'] : [])] : ['-v', 'error', ...decodeArgs(stillImage), '-t', String(maxSec), ...(stillImage ? ['-loop', '1'] : []), '-i', file, '-an', '-vf', gray, '-f', 'rawvideo', '-'];
+    const ff = spawn(ffmpegBin(), args, { stdio: ['ignore', 'pipe', 'pipe', ...(light ? ['pipe' as const] : []), ...(light && focus ? ['pipe' as const] : [])] });
     const chunks: Buffer[] = [], lights: Buffer[] = [];
     let err = '';
+    // measured as it comes: a minute of these frames is 50 MB
+    const reader = focus ? new FocusReader(focus) : undefined;
+    (ff.stdio[4] as Readable | undefined)?.on('data', (d: Buffer) => reader!.push(d));
     (ff.stdio[3] as Readable | undefined)?.on('data', (d: Buffer) => lights.push(d));
     ff.stdout!.on('data', (d: Buffer) => chunks.push(d));
     ff.stderr!.on('data', (d: Buffer) => { err += d.toString(); });
@@ -43,6 +53,18 @@ function readGrayFrames(file: string, maxSec: number, stillImage = false, light?
       for (let o = 0; o + W * H <= all.length; o += W * H) frames.push(all.subarray(o, o + W * H));
       resolve(frames);
     });
+  });
+}
+
+/** A photo's own focus; none when ffmpeg cannot read it. */
+function readStillFocus(file: string): Promise<number[]> {
+  return new Promise((resolve) => {
+    const out: number[] = [], reader = new FocusReader(out);
+    const ff = spawn(ffmpegBin(), ['-v', 'error', '-i', file, '-an', '-frames:v', '1', '-vf', FOCUS_SCALE, '-c:v', 'pgm', '-f', 'image2pipe', '-']);
+    ff.stdout.on('data', (d: Buffer) => reader.push(d));
+    ff.stderr.resume();
+    ff.on('error', () => resolve([]));
+    ff.on('close', () => resolve(out));
   });
 }
 
@@ -319,9 +341,6 @@ export function shiftBetween(a: Buffer, b: Buffer, reach = 4): { motion: number;
 }
 
 
-/** Above this leftover movement nothing lines up between two samples (a cut, a flash, a whip): the shift is noise. */
-const PAN_LOST = 0.45;
-
 /**
  * motionCurveOf, plus RS-1281's pan: how far the picture moved at each sample, in 0..1 of the frame's width (dx, + =
  * right) and height (dy, + = down), three places; 0 where nothing lines up. A shot's direction across the screen.
@@ -393,13 +412,20 @@ function readMetadata(file: string): Promise<ClipMetadata> {
   });
 }
 
+/** Mean focus of a stretch (s); a last bit shorter than a sample takes the clip's last one. */
+function focusIn(focus: readonly number[], from: number, to: number): number {
+  const a = Math.min(focus.length - 1, Math.floor(from * FOCUS_FPS));
+  const own = focus.slice(a, Math.max(a + 1, Math.ceil(to * FOCUS_FPS)));
+  return own.reduce((x, y) => x + y, 0) / own.length;
+}
+
 export async function extractClipFeatures(
   file: string, assetId: string, fps: number, opts: { maxSec?: number; captureTimeMs?: number; stillImage?: boolean; sounds?: boolean; flaws?: boolean } = {},
 ): Promise<ClipFeatures> {
   const maxSec = opts.stillImage ? 1 / SAMPLE_FPS : opts.maxSec ?? 120;
-  const light: number[] = [];
-  const [frames, pcm, metadata, color, sounds, flaws] = await Promise.all([
-    readGrayFrames(file, maxSec, opts.stillImage, opts.stillImage ? undefined : light),
+  const light: number[] = [], focusRead: number[] = [];
+  const [frames, pcm, metadata, color, sounds, flaws, stillFocus] = await Promise.all([
+    readGrayFrames(file, maxSec, opts.stillImage, opts.stillImage ? undefined : light, opts.stillImage ? undefined : focusRead),
     opts.stillImage ? Promise.resolve(new Int16Array(0)) : readSpeechBand(file, maxSec),
     readMetadata(file),
     readMeanColor(file, Math.min(maxSec, 4), opts.stillImage),
@@ -407,6 +433,7 @@ export async function extractClipFeatures(
     opts.stillImage || opts.sounds === false ? Promise.resolve(undefined) : clipSounds(file, maxSec),
     // RS-1286: text burned in, bars around the picture, shake (cached per file)
     opts.stillImage || opts.flaws === false ? Promise.resolve(undefined) : footageFlaws(file).catch(() => undefined),
+    opts.stillImage ? readStillFocus(file) : Promise.resolve([]),
   ]);
   if (!frames.length) throw new Error('No video frames could be analysed');
   // RS-1287: each window's colour (mean, greys, skin), for matching shots to each other
@@ -416,6 +443,7 @@ export async function extractClipFeatures(
   const lastFrame = Number.isFinite(durationSec) && durationSec > 0 ? Math.floor(durationSec * fps) : Infinity;
   const isSpeech = speechDetector(pcm);
   const levelOf = bandLevel(pcm);
+  const focus = focusOfFrames(opts.stillImage ? stillFocus : focusRead);
   const perWindow = WINDOW_SEC * SAMPLE_FPS;
   const cuts = shotBoundaries(frames);
   const shots: Array<[number, number]> = [];
@@ -432,6 +460,7 @@ export async function extractClipFeatures(
         startFrame: Math.round((s / SAMPLE_FPS) * fps),
         endFrame: Math.min(lastFrame, Math.round(((s + slice.length) / SAMPLE_FPS) * fps)),
         sharpness: mean(slice.map(sharpnessOf)),
+        ...(focus.length ? { focus: Math.round(focusIn(focus, s / SAMPLE_FPS, (s + slice.length) / SAMPLE_FPS) * 100) / 100 } : {}),
         exposure: mean(slice.map(exposureOf)),
         motion: mean(motions),
         subject: mean(slice.map(subjectOf)),

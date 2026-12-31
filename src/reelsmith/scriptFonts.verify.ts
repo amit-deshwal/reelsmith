@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import type { AtomicAction } from '../editor/reducerActions';
 import { DEVANAGARI_FONT, hasDevanagari, scriptWeight, withScriptFont, withScriptFonts } from './scriptFonts';
 import { TEXT_GRAPHIC_CODE } from './director/textGraphic';
+import { PUNCH_CAPS_CODE } from './director/punchCaps';
+import { graphicById } from './director/graphics';
+import { collectReferencedFonts } from '../fonts/projectFonts';
 
 assert.ok(hasDevanagari('दीवाना हुआ'));
 assert.ok(!hasDevanagari('Monsoon days') && !hasDevanagari(undefined));
@@ -37,4 +40,25 @@ assert.deepEqual(letters('क्षमा'), ['क्ष', 'मा']);
 assert.deepEqual(letters('हुआ'), ['हु', 'आ']);
 assert.deepEqual(letters('मैं'), ['मैं']);
 assert.deepEqual(letters('Torna'), ['T', 'o', 'r', 'n', 'a']);
+// graphics keep their words in items, kicker, name...: their code names the faces, so the code gets the Devanagari one
+{
+  const graphic = (code: string, props: object) => ({ type: 'add', startFrame: 0, item: { id: 'g', kind: 'motion-graphic', track: 'T30', durationInFrames: 30, code, props } }) as never as AtomicAction;
+  const fontsOf = (a: any) => collectReferencedFonts({ items: [a.item], tracks: {} } as never);
+  for (const id of ['type-stack', 'chat-bubbles', 'cta-card', 'loading-bar']) {
+    const [hindi] = withScriptFonts([graphic(graphicById(id)!.code, { items: ['चलो गोवा'] })]) as any[];
+    assert.match(hindi.item.code, /'[^']+, Noto Sans Devanagari'/, id);
+    assert.ok(fontsOf(hindi).includes(DEVANAGARI_FONT), `${id}: the face is loaded`);
+    const latin = graphic(graphicById(id)!.code, { items: ['LET US GO'] });
+    assert.equal(withScriptFonts([latin])[0], latin);
+  }
+  assert.match((withScriptFonts([graphic(graphicById('type-stack')!.code, { items: ['चलो'] })]) as any[])[0].item.code, /'Anton, Noto Sans Devanagari', fontWeight: 800/, 'heavy beside Anton');
+  assert.match((withScriptFonts([graphic(graphicById('cta-card')!.code, { items: [], kicker: 'आज' })]) as any[])[0].item.code, /Devanagari/);
+  // punch-caps draws with the face its props carry
+  assert.match(PUNCH_CAPS_CODE, /fontFamily: P\.fontFamily/);
+  const [punch] = withScriptFonts([graphic(PUNCH_CAPS_CODE, { text: 'भाई ने झूठ बोला', fontFamily: 'Anton' })]) as any[];
+  assert.equal(punch.item.props.fontFamily, `Anton, ${DEVANAGARI_FONT}`);
+  // words in a clip's picture
+  const clip = (rsFxText: string) => ({ item: { id: 'c', kind: 'video', track: 'V1', durationInFrames: 30, props: { rsFxText } } });
+  assert.deepEqual([fontsOf(clip('गोवा')), fontsOf(clip('GOA'))], [[DEVANAGARI_FONT], []]);
+}
 console.log('scriptFonts: Devanagari fonts and syllables ok');

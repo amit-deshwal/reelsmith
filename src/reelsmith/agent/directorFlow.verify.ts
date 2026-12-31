@@ -50,6 +50,33 @@ const api = { clipFeatures: async () => null, mediaFps: async (s: string[]) => s
   assert.equal(plain.shots, undefined, 'no find, no search');
 }
 
+// the song model's grid is used when it lands while stage 1 watches the clips, never waited for beyond that; the session
+// keeps the one the plan is made on. Photos get their own notes in the log.
+for (const lands of [true, false]) {
+  const id = `flow-grid-${lands}`, { ctx } = editor(id);
+  const more = [
+    { id: 'tune', name: 'tune.mp3', kind: 'audio', src: '/media/uploads/tune.mp3', durationInFrames: 1800 },
+    { id: 'ph', name: 'ph.jpg', kind: 'image', src: '/media/uploads/ph.jpg', durationInFrames: 150, width: 1080, height: 1920 },
+  ];
+  (ctx as any).commands.batch(more.map((asset) => ({ type: 'addAsset', asset })), 'more');
+  const grid = (bpm: number) => ({ durationSec: 60, beatTimesSec: Array.from({ length: Math.floor(bpm) }, (_, i) => (i * 60) / bpm), beatsPerBar: 4, downbeatIndex: 0 });
+  let gaveUp = false;
+  const songApi = {
+    clipFeatures: async () => { await new Promise((r) => setTimeout(r, 20)); return null; }, mediaFps: async (s: string[]) => s.map(() => 30),
+    clipMeasure: async (a: MediaAsset) => ({ assetId: a.id, dHash: 'f'.repeat(16), windows: [{ startFrame: 0, endFrame: 1, sharpness: 1, focus: 0.3, exposure: 0.8, motion: 0, subject: 0, speech: false }] }),
+    musicGrid: (_a: MediaAsset, o?: { wait?: boolean; signal?: AbortSignal }) => {
+      if (!o?.wait) return Promise.resolve(grid(120));
+      if (lands) return Promise.resolve({ ...grid(100), structure: { model: 'm', segments: [{ start: 0, end: 60, label: 'chorus' }] } });
+      return new Promise((_r, fail) => o.signal!.addEventListener('abort', () => { gaveUp = true; fail(new Error('gone')); }));
+    },
+  } as never;
+  const out = await directorOptions({}, ctx, { api: songApi } as never) as Record<string, any>;
+  assert.equal(out.songs[0].bpm, lands ? 100 : 120);
+  assert.equal(directorSession(id)!.songGrids!.tune!.grid.beatTimesSec[1], lands ? 0.6 : 0.5);
+  assert.equal(gaveUp, !lands);
+  assert.match(out.clips.find((l: string) => l.includes('ph.jpg')), /out of focus/);
+}
+
 // RS-1270: lengths are in the project's frames even when the reel will be built at the footage's 60 fps
 {
   const { ctx } = editor('flow-rate');

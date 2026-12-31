@@ -16,6 +16,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import { holdHeavyLock } from '../heavyLock.mjs';
 import { HOME, limiter, loadWorld, settings, type World } from './world.mts';
 import { loadVariant, type Editor, type Variant } from './variant.mts';
+import { SECTIONS_LINE } from '../../../src/reelsmith/director/directorPrompt.ts';
 import { errorOf, grade, type ToolCall, type Trial } from './grade.ts';
 
 interface Case { id: string; world: string; path: 'sections' | 'current'; set: string; seen?: string; story: string }
@@ -146,7 +147,8 @@ async function runTrial(c: Case, v: Variant, trial: number): Promise<void> {
   const cwd = mkdtempSync(join(tmpdir(), 'rs-agent-eval-'));
   const songs = world.assets.filter((a) => a.kind === 'audio').length;
   // the Director box's message; "sections" leaves out the line of 2026-12-25 that sends trips to the shot plan
-  const story = v.directorPrompt(c.story, '9:16', songs).split('\n').filter((l) => c.path === 'current' || !l.startsWith('Unless my story is calm')).join('\n');
+  // (since 2027-01-01 the message names one path a line: "sections" gets the sections line in its place)
+  const story = v.directorPrompt(c.story, '9:16', songs).split('\n').filter((l) => c.path === 'current' || !l.startsWith('Unless my story is calm')).map((l) => (c.path !== 'current' && l.startsWith('Take one path') ? SECTIONS_LINE : l)).join('\n');
   const prompt = `USER:\n${story}`, system = `${v.cli.runtimeRules}\n\n${v.systemPrompt(ed, id)}`;
   writeFileSync(join(cwd, 'system.txt'), system);
   if (trial === 1) writeFileSync(`${stem}.system.txt`, `${system}\n\n=== PROMPT ===\n${prompt}`);
