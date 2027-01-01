@@ -205,12 +205,15 @@ const BEHIND_LIMIT_MS = 15_000;
 let facingPrompts: { back: number[][]; front: number[][] } | null = null;
 const behindKnown = new Map<string, boolean>();
 
+const FRAME_MS = 4_000;
 async function frameAt(asset: MediaAsset, atSec: number): Promise<FramePixels> {
   const media = asset.kind === 'video' ? document.createElement('video') : new Image();
   media.crossOrigin = 'anonymous';
   const event = (target: EventTarget, name: string, start: () => void) => new Promise<void>((resolve, reject) => {
     target.addEventListener(name, () => resolve(), { once: true });
     target.addEventListener('error', () => reject(new Error(`${asset.name} could not be read`)), { once: true });
+    // a video in a busy page may never answer, and this one waits while it holds the model's turn
+    setTimeout(() => reject(new Error(`${asset.name} did not load`)), FRAME_MS);
     start();
   });
   try {

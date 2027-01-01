@@ -26,4 +26,13 @@ await turn(1000, 0);
 assert.deepEqual(took, [1, 2, 3, 4, 5]);
 await new Promise((r) => setTimeout(r, 0));
 assert.deepEqual(pageWorkState(), { active: null, running: 0, waiting: 0 });
+// a job that never ends gives its turn up; one that ends late does not count twice
+{
+  let end!: () => void;
+  const hung = pageWork('vectors', () => new Promise<void>((r) => { end = r; }), 20), faces = pageWork('faces', async () => 'seen');
+  assert.equal(pageWorkState().waiting, 1);
+  assert.equal(await faces, 'seen');
+  end(); await hung;
+  assert.deepEqual(pageWorkState(), { active: null, running: 0, waiting: 0 });
+}
 console.log('pageWork.verify: ok');

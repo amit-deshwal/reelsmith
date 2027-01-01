@@ -21,17 +21,27 @@ function pump(): void {
   }
 }
 
+/** Longer than any job's own limit (a clip's reading has 45 s). Past it the job goes on, but no longer keeps others out:
+ *  three jobs waiting on a video that never loaded held up a director build for good (2027-01-01). */
+const HOLD_MS = 60_000;
+
 /** Run `work` when no work of another kind is running in the page. */
-export function pageWork<T>(kind: PageWorkKind, work: () => Promise<T>): Promise<T> {
+export function pageWork<T>(kind: PageWorkKind, work: () => Promise<T>, holdMs = HOLD_MS): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     queue.push({
       kind,
       start: () => {
-        work().then(resolve, reject).finally(() => {
+        let held = true;
+        const release = () => {
+          if (!held) return;
+          held = false;
+          clearTimeout(timer);
           running -= 1;
           if (running === 0) active = null;
           pump();
-        });
+        };
+        const timer = setTimeout(() => { console.warn(`[page work] a ${kind} job took over ${Math.round(holdMs / 1000)} s; others go on without it`); release(); }, holdMs);
+        work().then(resolve, reject).finally(release);
       },
     });
     pump();
