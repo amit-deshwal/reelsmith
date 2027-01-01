@@ -51,6 +51,18 @@ assert.match(said.join(), /moved to y/);
 const full = say({ text: 'NO SLEEP', at: [0.5, 0.5] });
 assert.match((await textOffFaces(full.actions, full.lines, assets, canvas, fps, at(0.1, 0.8))).join(), /covers a head/);
 
+// a shot that punches in late: the face is clear of the line at first and under it at the end
+{
+  const line = say({ text: 'NO SLEEP', look: 'white', size: 0.5, at: [0.5, 0.3] }), v = line.actions[0] as any;
+  const zoom = [{ frame: 0, value: 1 }, { frame: 44, value: 1 }, { frame: 46, value: 2.4 }];
+  v.item = { ...v.item, keyframes: { ...v.item.keyframes, scaleX: zoom, scaleY: zoom } };
+  const top = (k: number) => 0.5 + (0.42 - 0.5) * k, bottom = (k: number) => 0.5 + (0.5 - 0.5) * k, was = box(line.items[0]);
+  assert.ok(was.bottom < top(1) && was.bottom > top(2.4), 'only the close framing reaches the line');
+  await textOffFaces(line.actions, line.lines, assets, canvas, fps, at(0.42, 0.08));
+  const now = box(line.items[0]);
+  assert.ok(now.bottom <= top(2.4) + 1e-6 || now.top >= bottom(1), `off the face in both framings: ${now.top}-${now.bottom}`);
+}
+
 // under Instagram's caption: just inside, as wide as it was; the lint agrees
 const low = say({ text: 'THE BOYS', at: [0.5, 0.8] }), wide = box(low.items[0]).w;
 const lint = () => lintSafeZone(low.items.map((a) => ({ ...a.item, startFrame: 0 })), canvas);
