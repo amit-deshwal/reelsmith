@@ -3,7 +3,7 @@
 Reads one JSON request on stdin, writes one JSON line on stdout (models log to stderr).
   { op: "prepare" }                                      download the models
   { op: "find", frames: [{ file, phrases: [str...] }] } -> { found: [{ frame, phrase, box, score }] }
-  { op: "tracks", tracks: [{ dir, count, phrase | box, seed?, width, height, out }] }   -> { tracks: [...] }
+  { op: "tracks", tracks: [{ dir, count, phrase | box, seed?, step?, width, height, out }] }   -> { tracks: [...] }
       dir holds 00000.jpg ... in order. Writes `count` grey masks (width x height) to `out`
       each: { seed, box, score, boxes: [[x, y, w, h] | null], scores: [...] }
 Boxes are shares of the picture: x, y, w, h from the top left.
@@ -72,6 +72,22 @@ def fills(mask, box):
     return float((mask > 127).sum()) / max(1.0, box[2] * w * box[3] * h)
 
 
+def followed(count, seed, step):
+    """The frames the tracker sees: every `step`th through the seed, and both ends."""
+    return sorted({0, count - 1, *range(seed % step, count, step)})
+
+
+def filled(kept, count):
+    """Edges (logits) for every frame: one between two followed frames is the mix of both."""
+    at = sorted(kept)
+    for a, b in zip(at, at[1:]):
+        for i in range(a + 1, b):
+            k = (i - a) / (b - a)
+            yield i, kept[a] * (1 - k) + kept[b] * k
+    for i in at:
+        yield i, kept[i]
+
+
 def track(req, det, tra):
     count = req["count"]
     load = lambda i: Image.open(os.path.join(req["dir"], f"{i:05d}.jpg")).convert("RGB")
@@ -88,32 +104,35 @@ def track(req, det, tra):
             return {"missing": True, "score": best[1]["score"] if best else 0}
         seed, box, score = best[0], best[1]["box"], best[1]["score"]
     seed = seed or 0
-    frames = [load(i) for i in range(count)]
+    see = followed(count, seed, req.get("step", 1))
+    frames, start = [load(i) for i in see], see.index(seed)
     W, H = frames[0].size
     proc, model = tra()
     session = proc.init_video_session(video=frames, inference_device=DEVICE, processing_device="cpu", video_storage_device="cpu", dtype=DTYPE)
     xyxy = [box[0] * W, box[1] * H, (box[0] + box[2]) * W, (box[1] + box[3]) * H]
-    proc.add_inputs_to_inference_session(inference_session=session, frame_idx=seed, obj_ids=1, input_boxes=[[xyxy]])
+    proc.add_inputs_to_inference_session(inference_session=session, frame_idx=start, obj_ids=1, input_boxes=[[xyxy]])
     tw, th = req["width"], req["height"]
-    masks, scores = [None] * count, [0.0] * count
+    kept, scores = {}, [0.0] * count
 
     def keep(out):
         logits = out.pred_masks.float().cpu()
         up = torch.nn.functional.interpolate(logits, size=(th, tw), mode="bilinear", align_corners=False)[0, 0]
-        # logits to a soft edge about one mask pixel wide
-        masks[out.frame_idx] = (torch.sigmoid(up * 1.5) * 255).round().byte().numpy()
+        kept[see[out.frame_idx]] = up.clamp(-8, 8)
         s = getattr(out, "object_score_logits", None)
-        scores[out.frame_idx] = round(float(torch.sigmoid(s.float().max())), 3) if s is not None else 1.0
+        scores[see[out.frame_idx]] = round(float(torch.sigmoid(s.float().max())), 3) if s is not None else 1.0
 
     with torch.inference_mode():
-        keep(model(inference_session=session, frame_idx=seed))
-        for out in model.propagate_in_video_iterator(session, start_frame_idx=seed):
+        keep(model(inference_session=session, frame_idx=start))
+        for out in model.propagate_in_video_iterator(session, start_frame_idx=start):
             keep(out)
-        if seed > 0:
-            for out in model.propagate_in_video_iterator(session, start_frame_idx=seed, reverse=True):
+        if start > 0:
+            for out in model.propagate_in_video_iterator(session, start_frame_idx=start, reverse=True):
                 keep(out)
     blank = np.zeros((th, tw), np.uint8)
-    masks = [m if m is not None else blank for m in masks]
+    masks = [blank] * count
+    for i, edge in filled(kept, count):
+        # logits to a soft edge about one mask pixel wide
+        masks[i] = (torch.sigmoid(edge * 1.5) * 255).round().byte().numpy()
     with open(req["out"], "wb") as f:
         for m in masks:
             f.write(m.tobytes())

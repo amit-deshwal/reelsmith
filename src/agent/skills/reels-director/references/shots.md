@@ -27,7 +27,7 @@ A person who stays in one place for four beats is for words behind them and effe
 **The shape** (24-32 s with a song; for a shorter reel cut the body, keep the rest):
 
 1. `intro`, about 20 beats. The first picture is what stops the scroll: a sharp, close person or face when a good one can lead into the match zoom, never a parked thing alone if there is a choice. A `small` line is on it from beat 0, about these people: a tease, a contrast, a promise, not the place's name. Then the best match zoom by second 2, a pop-in, big words from beat 5 on, one held shot (4 beats) with words behind the person, grey on them and `liquid` round them, `paint` for its last half beat.
-2. `title`: `{ "clip": "black", "beats": 4 }`: who, then where. The last line holds over the first shot of the drop.
+2. `title`, 4 beats: a wide, calm shot of the place (sky, sea, road; nobody close; not used elsewhere), never plain black. On it who, then where, on its empty part. The last line holds over the first shot of the drop.
 3. `drop`: the place, the vehicle, the biggest picture. Leave `musicStart` out: the song is started so its lift falls here.
 4. `body`, 16-20 beats: a join every second or third shot, one card that stays over three shots, one thing cut out over another scene.
 5. `burst`, straight after the loudest part, and it has to top it: 4 shots of 0.5 beat, then 4 of 0.25, bright pictures with people or things **moving** (a jump, a splash, a laugh, a whip of the camera), never empty views or people sitting: most of them from stage 1's `faces`, the rest people in action (a dive, a dance). No words, no layers. Each cut gets a hit by itself.
@@ -64,7 +64,7 @@ A person who stays in one place for four beats is for words behind them and effe
   { "clip": "#12@0.1", "beats": 4, "join": { "type": "match-zoom", "from": "round sign", "to": "round mirror" }, "accents": [{ "type": "ink", "beat": 2 }, { "type": "grey", "beat": 2, "beats": 2 }] },
   { "clip": "#3@3", "beats": 4, "join": { "type": "pop-in", "to": "man" }, "accents": [{ "type": "glitch", "beat": 2, "beats": 1.5, "on": "man" }] },
   { "clip": "#24@18", "beats": 4, "join": { "type": "whip" }, "accents": [{ "type": "grey", "beat": 0, "beats": 3.4, "on": "man in plaid shirt" }, { "type": "liquid", "beat": 1, "beats": 2.4, "around": "man in plaid shirt" }, { "type": "paint", "beat": 3.4, "beats": 0.6 }] },
-  { "clip": "black", "beats": 4, "part": "title" },
+  { "clip": "#22@6", "beats": 4, "part": "title" },
   { "clip": "#26@13.6", "beats": 2, "part": "drop", "accents": [{ "type": "shake", "beat": 0 }] }
 ], "words": [
   { "text": "<a tease about these people>", "look": "small", "beat": 0, "beats": 3, "at": [0.5, 0.76] },

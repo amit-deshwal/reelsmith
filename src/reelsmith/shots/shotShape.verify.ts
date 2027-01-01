@@ -18,7 +18,9 @@ assert.equal(uneven.shots[0]!.beats, 5); assert.deepEqual(uneven.words!.map((w) 
 assert.equal(wholeDrop(plan({ musicStart: 3, shots: [{ clip: 'a', beats: 4.5 }, { clip: 'b', beats: 4, part: 'drop' }] })).shots[0]!.beats, 4.5);
 
 const notes = shapeNotes(plan());
-assert.match(notes[0]!, /beats 0 to 8, beats 12 to 36/); assert.match(notes[1]!, /words as a layer/);
+assert.match(notes[0]!, /shots\[1\] is 4 beats of plain black/); assert.match(notes[1]!, /beats 0 to 8, beats 12 to 36/); assert.match(notes[2]!, /words as a layer/);
+// the end may close on black, and a blink of it is a cut
+assert.deepEqual(shapeNotes(plan({ shots: [{ clip: 'a', beats: 2 }, { clip: 'black', beats: 1 }, { clip: 'b', beats: 3 }, { clip: 'black', beats: 2 }] })), []);
 assert.deepEqual(shapeNotes(plan({ shots: [{ clip: 'a', beats: 2 }, { clip: 'b', beats: 3 }] })), []);
 
 // outlines: a disc on a disc is alike at any size, a disc on a thin ellipse is not

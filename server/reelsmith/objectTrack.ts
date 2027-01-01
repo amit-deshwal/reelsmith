@@ -25,6 +25,9 @@ const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'objectMatte.py');
 /** A join needs a second or two of an object, never a whole clip. */
 export const MAX_TRACK_SEC = 8;
 const INPUT_EDGE = 1024;
+/** The tracker takes 0.27 s a frame (172 s of a 209 s build): a long span at 60 fps is followed on every second frame and
+ *  the masks between are mixed from their neighbours (97-99% the same). Short spans are fast zooms, where that fell to 83%. */
+export const trackStep = (rate: number, frames: number): number => (rate >= 50 && frames >= 48 ? 2 : 1);
 
 export interface ObjectModelDirs { root: string; venv: string; python: string; hf: string }
 export function objectModelDirs(root = join(homedir(), '.reelsmith', 'objects')): ObjectModelDirs {
@@ -125,7 +128,7 @@ export async function objectTracksFor(file: string, asks: TrackAsk[], outputDir 
       await run(ffmpegBin(), ['-v', 'error', ...(image ? [] : ['-ss', (j.first / j.rate).toFixed(6)]), '-i', file, '-an', '-vf', [...(probe.hdr ? HDR_TO_SDR_FILTERS : []), ...(image ? [] : [`fps=${j.rate}`]), `scale=${size[0]}:${size[1]}:flags=area`].join(','),
         '-frames:v', String(j.last - j.first + 1), '-start_number', '0', '-q:v', '2', join(dir, '%05d.jpg')], 120_000);
       const count = (await readdir(dir)).length;
-      return { dir, count, phrase: j.phrase, width: tileWidth, height: tileHeight, out: join(work, `${k}.raw`), ...(j.a.box ? { box: j.a.box } : {}), ...(j.a.atSec !== undefined ? { seed: Math.min(count - 1, Math.max(0, Math.round(j.a.atSec * j.rate) - j.first)) } : {}) };
+      return { dir, count, phrase: j.phrase, step: trackStep(j.rate, count), width: tileWidth, height: tileHeight, out: join(work, `${k}.raw`), ...(j.a.box ? { box: j.a.box } : {}), ...(j.a.atSec !== undefined ? { seed: Math.min(count - 1, Math.max(0, Math.round(j.a.atSec * j.rate) - j.first)) } : {}) };
     }));
     const raw = await infer(requests);
     const sharp = await loadSharp();

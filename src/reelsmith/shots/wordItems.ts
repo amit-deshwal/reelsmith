@@ -23,8 +23,10 @@ export function wordSize(text: string, em: number, share: number, f: Frame): num
 
 /** Captions stay readable on a phone: letters at least this share of the frame's height, on two lines when one is too long for them. */
 export const SMALL_MIN = 0.03;
-export function captionLines(text: string, em: number, f: Frame): string {
-  const at = f.H * SMALL_MIN, wide = (l: string) => lineEms(l, em) * at;
+/** The line the reel opens on is read in a second, by somebody scrolling ("3 DAYS. NO SLEEP?" was 58 px on a white shirt). */
+export const OPENING_MIN = 0.05, OPENING_MAX = 0.07;
+export function captionLines(text: string, em: number, f: Frame, least = SMALL_MIN): string {
+  const at = f.H * least, wide = (l: string) => lineEms(l, em) * at;
   if (text.includes('\n') || wide(text) <= f.W * 0.86) return text;
   const words = text.trim().split(/\s+/), cuts = words.slice(1).map((_, k) => [words.slice(0, k + 1).join(' '), words.slice(k + 1).join(' ')]);
   const best = cuts.sort((a, b) => Math.max(...a.map(wide)) - Math.max(...b.map(wide)))[0];
@@ -35,12 +37,13 @@ export function captionLines(text: string, em: number, f: Frame): string {
 export function wordItems(w: LaidWords, o: { f: Frame; fps: number; frame: (beat: number) => number; id: (...p: Array<string | number>) => string; lane: (from: number, to: number) => string }): AtomicAction[] {
   const { f, fps } = o, plan = w.words, st = STYLES[plan.look ?? 'white'];
   const cased = (t: string, s: Style) => (s.caps ? t.toUpperCase() : t);
-  const small = plan.look === 'small', whole = (t: string) => (small && w.pieces.length === 1 ? captionLines(t, st.em, f) : t);
+  const small = plan.look === 'small', opening = small && plan.beat < 1, least = opening ? OPENING_MIN : SMALL_MIN;
+  const whole = (t: string) => (small && w.pieces.length === 1 ? captionLines(t, st.em, f, least) : t);
   const pieces = w.pieces.map((p) => whole(cased(p, st))), swap = plan.parts === 'swap';
   // built lines keep one size, so the first part does not shrink when the next lands
   const share = plan.size ?? st.size, all = swap ? pieces : [pieces.join('')];
   const fit = (k: number) => Math.min(...all.map((t) => wordSize(t.trim(), st.em, k, f)));
-  const px = small ? Math.max(fit(share), Math.min(f.H * SMALL_MIN, fit(0.9))) : fit(share);
+  const px = opening ? Math.min(f.H * OPENING_MAX, fit(0.86)) : small ? Math.max(fit(share), Math.min(f.H * SMALL_MIN, fit(0.9))) : fit(share);
   const first: Place = { x: plan.at?.[0] ?? 0.5, y: plan.at?.[1] ?? st.y, size: 1, turn: plan.turn ?? 0 };
   const moves = (plan.moves ?? []).map((m) => ({ frame: o.frame(plan.beat + m.beat), to: { ...(m.at ? { x: m.at[0], y: m.at[1] } : {}), ...(m.size ? { size: m.size / share } : {}), ...(m.turn !== undefined ? { turn: m.turn } : {}) } }));
   const quick = Math.max(3, Math.round(fps * 0.16)), slam = Math.max(3, Math.round(fps * 0.13));
@@ -58,6 +61,7 @@ export function wordItems(w: LaidWords, o: { f: Frame; fps: number; frame: (beat
       id: o.id(key), track: o.lane(from, to), kind: 'text', name: text.trim().slice(0, 24), durationInFrames: to - from, width: f.W * BOX, height: f.H * BOX,
       props: {
         text: text.trim(), align: 'center', lineHeight: hasDevanagari(text) ? 1.25 : 1, fontFamily: plan.font && key !== 'sub' ? plan.font : s.font, fontWeight: s.weight, fontSize: Math.round(size * BOX), color: color ?? s.color, rsFixedPosition: true, rsWords: w.index + 1, rsLine: `words-${w.index + 1}`, rsLineText: pieces.join(swap ? ' ' : '').trim(),
+        ...(opening && key !== 'sub' ? { strokeWidth: Math.round(size * 0.07 * BOX), strokeColor: '#000000cc' } : {}),
         textShadow: hard ? `${edge}px ${edge}px 0 #d3122a` : `0 ${edge / 2}px ${edge * 2}px rgba(0,0,0,0.45)`,
       },
       transform: { x: 0, y: 0 }, keyframes: poseKeyframes(f, poses),

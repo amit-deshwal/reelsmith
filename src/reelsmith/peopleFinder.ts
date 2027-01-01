@@ -19,8 +19,8 @@ const EDGE = 640;
 const FACE_EDGE = 1280;
 const TILES = 4;
 const MIN_SCORE = 0.3;
-/** A video that shows no picture in this long is not waited for: ffmpeg reads the frame instead (looks of a shot plan hung
- *  15 s each, and then found nobody: 162 s of a 299 s build, 2027-01-01). */
+/** A video that shows no picture in this long is given up (looks of a shot plan hung 15 s each, and then found nobody:
+ *  162 s of a 299 s build, 2027-01-01). ffmpeg reads the frame well before that, see frameOf. */
 const VIDEO_MS = 3_000;
 const TIMEOUT_MS = 15_000;
 
@@ -64,9 +64,28 @@ function load() {
 }
 const dropDetectors = () => { const old = detectors; detectors = null; void old?.then((d) => { try { d?.tasks.people.close(); d?.tasks.faces.close(); } catch { /* its context is gone */ } }); };
 
+/** How long the page's own video has the field to itself (it takes 20-150 ms), and how long a slow one is remembered. */
+const HEAD_START_MS = 500, STALL_MEMORY_MS = 60_000;
+let stalledAt = -Infinity;
+
+/** `first`, or `second` when first fails or has not answered after `headStartMs`: whichever is ready sooner. */
+export async function firstReady<T>(first: () => Promise<T>, second: () => Promise<T>, headStartMs: number): Promise<{ by: 'first' | 'second'; value: T }> {
+  const a = first().then((value) => ({ by: 'first' as const, value }));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<'late'>((resolve) => { timer = setTimeout(() => resolve('late'), headStartMs); });
+  const early = await Promise.race([a, late]).catch(() => 'late' as const).finally(() => clearTimeout(timer));
+  if (early !== 'late') return early;
+  return Promise.any([a, second().then((value) => ({ by: 'second' as const, value }))]);
+}
+
 async function frameOf(shot: AimShot, edge = EDGE): Promise<HTMLCanvasElement> {
   if (shot.kind === 'image') return drawnFrame(shot, AbortSignal.timeout(TIMEOUT_MS), edge);
-  return drawnFrame(shot, AbortSignal.timeout(VIDEO_MS), edge).catch(() => serverFrame(shot, edge));
+  const stop = new AbortController();
+  const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(VIDEO_MS)]);
+  const won = await firstReady(() => drawnFrame(shot, signal, edge), () => serverFrame(shot, edge), performance.now() - stalledAt < STALL_MEMORY_MS ? 0 : HEAD_START_MS);
+  stop.abort();
+  if (won.by === 'second') stalledAt = performance.now();
+  return won.value;
 }
 
 /** The frame as ffmpeg reads it. */

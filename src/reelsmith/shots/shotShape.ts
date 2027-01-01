@@ -59,6 +59,8 @@ const QUIET = 3;
 export function shapeNotes(plan: ShotPlan): string[] {
   const out: string[] = [], events: number[] = [];
   let beat = 0;
+  const lastSeen = plan.shots.findLastIndex((s) => s.clip !== BLACK);
+  plan.shots.forEach((s, i) => { if (s.clip === BLACK && s.beats > 1 && i < lastSeen) out.push(`shots[${i}] is ${s.beats} beats of plain black in the middle of the reel: put the title over a wide, calm shot of the place instead (sky, sea or road, nobody close, not used elsewhere).`); });
   for (const s of plan.shots) {
     const b0 = beat, long = s.clip === BLACK;
     events.push(b0, ...(s.accents ?? []).map((a) => b0 + a.beat), ...(s.join?.moves ?? []).map((m) => b0 + m.beat));

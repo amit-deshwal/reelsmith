@@ -136,6 +136,15 @@ for (const type of ['out-of', 'into'] as const) {
   assert.ok(size('just a chill Goa trip, they said') >= 1920 * SMALL_MIN - 1);
   assert.ok(size('it was supposed to be a chill trip with the boys') >= 1920 * SMALL_MIN - 1);
 }
+// the line the reel opens on is big and edged; the same line later is a caption
+{
+  const f = { W: 1080, H: 1920 } as never;
+  const props = (text: string, beat: number) => { const laid = { index: 0, start: 0, end: 60, hits: [0], pieces: [text], words: { text, look: 'small', beat, beats: 4 } } as never; return (wordItems(laid, { f, fps: 30, frame: (b) => b * 15, id: (...p) => p.join('-'), lane: () => 'T5' })[0] as any).item.props; };
+  const open = props('3 days. no sleep?', 0), later = props('3 days. no sleep?', 9), long = props('it was supposed to be a chill trip with the boys', 0);
+  assert.ok(open.fontSize / 3 >= 110 && open.fontSize > later.fontSize * 1.7, `${open.fontSize / 3} against ${later.fontSize / 3}`);
+  assert.ok(open.strokeWidth > 0 && !later.strokeWidth);
+  assert.equal(long.text.split('\n').length, 2); assert.ok(long.fontSize / 3 > 75);
+}
 // words with a place are offered to the face pass, all their parts and their second line
 assert.equal(build([{ clip: 'a@2', beats: 8 }], true, { words: [{ text: 'par|ty', beat: 0, beats: 4, at: [0.5, 0.5], sub: { text: 'tonight' } }] }).lines.size, 3);
 // the camera, the cut's kick and a punch together never push a face out of the frame; the face grows in place
