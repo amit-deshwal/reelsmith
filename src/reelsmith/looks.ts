@@ -43,6 +43,17 @@ export const REEL_LOOKS: ReelLook[] = [
     ],
   },
   {
+    id: 'vivid-travel', name: 'Vivid travel', mood: 'hazy days, beaches, mountains, masking edits', keepsColour: true,
+    description: 'Strong clean colour and contrast for flat or hazy phone footage: bluer skies and water, warmer sand, deep blacks.',
+    avoid: 'Club and neon light, and footage whose colours are strong already.',
+    steps: [
+      { assetId: 'builtin:look-fuji-velvia', overrides: { intensity: 0.4, saturation: 1.3, contrast: 1, grain: 0 } },
+      { assetId: 'builtin:fx-levels', overrides: { inBlack: 0.03, inWhite: 0.97, gamma: 1.04 } },
+      { assetId: 'builtin:fx-clarity', overrides: { amount: 0.2 } },
+      { assetId: 'builtin:fx-soft-vignette', overrides: { strength: 0.3, size: 0.45 } },
+    ],
+  },
+  {
     id: 'golden-hour', name: 'Golden hour', mood: 'warm, sunset, calm, couples',
     description: 'Warm sunset grade with a soft pro-mist glow, drifting light leaks and a light vignette.',
     avoid: 'Blue-sky daylight and green landscapes (they go muddy orange); suits footage already warm or at sunset.',

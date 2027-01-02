@@ -66,7 +66,9 @@ export function outlineLikeness(p: { outline: string; aspect: number; flip?: boo
   return any ? both / any : 0;
 }
 
-export interface ObjectTrackRequest { src: string; phrase: string; fromSec: number; toSec: number; rate: number; box?: ObjectBox; atSec?: number }
+/** RS-1334: a piece of a scene without holes or specks, drawn with the things in `with` and less those in `without`. */
+export interface SolidPiece { with: string[]; without: string[]; /** a window or mirror the last shot is seen through: its rim alone is filled in */ opening?: true }
+export interface ObjectTrackRequest { src: string; phrase: string; fromSec: number; toSec: number; rate: number; box?: ObjectBox; atSec?: number; solid?: SolidPiece }
 
 /** The object's box at a source second: the nearest frame that shows it, within `reach` seconds. */
 export function boxAt(track: ObjectTrack, sec: number, reach = 0.4): ObjectBox | null {

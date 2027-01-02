@@ -5,7 +5,7 @@
 import type { AtomicAction } from '../../editor/reducerActions';
 import type { ObjectBox, ObjectTrack } from '../../../shared/reelsmith/objectTrack';
 import { steadyBoxAt } from '../../../shared/reelsmith/objectTrack';
-import { LONG_ACCENTS, type LayerMove } from '../../../shared/reelsmith/shotPlan';
+import { LONG_ACCENTS, partOf, type LayerKind, type LayerMove } from '../../../shared/reelsmith/shotPlan';
 import { outlineLikeness } from '../../../shared/reelsmith/objectTrack';
 import { stableId } from '../assembler/rng';
 import { fillTransformForContent, fillTransformForFocus } from '../cropFocus';
@@ -19,14 +19,18 @@ import type { SfxEvent } from '../director/sfx';
 import { OBJECT_MATTE_PROP } from '../personMattes';
 import { ACCENT_CUE, accentFx, accentSec, type Effect } from './accentFx';
 import { wordItems } from './wordItems';
-import { boxOnCanvas, clamp, coverRect, coverScale, easeIn, easeInOut, easeOut, fillScale, inFrame, keepCovered, lerp, meet, pictureOn, placeAt, poseFor, poseKeyframes, towards, turnedAbout, zoomLerp, type Frame, type Picture, type Place, type Pose } from './pose';
-import { behindIn, needKey, sourceFrame, sourceSec, type Laid, type LaidShot, type Playing, type Tracks } from './layoutShots';
+import { boxOnCanvas, clamp, coverRect, coverScale, easeIn, easeInOut, easeOut, fillScale, inFrame, keepCovered, lerp, meet, pictureOn, placeAt, poseFor, poseKeyframes, towards, turnedAbout, zoomLerp, type Frame, type Picture, type Place, type Pose, type Rect } from './pose';
+import { behindIn, needKey, pieceFrame, pieceKey, sourceFrame, sourceSec, type Laid, type LaidShot, type Playing, type Tracks } from './layoutShots';
 
 /** What a clip's object cut-out does; added after shot matching and the look (withShotCutouts). */
-interface Cut { white?: number; invert?: number; /** a round window instead of a thing: its middle and radius, for the circle mask */ circle?: [number, number, number] }
-export interface Compiled { actions: AtomicAction[]; sfx: SfxEvent[]; warnings: string[]; joins: Array<{ shot: number; type: string; asked: string }>; /** text items that may be moved off faces */ lines: Set<string> }
+interface Cut { white?: number; invert?: number; /** a round window instead of a thing: its middle and radius, for the circle mask */ circle?: [number, number, number]; /** a whole shot as torn paper, or painted on over so many seconds */ torn?: Record<string, number>; brush?: Record<string, number> }
+export interface Compiled { actions: AtomicAction[]; sfx: SfxEvent[]; warnings: string[]; joins: Array<{ shot: number; type: string; asked: string }>; /** text items that may be moved off faces */ lines: Set<string>; /** where a thing of a shot (by its place in the plan) is on the canvas at a reel frame */ thingAt: (shot: number, what: string, frame: number) => Rect | null }
 
 const CARD = 0.46;
+/** A layer's width (share of the frame's) when the plan gives none. */
+export const LAYER_SIZE: Record<LayerKind, number> = { card: 0.44, circle: 0.44, cutout: 0.6 };
+/** A torn photo's width (share of the frame's) as it lies there, and how far past the frame it has grown at the cut. */
+const TORN = 0.55, TORN_OVER = 1.3;
 /** Canvas pixels per source pixel at which two things meet, past which the meeting is soft. */
 const SOFT_MEET = 2;
 /** A face keeps this much clear of the frame's edge (share of the frame) through the camera's move... */
@@ -167,6 +171,8 @@ export function compileShots(laid: Laid, tracks: Tracks, f: Frame, fps: number, 
     lay(s, laneName, [i, key], from, to, pose, { ...extra, flip: s.shot.flip, effects: (at) => [...accentsOf(s, at, to, extra.matteKey), ...(extra.effects?.(at) ?? [])], props: { rsShot: i + 1, ...(extra.props ?? {}) } });
   };
   const motionFx = (key: string, span: [number, number], ramp: 'up' | 'down', angle = 0): Effect => ({ id: key, assetId: 'builtin:fx-motion-blur', overrides: { amount: 12, angle }, mix: { span, ramp } });
+  /** the overexposed instant a piece or a scene lands with */
+  const flashFx = (key: string, at = 0): Effect => ({ id: key, assetId: 'builtin:fx-levels', overrides: { inBlack: 0, inWhite: 0.5, gamma: 2.4 }, mix: { span: [at / fps, (at + 4) / fps], ramp: 'down' } });
   const quick = Math.max(3, Math.round(fps * 0.22));
   const placed = (first: Place, moves: LayerMove[] | undefined, beat: number) => {
     const list = (moves ?? []).map((m) => ({ frame: laid.frame(beat + m.beat), to: { ...(m.at ? { x: m.at[0], y: m.at[1] } : {}), ...(m.size ? { size: m.size } : {}), ...(m.turn !== undefined ? { turn: m.turn } : {}) } }));
@@ -214,6 +220,45 @@ export function compileShots(laid: Laid, tracks: Tracks, f: Frame, fps: number, 
       put(i, over, 'pop-white', cut - n, cut - n + flash, pose, { matte: tin, cut: { white: 1 }, name: `${s.clip.name} (silhouette)` });
       put(i, over, 'pop', cut - n + flash, cut, pose, { matte: tin, cut: {}, name: `${s.clip.name} (cut out)` });
       sfx.push({ frame: cut - n, cue: 'pop' }, { frame: cut, cue: 'hit' });
+    } else if (j.type === 'pieces') {
+      // each piece stays from its beat to the cut, where the whole shot takes over
+      const parts = j.parts!;
+      let landed = 0;
+      parts.forEach((said, k) => {
+        const { thing, rest } = partOf(said), t = tracks.get(pieceKey(s.index, k, thing)), from = pieceFrame(s, k), b = box(t, s, from) ?? box(t, s, cut);
+        if (!t || !b) { warnings.push(`shots[${s.index}]: "${thing}" was not found in the shot, so that piece is left out and comes with the whole scene; name something clear in it.`); return; }
+        if (rest && t.fill < 0.4) warnings.push(`shots[${s.index}]: only the rim of "${thing}" was cut out, so the last shot hardly shows through it; name a plain window or screen, or use another join.`);
+        // it shows what landed before it too, so nothing may move. Every second landing flashes, counted back from the whole
+        // scene's: all of them would be four flashes a second
+        const flash = (parts.length - k) % 2 === 0;
+        put(i, lane('V', 3, from, cut), `piece${k}`, from, cut, () => ownB(cut), { matte: t, cut: rest ? { invert: 1 } : {}, name: `${s.clip.name} (${said})`, ...(flash ? { effects: (at: number) => (at === from ? [flashFx(id(i, 'flash', k))] : []) } : {}) });
+        sfx.push({ frame: from, cue: 'pop' });
+        landed += 1;
+      });
+      if (!landed) { missing(i, j.parts!.join(', ')); return; }
+      here.fxAt.push((from) => flashFx(id(i, 'flash'), cut - from));
+      sfx.push({ frame: cut, cue: 'hit' });
+    } else if (j.type === 'torn' || j.type === 'brush') {
+      const o = ownB(cut), from = cut - n;
+      // the part of the layer the frame shows, for a mask drawn on the layer itself (its y runs up)
+      const seen = { center_x: 0.5 - ((s.shot.flip ? -1 : 1) * o.x) / o.s / f.W, center_y: 0.5 + o.y / o.s / f.H, wide: 1 / o.s, tall: 1 / o.s };
+      if (j.type === 'brush') {
+        put(i, lane('V', 3, from, cut), 'brush', from, cut, () => o, { cut: { brush: { ...seen, length: n / fps, strokes: 9 } }, name: `${s.clip.name} (painted on)` });
+        sfx.push({ frame: from, cue: 'whoosh-soft' });
+      } else {
+        const grow = Math.max(4, Math.min(Math.round(n * 0.4), Math.round(fps * 0.35))), come = Math.max(3, Math.round(fps * 0.15));
+        const size = j.size ?? TORN, turn = j.turn ?? -5, x = ((j.at?.[0] ?? 0.5) - 0.5) * f.W, y = ((j.at?.[1] ?? 0.5) - 0.5) * f.H;
+        const pose = (fr: number): Pose => {
+          const t = easeInOut(clamp((fr - (cut - grow) + 1) / grow, 0, 1)), pop = 1 + 0.35 * (1 - easeOut(clamp((fr - from + 1) / come, 0, 1)));
+          // it ends past the frame's edges, so the rip is out of sight when the shot takes over at that size
+          const k = zoomLerp(size, TORN_OVER, t) * pop * (1 + 0.04 * ((fr - from) / n) * (1 - t)), cx = x * (1 - t), cy = y * (1 - t);
+          return turnedAbout(f, { s: o.s * k, x: o.x * k + cx, y: o.y * k + cy }, f.W / 2 + cx, f.H / 2 + cy, turn * (1 - t));
+        };
+        put(i, lane('V', 3, from, cut), 'torn', from, cut, pose, { cut: { torn: { ...seen, rough: 0.07, seed: s.index + 1 } }, name: `${s.clip.name} (torn photo)` });
+        const settle = Math.max(5, Math.round(fps * 0.3));
+        here.pose = (fr) => { const q = ownB(fr), z = lerp(TORN_OVER, 1, easeOut(clamp((fr - cut) / settle, 0, 1))); return { s: q.s * z, x: q.x * z, y: q.y * z }; };
+        sfx.push({ frame: from, cue: 'pop' }, { frame: cut - grow, cue: 'whoosh' });
+      }
     } else if (j.type === 'out-of' || j.type === 'into') {
       // one move, forwards or backwards: `outer` has the thing, `inner` plays inside it
       const out = j.type === 'out-of';
@@ -271,7 +316,7 @@ export function compileShots(laid: Laid, tracks: Tracks, f: Frame, fps: number, 
       put(i - 1, lane('V', 3, cut, cut + n), 'whip-out', cut, cut + n, outA, { effects: (at) => [down('whip-d')(at)], name: `${prev.clip.name} (whip)` });
       sfx.push({ frame: cut, cue: 'whoosh' });
     }
-    joins.push({ shot: s.index, type: j.type, asked: [j.from, j.to].filter(Boolean).join(' → ') });
+    joins.push({ shot: s.index, type: j.type, asked: j.parts?.join(', ') ?? [j.from, j.to].filter(Boolean).join(' → ') });
   });
 
   main.forEach((m, i) => {
@@ -328,9 +373,18 @@ export function compileShots(laid: Laid, tracks: Tracks, f: Frame, fps: number, 
     });
   });
 
+  // RS-1334: a thing that stays while the scenes behind it change
+  shots.forEach((s, i) => {
+    if (!s.stays) return;
+    const [from, to] = s.stays, thing = s.shot.stay!.thing, t = track(s.index, thing);
+    if (!t || !box(t, s, s.end - 1)) { warnings.push(`shots[${s.index}]: "${thing}" was not found in the shot, so it does not stay; name something clear in it.`); return; }
+    const pose = main[i]!.pose;
+    put(i, lane('V', 9, from, to), 'stay', from, to, (fr) => pose(Math.min(fr, s.end - 1)), { matte: t, cut: {}, matteKey: needKey(s.index, thing), name: `${s.clip.name} (${thing} stays)` });
+  });
+
   // RS-1322: the plan's own layers
   for (const l of laid.layers) {
-    const p = l.layer, pic = pictureOn(f, l.clip.width ?? 0, l.clip.height ?? 0), size = p.size ?? (p.as === 'cutout' ? 0.6 : 0.44), len = l.end - l.start;
+    const p = l.layer, pic = pictureOn(f, l.clip.width ?? 0, l.clip.height ?? 0), size = p.size ?? LAYER_SIZE[p.as], len = l.end - l.start;
     const where = placed({ x: p.at?.[0] ?? 0.5, y: p.at?.[1] ?? 0.4, size, turn: p.turn ?? 0 }, p.moves, p.beat);
     const t = p.thing ? track(`L${l.index}`, p.thing, p.box) : undefined;
     if (p.as === 'cutout' && !t) { warnings.push(`layers[${l.index}]: "${p.thing}" was not found in the clip; the layer was left out.`); continue; }
@@ -373,9 +427,13 @@ export function compileShots(laid: Laid, tracks: Tracks, f: Frame, fps: number, 
     actions.push(...items);
     // moved off faces as one line, its parts and its second line together; words behind a thing stay with it
     if (!w.words.behind) for (const a of items) if (a.type === 'add') lines.add(a.item.id);
-    if (w.words.look !== 'small') for (const at of w.hits) sfx.push({ frame: at, cue: 'thud' });
+    if (w.words.look !== 'small' && w.words.look !== 'tag') for (const at of w.hits) sfx.push({ frame: at, cue: 'thud' });
   }
-  return { actions, sfx, warnings, joins, lines };
+  const thingAt = (i: number, what: string, frame: number) => {
+    const s = shots[i], b = s && box(track(s.index, what), s, frame);
+    return b ? boxOnCanvas(f, pics[i]!, main[i]!.pose(frame), b) : null;
+  };
+  return { actions, sfx, warnings, joins, lines, thingAt };
 }
 
 const CAMERA_TURN = ['push', 'left', 'pull', 'up', 'push', 'right'] as const;
@@ -386,6 +444,8 @@ export function withShotCutouts(actions: AtomicAction[]): AtomicAction[] {
     const cut = a.type === 'add' ? (a.item.props as { rsCut?: Cut } | undefined)?.rsCut : undefined;
     if (a.type !== 'add' || !cut) return a;
     const [cx, cy, radius] = cut.circle ?? [];
+    const whole = cut.torn ?? cut.brush;
+    if (whole) return { ...a, item: { ...a.item, effects: [...(a.item.effects ?? []), { id: `${a.item.id}-cut`, assetId: cut.torn ? 'builtin:fx-torn-photo' : 'builtin:fx-brush-reveal', overrides: whole }] } };
     if (cut.circle) return { ...a, item: { ...a.item, effects: [...(a.item.effects ?? []), { id: `${a.item.id}-cut`, assetId: 'builtin:fx-circle-mask', overrides: { center_x: cx!, center_y: cy!, radius: radius!, feather: 3 } }] } };
     return { ...a, item: { ...a.item, effects: [...(a.item.effects ?? []), { id: `${a.item.id}-cut`, assetId: FRONT_CUTOUT, overrides: { edge: 0.12, white: cut.white ?? 0, invert: cut.invert ?? 0 } }] } };
   });

@@ -419,7 +419,9 @@ export function reelsmithAnalyzePlugin(): Plugin {
         }
         const requests = asked.map((r): ObjectTrackRequest => {
           const box = Array.isArray(r.box) && r.box.length === 4 && r.box.every((v) => Number.isFinite(v)) ? r.box as ObjectTrackRequest['box'] : undefined;
-          const q = { src: String(r.src), phrase: text(r.phrase), fromSec: Number(r.fromSec), toSec: Number(r.toSec), rate: Number(r.rate), ...(box ? { box, atSec: Number(r.atSec) } : {}) };
+          const names = (v: unknown) => (Array.isArray(v) ? v : []).map(text).filter(Boolean).slice(0, 6);
+          const solid = r.solid && typeof r.solid === 'object' ? { with: names((r.solid as Record<string, unknown>).with), without: names((r.solid as Record<string, unknown>).without), ...((r.solid as Record<string, unknown>).opening === true ? { opening: true as const } : {}) } : undefined;
+          const q = { src: String(r.src), phrase: text(r.phrase), fromSec: Number(r.fromSec), toSec: Number(r.toSec), rate: Number(r.rate), ...(solid ? { solid } : {}), ...(box ? { box, atSec: Number(r.atSec) } : {}) };
           if (!q.phrase || !(q.fromSec >= 0) || !(q.toSec >= q.fromSec) || !(q.rate > 0)) throw new Error('each item needs src, phrase, fromSec, toSec and rate');
           return q;
         });

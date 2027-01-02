@@ -1,6 +1,6 @@
 // RS-1321: words on their own layer. They land part by part on beats, hold across cuts and never stand quite still.
 import type { AtomicAction } from '../../editor/reducerActions';
-import type { WordLook } from '../../../shared/reelsmith/shotPlan';
+import type { WordLayer, WordLook } from '../../../shared/reelsmith/shotPlan';
 import { hasDevanagari } from '../scriptFonts';
 import { clamp, easeOut, placeAt, poseKeyframes, type Frame, type Place, type Pose } from './pose';
 import type { LaidWords } from './layoutShots';
@@ -12,6 +12,7 @@ const STYLES: Record<WordLook, Style> = {
   yellow: { font: 'Anton', weight: 400, color: '#ffe600', caps: true, em: 0.47, size: 0.86, y: 0.36 },
   small: { font: 'Barlow Condensed', weight: 800, color: '#ffe600', caps: true, em: 0.45, size: 0.42, y: 0.72 },
   name: { font: 'Dancing Script', weight: 700, color: '#ff9d1c', caps: false, em: 0.45, size: 0.6, y: 0.5 },
+  tag: { font: 'Inter', weight: 600, color: '#ffffff', caps: false, em: 0.56, size: 0.16, y: 0.78 },
 };
 /** The text layer wraps at its box: a box three times the frame, drawn at a third, lets a line run edge to edge. */
 const BOX = 3;
@@ -33,27 +34,35 @@ export function captionLines(text: string, em: number, f: Frame, least = SMALL_M
   return best ? best.join('\n') : text;
 }
 
+const cased = (t: string, s: Style) => (s.caps ? t.toUpperCase() : t);
+
+/** The letters of a line in a frame: its parts as they are drawn, the share of the width it is sized for and its size in pixels. */
+export function wordFace(plan: WordLayer, f: Frame) {
+  const st = STYLES[plan.look ?? 'white'], split = plan.text.split('|').filter((x) => x.trim());
+  const small = plan.look === 'small', opening = small && plan.beat < 1, least = opening ? OPENING_MIN : SMALL_MIN;
+  const whole = (t: string) => (small && split.length === 1 ? captionLines(t, st.em, f, least) : t);
+  const pieces = split.map((p) => whole(cased(p, st)));
+  // built lines keep one size, so the first part does not shrink when the next lands
+  const share = plan.size ?? st.size, all = plan.parts === 'swap' ? pieces : [pieces.join('')];
+  const fit = (k: number) => Math.min(...all.map((t) => wordSize(t.trim(), st.em, k, f)));
+  const px = opening ? Math.min(f.H * OPENING_MAX, fit(0.86)) : small ? Math.max(fit(share), Math.min(f.H * SMALL_MIN, fit(0.9))) : fit(share);
+  return { pieces, all, share, px, opening, em: st.em, y: st.y };
+}
+
 /** One text item for each state of the words (a part landing is a new state), and one for the second line. */
 export function wordItems(w: LaidWords, o: { f: Frame; fps: number; frame: (beat: number) => number; id: (...p: Array<string | number>) => string; lane: (from: number, to: number) => string }): AtomicAction[] {
   const { f, fps } = o, plan = w.words, st = STYLES[plan.look ?? 'white'];
-  const cased = (t: string, s: Style) => (s.caps ? t.toUpperCase() : t);
-  const small = plan.look === 'small', opening = small && plan.beat < 1, least = opening ? OPENING_MIN : SMALL_MIN;
-  const whole = (t: string) => (small && w.pieces.length === 1 ? captionLines(t, st.em, f, least) : t);
-  const pieces = w.pieces.map((p) => whole(cased(p, st))), swap = plan.parts === 'swap';
-  // built lines keep one size, so the first part does not shrink when the next lands
-  const share = plan.size ?? st.size, all = swap ? pieces : [pieces.join('')];
-  const fit = (k: number) => Math.min(...all.map((t) => wordSize(t.trim(), st.em, k, f)));
-  const px = opening ? Math.min(f.H * OPENING_MAX, fit(0.86)) : small ? Math.max(fit(share), Math.min(f.H * SMALL_MIN, fit(0.9))) : fit(share);
+  const { pieces, all, share, px, opening } = wordFace(plan, f), swap = plan.parts === 'swap';
   const first: Place = { x: plan.at?.[0] ?? 0.5, y: plan.at?.[1] ?? st.y, size: 1, turn: plan.turn ?? 0 };
   const moves = (plan.moves ?? []).map((m) => ({ frame: o.frame(plan.beat + m.beat), to: { ...(m.at ? { x: m.at[0], y: m.at[1] } : {}), ...(m.size ? { size: m.size / share } : {}), ...(m.turn !== undefined ? { turn: m.turn } : {}) } }));
   const quick = Math.max(3, Math.round(fps * 0.16)), slam = Math.max(3, Math.round(fps * 0.13));
-  const out: AtomicAction[] = [];
+  const out: AtomicAction[] = [], calm = plan.look === 'tag';
   const item = (key: string, text: string, s: Style, size: number, from: number, to: number, down: number, hard: boolean, color?: string, big = 1.5) => {
     if (to - from < 1) return;
     const poses = Array.from({ length: to - from }, (_, k): Pose => {
       const fr = from + k, at = placeAt(first, moves, fr, quick), a = (at.turn * Math.PI) / 180;
-      const land = 1 + (big - 1) * (1 - easeOut(clamp((k + 1) / slam, 0, 1))), drift = 1 + 0.05 * ((fr - w.start) / Math.max(1, w.end - w.start));
-      const jolt = k < 3 ? (k % 2 ? -1 : 1) * 0.008 * f.W : 0;
+      const land = calm ? 1 : 1 + (big - 1) * (1 - easeOut(clamp((k + 1) / slam, 0, 1))), drift = calm ? 1 : 1 + 0.05 * ((fr - w.start) / Math.max(1, w.end - w.start));
+      const jolt = k < 3 && !calm ? (k % 2 ? -1 : 1) * 0.008 * f.W : 0;
       return { s: at.size * land * drift, x: (at.x - 0.5) * f.W - Math.sin(a) * down * at.size + jolt, y: (at.y - 0.5) * f.H + Math.cos(a) * down * at.size, ...(at.turn ? { r: at.turn } : {}) };
     });
     const edge = Math.max(2, size * 0.04) * BOX;

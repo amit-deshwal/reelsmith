@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { ffmpegBin } from '../media-binaries.ts';
 import { HDR_TO_SDR_FILTERS, probeVideo } from '../media-normalization.ts';
 import { CHUNK, CHUNK_COLS, CHUNK_ROWS, matteChunkName, matteFrameCount, matteIndexName, matteRate, matteTileSize, MATTE_RULE, type PersonMatteMeta } from '../../shared/reelsmith/personMatte.ts';
-import { outlineOf, type ObjectBox, type ObjectModelStatus, type ObjectTrack, type ObjectTrackRequest } from '../../shared/reelsmith/objectTrack.ts';
+import { outlineOf, type ObjectBox, type ObjectModelStatus, type ObjectTrack, type ObjectTrackRequest, type SolidPiece } from '../../shared/reelsmith/objectTrack.ts';
 import { loadSharp } from './depthMap.ts';
 import { runModel, withModelLock } from './modelRun.ts';
 import { chunkAtlas } from './personMatte.ts';
@@ -21,6 +21,8 @@ export const OBJECT_PACKAGES = ['torch==2.16.0', 'torchvision==0.29.2', 'transfo
 const MODEL = 'grounding-dino-base + sam2.1-hiera-base-plus';
 /** Bumped when the way masks are made changes, so saved ones are made again. */
 const RULE = 4;
+/** The same for solid pieces only. */
+const SOLID_RULE = 1;
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'objectMatte.py');
 /** A join needs a second or two of an object, never a whole clip. */
 export const MAX_TRACK_SEC = 8;
@@ -71,7 +73,7 @@ export function installObjectModel(d = objectModelDirs()): Promise<void> {
   return state.installing;
 }
 
-export interface TrackAsk { phrase: string; fromSec: number; toSec: number; rate: number; box?: ObjectBox; atSec?: number }
+export interface TrackAsk { phrase: string; fromSec: number; toSec: number; rate: number; box?: ObjectBox; atSec?: number; solid?: SolidPiece }
 interface Raw { seed?: number; missing?: boolean; score: number; fill?: number; boxes?: Array<ObjectBox | null>; error?: string }
 interface Saved { track: Omit<ObjectTrack, 'src'>; sourceSize: number; sourceMtimeMs: number }
 
@@ -106,7 +108,7 @@ export async function objectTracksFor(file: string, asks: TrackAsk[], outputDir 
     const first = image ? 0 : Math.min(frames - 1, Math.max(0, Math.floor(a.fromSec * rate) - 3));
     const last = image ? 0 : Math.min(frames - 1, Math.ceil(Math.min(a.toSec, a.fromSec + MAX_TRACK_SEC) * rate) + 3);
     const phrase = a.phrase.trim().toLowerCase();
-    const id = createHash('sha1').update(JSON.stringify([phrase, first, last, rate, a.box ?? null, a.atSec ?? null, MODEL, RULE])).digest('hex').slice(0, 12);
+    const id = createHash('sha1').update(JSON.stringify([phrase, first, last, rate, a.box ?? null, a.atSec ?? null, MODEL, RULE, ...(a.solid ? ['solid', SOLID_RULE, a.solid.with, a.solid.without, ...(a.solid.opening ? ['opening'] : [])] : [])])).digest('hex').slice(0, 12);
     const name = matteIndexName(`${sourceName}.obj-${id}`, rate);
     return { a, rate, frames, first, last, phrase, name, index: join(outputDir, name), track: join(outputDir, `${name}.track`) };
   });
@@ -128,7 +130,7 @@ export async function objectTracksFor(file: string, asks: TrackAsk[], outputDir 
       await run(ffmpegBin(), ['-v', 'error', ...(image ? [] : ['-ss', (j.first / j.rate).toFixed(6)]), '-i', file, '-an', '-vf', [...(probe.hdr ? HDR_TO_SDR_FILTERS : []), ...(image ? [] : [`fps=${j.rate}`]), `scale=${size[0]}:${size[1]}:flags=area`].join(','),
         '-frames:v', String(j.last - j.first + 1), '-start_number', '0', '-q:v', '2', join(dir, '%05d.jpg')], 120_000);
       const count = (await readdir(dir)).length;
-      return { dir, count, phrase: j.phrase, step: trackStep(j.rate, count), width: tileWidth, height: tileHeight, out: join(work, `${k}.raw`), ...(j.a.box ? { box: j.a.box } : {}), ...(j.a.atSec !== undefined ? { seed: Math.min(count - 1, Math.max(0, Math.round(j.a.atSec * j.rate) - j.first)) } : {}) };
+      return { dir, count, phrase: j.phrase, step: trackStep(j.rate, count), width: tileWidth, height: tileHeight, out: join(work, `${k}.raw`), ...(j.a.solid ? { solid: true, ...j.a.solid, share: [file, j.first, j.last, j.rate].join('|') } : {}), ...(j.a.box ? { box: j.a.box } : {}), ...(j.a.atSec !== undefined ? { seed: Math.min(count - 1, Math.max(0, Math.round(j.a.atSec * j.rate) - j.first)) } : {}) };
     }));
     const raw = await infer(requests);
     const sharp = await loadSharp();

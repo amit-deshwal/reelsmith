@@ -18,7 +18,11 @@ List the **things** in the sheets, not the scenes: signs, mirrors, plates, wheel
 | `into` | a flat face in the shot before: the camera dives through it |
 | `card` | the last shot stays as a small card, over later shots too when `beats` is longer than this one |
 | `whip` | anything; best out of a moving shot, with `ramp: "in"` on this one |
-| `cut` | anything; carries the fast runs. After a `black` shot only `cut` or `pop-in` work |
+| `pieces` | a steady shot with clear layers (sand, house, man; sea, palms, sky). `parts` names them in the order they land over the last shot, one each half beat (`beats` for the whole build-up, at most 90% of the shot before): ground first, sky last, or the person first. Name things with a clean edge (sand, a roof, a pool, a person, the sea), not one with things in front of it (a wall behind a plant). Shots of 3 to 4 beats: something should land about every beat. `"all but car window"` lands the car with the last shot still seen through its window |
+| `stay` (on a shot, not a join) | `{"thing": "man in blue shirt", "beats": 6}`: he stays, cut out, while the next scenes change behind him. Needs a person cut by the bottom of the frame, and two or three plain scenes without people after him |
+| `torn` | anything: the next shot lies on the last one as a torn photo, then grows to fill the frame |
+| `brush` | anything; the next shot is painted over the last one. Best early, out of a calm picture |
+| `cut` | anything; carries the fast runs. After a `black` shot only `cut`, `pop-in`, `pieces`, `torn` or `brush` work |
 
 A person who stays in one place for four beats is for words behind them and effects on or round them. Check every thing with one `reels_find_objects` call (up to 24 moments), at the second where it is biggest and stillest. Say what sets it apart ("man in plaid shirt", not "man" when there are three). Drop what is not found, or cut by the left or right edge.
 
@@ -81,13 +85,13 @@ The example shows the shape, not the words: everything in `<…>` is yours to wr
 
 Beats in `words` and `layers` count from the reel's start: add up the shots before writing them. Beats in `accents` count from their shot's start, in `moves` from their layer's.
 
-The seconds in `clip` are what shows on the shot's first beat; a pop-in, a whip and `into` also use the footage before it, `out-of`, `card` and a whip the seconds after the last shot's end, so leave footage on both sides.
+The seconds in `clip` are what shows on the shot's first beat; a pop-in, pieces, torn, brush, a whip and `into` also use the footage before it, `out-of`, `card` and a whip the seconds after the last shot's end, so leave footage on both sides.
 
 ## 4. Build, look, fix
 
 `reels_shots_build` returns frames of every shot, join, line and layer. When it answers `building`, call it again at once with the same plan. Read the notes first: each names what to change. Then look for the wrong thing cut out (name it better, or pass its `box`), words over a face or not readable, a layer over the subject, a dark frame. Send the whole plan back with the fixes, at most twice.
 
-Later changes: call `reels_shots_build` with no plan to get the reel's plan, change it, send it back. The `reels_director_*` tools do not know these reels.
+Later changes: call `reels_shots_build` with no plan to get the reel's plan, change it, send it back. Of the `reels_director_*` tools only `reels_director_reshape` (another shape) works on these reels.
 
 ## 5. Report
 

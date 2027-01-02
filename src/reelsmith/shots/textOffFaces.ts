@@ -14,11 +14,13 @@ import { isWords, valueAt } from './wordBox';
 
 type Add = Extract<AtomicAction, { type: 'add' }>;
 
-/** Words the plan put under Instagram's header or its caption move just inside, whole; how wide they run is the plan's. */
+/** In a shape with no Instagram buttons over it, words keep this far from the top and bottom (share of the frame). */
+const EDGE = 0.03;
+
+/** Words the plan put under Instagram's header or its caption, or over the frame's edge, move just inside, whole; how wide they run is the plan's. */
 export function wordsInSafeArea(actions: AtomicAction[], lines: ReadonlySet<string>, canvas: { width: number; height: number }): void {
   const area = safeAreaFor(canvas);
-  if (area.kind !== 'reel') return;
-  const top = area.safe.y / canvas.height, bottom = (area.safe.y + area.safe.h) / canvas.height;
+  const [top, bottom] = area.kind === 'reel' ? [area.safe.y / canvas.height, (area.safe.y + area.safe.h) / canvas.height] : [EDGE, 1 - EDGE];
   for (const b of blocksOf(actions.filter((a) => a.type === 'add' && isWords(a.item) && lines.has(a.item.id)), canvas)) {
     if (2 * b.half > bottom - top) continue;
     const at = Math.min(bottom - b.half, Math.max(top + b.half, b.centre));

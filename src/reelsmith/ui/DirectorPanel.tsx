@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import type { RatioId } from '../../../shared/reelsmith/ratios';
 import { directorPrompt, reshapePrompt, STORY_MAX } from '../director/directorPrompt';
 import { findSavedDirector } from '../director/directorSession';
+import { savedShotPlan } from '../agent/shotReel';
 import { warmDirectorInApp } from '../agent/reelsToolsApp';
 import type { BatchAction } from '../../editor/reducerActions';
 import type { MediaAsset, TimelineItem } from '../../editor/types';
@@ -88,14 +89,14 @@ export function DirectorPanel({ assets, items, selectedItem, onApply, onAskAgent
         </div>
         <VoiceoverOption value={voice} onChange={setVoice} />
         {(() => {
-          // RS-1233: the directed reel on this timeline, in another shape
-          const shape = findSavedDirector(items ?? [])?.build?.plan.ratio;
+          // RS-1233, RS-1333: the directed reel on this timeline, in another shape
+          const shape = savedShotPlan(items ?? [])?.ratio ?? findSavedDirector(items ?? [])?.build?.plan.ratio;
           if (!shape) return null;
           return (
             <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
               <span style={label}>This {shape} reel, also as:</span>
               {SHAPES.filter((r) => r !== shape).map((r) => (
-                <button key={r} type="button" title={`A new ${r} timeline with the same sections, clips and lines, laid out for ${r}`} onClick={() => onAskAgent(reshapePrompt(r), { autoSend: true })} style={{ ...input, cursor: 'pointer' }}>{r}</button>
+                <button key={r} type="button" title={`A new ${r} timeline with the same shots and lines, laid out for ${r}`} onClick={() => onAskAgent(reshapePrompt(r), { autoSend: true })} style={{ ...input, cursor: 'pointer' }}>{r}</button>
               ))}
             </div>
           );

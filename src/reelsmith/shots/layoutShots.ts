@@ -1,7 +1,7 @@
 // RS-1320: when each shot plays and what has to be found in it, before anything is drawn. The object tracks these ask for
 // are made on the server (seconds each), then compileShots.ts draws the reel from both.
-import type { ObjectBox, ObjectTrack } from '../../../shared/reelsmith/objectTrack';
-import { BLACK, LONG_ACCENTS, type ClipLayer, type JoinType, type RampType, type Shot, type ShotPlan, type WordLayer } from '../../../shared/reelsmith/shotPlan';
+import type { ObjectBox, ObjectTrack, SolidPiece } from '../../../shared/reelsmith/objectTrack';
+import { BLACK, LONG_ACCENTS, partOf, type ClipLayer, type JoinType, type RampType, type Shot, type ShotPlan, type WordLayer } from '../../../shared/reelsmith/shotPlan';
 import type { AssemblyClip } from '../assembler/types';
 import { fitAction } from '../assembler/actionFit';
 import { litPieces, litStart, meanLight } from '../assembler/litStretch';
@@ -14,7 +14,11 @@ const NEEDS_LIGHT: ReadonlySet<string> = new Set(['outline', 'ink']);
 const DIM = 0.25;
 
 /** Default beats of each join's moving side. A match zoom is about 0.8 s over both its sides at 120 bpm (RS-1324). */
-export const JOIN_BEATS: Record<JoinType, number> = { cut: 0, 'match-zoom': 0.85, 'pop-in': 1, 'out-of': 1.5, into: 1.5, card: 3, whip: 0.3 };
+export const JOIN_BEATS: Record<JoinType, number> = { cut: 0, 'match-zoom': 0.85, 'pop-in': 1, 'out-of': 1.5, into: 1.5, card: 3, whip: 0.3, pieces: 1.5, torn: 2, brush: 1.5 };
+/** Joins drawn over the end of the shot before, so they need footage from before their own beat. */
+const OVER: ReadonlySet<JoinType> = new Set(['pop-in', 'pieces', 'torn', 'brush']);
+/** A piece lands every half beat. */
+const PIECE_BEATS = 0.5;
 
 /** A stretch of a shot at one speed: `at` frames after the shot's start the source is at `src` and moves `rate` a frame. */
 export interface SpeedPart { at: number; src: number; rate: number }
@@ -34,10 +38,12 @@ export interface LaidShot extends Playing {
   inFrame: number;
   /** moving frames of the join in */
   joinFrames: number;
+  /** the reel frames its `stay` thing is over the next shots */
+  stays?: [number, number];
 }
 export interface LaidLayer extends Playing { layer: ClipLayer; index: number }
 export interface LaidWords { words: WordLayer; index: number; start: number; end: number; /** reel frames its parts land on */ hits: number[]; pieces: string[] }
-export interface TrackNeed { key: string; src: string; phrase: string; box?: ObjectBox; fromSec: number; toSec: number; atSec: number }
+export interface TrackNeed { key: string; src: string; phrase: string; box?: ObjectBox; fromSec: number; toSec: number; atSec: number; /** a piece of a scene */ solid?: SolidPiece }
 export type Tracks = Map<string, ObjectTrack>;
 export interface Laid { shots: LaidShot[]; layers: LaidLayer[]; words: LaidWords[]; needs: TrackNeed[]; total: number; warnings: string[]; frame: (beat: number) => number }
 
@@ -49,6 +55,9 @@ export const sourceSec = (p: Playing, frame: number, fps: number) => sourceFrame
 const phraseKey = (phrase: string, box?: ObjectBox) => `${phrase.trim().toLowerCase()}${box ? `@${box.map((v) => v.toFixed(2)).join(',')}` : ''}`;
 /** One thing of one shot (or layer) is followed once, however many joins, words and accents ask for it. */
 export const needKey = (index: number | string, phrase: string, box?: ObjectBox) => `${index}:${phraseKey(phrase, box)}`;
+
+/** A piece is masked with the ones landed before it, so it has its own masks. */
+export const pieceKey = (index: number, k: number, thing: string) => needKey(index, `piece ${k} ${thing}`);
 
 /** [share of the shot, speed] stretches of a ramp; stutter is laid out on its own. */
 const RAMP_PARTS: Record<Exclude<RampType, 'stutter'>, Array<[number, number]>> = {
@@ -84,14 +93,14 @@ export function speedParts(ramp: RampType | undefined, speed: number, len: numbe
 /** A join, a word or an accent hangs on a thing in this shot at this very second, so its start stays. */
 export function tiedToThing(plan: ShotPlan, index: number): boolean {
   const s = plan.shots[index]!, beat = plan.shots.slice(0, index).reduce((n, x) => n + x.beats, 0);
-  return !!(s.join?.to || plan.shots[index + 1]?.join?.from || s.text?.behind || s.accents?.some((a) => a.on ?? a.around) || plan.words?.some((w) => w.beat < beat + s.beats && w.beat + w.beats > beat && behindIn(w, index)));
+  return !!(s.stay || s.join?.to || s.join?.parts || plan.shots[index + 1]?.join?.from || s.text?.behind || s.accents?.some((a) => a.on ?? a.around) || plan.words?.some((w) => w.beat < beat + s.beats && w.beat + w.beats > beat && behindIn(w, index)));
 }
 
 /** Shots at least this long (s) may move up to this far (s) so that a clear action is over before the cut. */
 const FIT_LEAST = 0.8, FIT_REACH = 0.5;
 /** Joins whose moving part is on the shot they open, and on the shot they leave. */
 const OPENS: ReadonlySet<JoinType> = new Set(['match-zoom', 'out-of', 'whip']);
-const LEAVES: ReadonlySet<JoinType> = new Set(['match-zoom', 'into', 'whip', 'pop-in']);
+const LEAVES: ReadonlySet<JoinType> = new Set(['match-zoom', 'into', 'whip', ...OVER]);
 /** Whole-picture accents that swallow a small line. */
 const SWALLOWS: ReadonlySet<string> = new Set(['negative', 'ink']);
 
@@ -119,16 +128,16 @@ export function layoutShots(plan: ShotPlan, clips: readonly AssemblyClip[], cloc
     const clip = found ?? blackClip();
     const start = frame(b0), end = Math.max(start + 1, frame(beat));
     const type = shot.join?.type ?? 'cut';
-    const jb = shot.join?.beats ?? JOIN_BEATS[type];
+    const jb = shot.join?.beats ?? (type === 'pieces' ? PIECE_BEATS * (shot.join?.parts?.length ?? 1) : JOIN_BEATS[type]);
     const prev = shots.at(-1);
     const own = end - start, before = prev ? prev.end - prev.start : 0;
     // a join never takes more than the shot it moves in; a card is a layer, and stays as long as it is asked to
-    const room = type === 'pop-in' || type === 'into' ? before * 0.75 : type === 'match-zoom' ? Math.min(own * 0.75, before * 0.75) : type === 'whip' ? Math.min(own, before) * 0.4 : type === 'card' ? Infinity : own * 0.75;
+    const room = type === 'pieces' ? before * 0.9 : OVER.has(type) || type === 'into' ? before * 0.75 : type === 'match-zoom' ? Math.min(own * 0.75, before * 0.75) : type === 'whip' ? Math.min(own, before) * 0.4 : type === 'card' ? Infinity : own * 0.75;
     const joinFrames = type === 'cut' || !prev ? 0 : Math.max(4, Math.min(Math.round(clock(b0 + jb) * fps) - start, Math.floor(room)));
     if (prev && (type === 'out-of' || type === 'card' || type === 'whip')) prev.tail = joinFrames;
     const still = clip.kind === 'image';
     const parts = still ? [{ at: 0, src: 0, rate: 0 }] : speedParts(shot.ramp, shot.speed ?? 1, end - start, (clock(b0 + 0.5) - clock(b0)) * fps, index === lastPicture);
-    shots.push({ shot, index, beat: b0, black: black || !found, clip, start, end, parts, lead: type === 'pop-in' || type === 'into' || type === 'whip' ? joinFrames : 0, tail: 0, inFrame, joinFrames });
+    shots.push({ shot, index, beat: b0, black: black || !found, clip, start, end, parts, lead: OVER.has(type) || type === 'into' || type === 'whip' ? joinFrames : 0, tail: 0, inFrame, joinFrames });
   });
   // a short shot with a join at both ends shares its frames between them, so it is never in two joins at once
   shots.forEach((s, i) => {
@@ -141,6 +150,16 @@ export function layoutShots(plan: ShotPlan, clips: readonly AssemblyClip[], cloc
   const total = frame(beat);
   // a card past the end of the reel is cut there
   shots.forEach((s, i) => { if (s.shot.join?.type === 'card') { s.joinFrames = Math.min(s.joinFrames, total - s.start); if (i) shots[i - 1]!.tail = s.joinFrames; } });
+
+  // a thing that stays is drawn from where the next scene first comes over it
+  shots.forEach((s, i) => {
+    const next = shots[i + 1], stay = s.shot.stay;
+    if (!stay || !next || s.black) return;
+    const to = Math.min(total, stay.beats === undefined ? next.end : frame(next.beat + stay.beats));
+    if (to <= s.end) return;
+    s.stays = [next.start - (OVER.has(next.shot.join?.type ?? 'cut') ? next.joinFrames : 0), to];
+    s.tail = Math.max(s.tail, to - s.end);
+  });
 
   /** Moves a clip's start so everything it shows is in the source; its parts then count from the source's own start. */
   const place = (p: Playing, inFrame: number, lead: number, tail: number, at: string): number => {
@@ -241,10 +260,10 @@ export function layoutShots(plan: ShotPlan, clips: readonly AssemblyClip[], cloc
   });
 
   const needs = new Map<string, TrackNeed>();
-  const need = (key: number | string, p: Playing, phrase: string, from: number, to: number, at: number, box?: ObjectBox) => {
+  const need = (key: number | string, p: Playing, phrase: string, from: number, to: number, at: number, box?: ObjectBox, as?: { key: string; solid: SolidPiece }) => {
     if (p.clip.assetId === BLACK || to <= from) return;
     const secs = Array.from({ length: to - from + 1 }, (_, k) => sourceSec(p, from + k, fps));
-    const n: TrackNeed = { key: needKey(key, phrase, box), src: p.clip.src, phrase, ...(box ? { box } : {}), fromSec: Math.min(...secs), toSec: Math.max(...secs), atSec: sourceSec(p, at, fps) };
+    const n: TrackNeed = { ...(as ? { solid: as.solid } : {}), key: as?.key ?? needKey(key, phrase, box), src: p.clip.src, phrase, ...(box ? { box } : {}), fromSec: Math.min(...secs), toSec: Math.max(...secs), atSec: sourceSec(p, at, fps) };
     const old = needs.get(n.key);
     if (old) { old.fromSec = Math.min(old.fromSec, n.fromSec); old.toSec = Math.max(old.toSec, n.toSec); } else needs.set(n.key, n);
   };
@@ -254,9 +273,15 @@ export function layoutShots(plan: ShotPlan, clips: readonly AssemblyClip[], cloc
       const n = s.joinFrames;
       if (j.type === 'match-zoom') { need(prev.index, prev, j.from!, s.start - n, s.start, s.start - 1, j.fromBox); need(s.index, s, j.to!, s.start, s.start + n, s.start, j.toBox); }
       if (j.type === 'pop-in') need(s.index, s, j.to!, s.start - n, s.start, s.start, j.toBox);
+      if (j.type === 'pieces') {
+        // all over the one span, so the server follows each thing once; "all but" is its thing alone, with nothing added
+        const said = j.parts!.map(partOf), plain = (list: typeof said) => list.filter((p) => !p.rest).map((p) => p.thing);
+        said.forEach((p, k) => need(s.index, s, p.thing, pieceFrame(s, 0), s.start, s.start, undefined, { key: pieceKey(s.index, k, p.thing), solid: p.rest ? { with: [], without: [], opening: true } : { with: plain(said.slice(0, k)), without: plain(said.slice(k + 1)) } }));
+      }
       if (j.type === 'out-of') need(s.index, s, j.to!, s.start, s.start + n, s.start, j.toBox);
       if (j.type === 'into') need(prev.index, prev, j.from!, s.start - n, s.start, s.start - 1, j.fromBox);
     }
+    if (s.stays) need(s.index, s, s.shot.stay!.thing, s.stays[0], s.stays[1], s.end - 1);
     if (s.shot.text?.behind) need(s.index, s, s.shot.text.behind, s.start, s.end, s.start);
     for (const a of s.shot.accents ?? []) {
       const thing = a.on ?? a.around;
@@ -272,6 +297,9 @@ export function layoutShots(plan: ShotPlan, clips: readonly AssemblyClip[], cloc
   for (const l of layers) if (l.layer.thing) need(`L${l.index}`, l, l.layer.thing, l.start, l.end, l.start, l.layer.box);
   return { shots, layers, words, needs: [...needs.values()], total, warnings, frame };
 }
+
+/** The reel frame a scene's piece lands on; the shot itself starts when the last has been seen as long as the others. */
+export const pieceFrame = (s: LaidShot, k: number) => s.start - s.joinFrames + Math.round((k * s.joinFrames) / (s.shot.join?.parts?.length || 1));
 
 /** What the words go behind in this shot. */
 export const behindIn = (w: WordLayer, shot: number): string | undefined => (typeof w.behind === 'string' ? w.behind : w.behind?.find((b) => b.shot === shot)?.thing);

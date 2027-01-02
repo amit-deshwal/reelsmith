@@ -6,7 +6,7 @@ Two kinds of reel, each changed by its own tool. The tools tell you when you hav
 
 Call `reels_shots_build` with no plan: it returns the reel's plan, in a new chat too. Change only what the user asked for, keep every other shot, word and layer as it is, and send the whole plan back. When `beats` of a shot change, move the later `words` and `layers` by the same number (they count from the reel's start). Look at the frames it returns, then finish with `review_edit_session`.
 - More clips, or another length: the same call, with shots added or taken out of the body. Call `reels_director_options` again first only when clips were imported since (or you do not have the shot log).
-- Another shape ("a 4:5 too"): `reels_director_reshape` cannot do these reels yet; say so.
+- Another shape ("a 4:5 too", "wide for YouTube"): `reels_director_reshape` with the ratio makes a new timeline with the same shots, joins and lines, laid out for that shape. Look at its frames; move or resize what does not fit by sending that version's plan back with `reels_shots_build`. The first reel stays as it is.
 - `reels_director_fix`, `reels_director_critique` and `reels_director_build` are not for these reels: a build there would replace it with another reel.
 
 ## A sections reel (built with `reels_director_build`)

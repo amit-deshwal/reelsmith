@@ -3,7 +3,9 @@
 Reads one JSON request on stdin, writes one JSON line on stdout (models log to stderr).
   { op: "prepare" }                                      download the models
   { op: "find", frames: [{ file, phrases: [str...] }] } -> { found: [{ frame, phrase, box, score }] }
-  { op: "tracks", tracks: [{ dir, count, phrase | box, seed?, step?, width, height, out }] }   -> { tracks: [...] }
+  { op: "tracks", tracks: [{ dir, count, phrase | box, seed?, step?, width, height, out, solid?, with?, without?, share? }] }   -> { tracks: [...] }
+      solid: no holes and no specks, together with the things in `with` and less those in `without` (`share` names the span, so
+      a thing that several requests of one span ask for is followed once)
       dir holds 00000.jpg ... in order. Writes `count` grey masks (width x height) to `out`
       each: { seed, box, score, boxes: [[x, y, w, h] | null], scores: [...] }
 Boxes are shares of the picture: x, y, w, h from the top left.
@@ -88,7 +90,7 @@ def filled(kept, count):
         yield i, kept[i]
 
 
-def track(req, det, tra):
+def follow(req, det, tra):
     count = req["count"]
     load = lambda i: Image.open(os.path.join(req["dir"], f"{i:05d}.jpg")).convert("RGB")
     seed, box, score = req.get("seed"), req.get("box"), 1.0
@@ -133,12 +135,81 @@ def track(req, det, tra):
     for i, edge in filled(kept, count):
         # logits to a soft edge about one mask pixel wide
         masks[i] = (torch.sigmoid(edge * 1.5) * 255).round().byte().numpy()
+    return {"seed": seed, "box": box, "score": round(score, 3), "masks": masks, "scores": scores}
+
+
+def solid(stack, less):
+    """RS-1334: masks (frames, h, w) a scene's piece can be shown with: gaps closed, holes filled, specks gone, less what lands later."""
+    from scipy import ndimage as nd
+    n, h, w = stack.shape
+    r = max(2, round(min(h, w) * 0.025))
+    yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
+    disc = xx * xx + yy * yy <= r * r
+    on = stack > 127
+    whole = np.zeros_like(on)
+    for i in range(n):
+        # the frame's edge is carried on outwards, so closing does not eat the border
+        grown = nd.binary_closing(np.pad(on[i], 2 * r, mode="edge"), disc)[2 * r:-2 * r, 2 * r:-2 * r]
+        full = nd.binary_fill_holes(grown | on[i])
+        names, k = nd.label(full)
+        if k > 1:
+            size = np.bincount(names.ravel())[1:]
+            full &= np.isin(names, 1 + np.flatnonzero(size >= max(0.004 * h * w, 0.08 * size.max())))
+        whole[i] = full
+    # a hole that opens for a frame or two must not flicker
+    whole = nd.uniform_filter1d(whole.astype(np.float32), min(7, n), axis=0, mode="nearest") > 0.5
+    soft = np.stack([nd.gaussian_filter(m.astype(np.float32), 0.8) for m in whole]) * 255
+    out = np.where(whole, np.maximum(soft, stack), soft * 0.999)
+    return np.minimum(out, 255 - less).round().astype(np.uint8)
+
+
+def hull(mask):
+    """A window or mirror of which only the rim was found, as its whole outline."""
+    from PIL import ImageDraw
+    from scipy.spatial import ConvexHull, QhullError
+    pts = np.argwhere(mask)[:, ::-1]
+    try:
+        edge = pts[ConvexHull(pts).vertices] if len(pts) > 3 else []
+    except QhullError:
+        edge = []
+    if len(edge) < 3:
+        return mask
+    im = Image.new("L", (mask.shape[1], mask.shape[0]))
+    ImageDraw.Draw(im).polygon([(int(x), int(y)) for x, y in edge], fill=255)
+    return np.asarray(im) > 0
+
+
+def whole(stack):
+    """A rim (most of its outline is empty) filled in; a thing that is solid already stays as it is."""
+    hulls = np.stack([hull(m > 127) for m in stack])
+    share = [(m > 127).sum() / h.sum() for m, h in zip(stack, hulls) if h.sum()]
+    return np.maximum(stack, hulls * np.uint8(255)) if share and np.median(share) < 0.4 else stack
+
+
+def track(req, det, tra, done):
+    def one(phrase, r):
+        key = (req.get("share"), phrase)
+        if not req.get("share"):
+            return follow(r, det, tra)
+        if key not in done:
+            done[key] = follow(r, det, tra)
+        return done[key]
+    t = one(req["phrase"], req)
+    if t.get("missing"):
+        return t
+    masks, boxes = t["masks"], [box_of(m) for m in t["masks"]]
+    if req.get("solid"):
+        plain = {k: v for k, v in req.items() if k not in ("box", "seed")}
+        # an unsure finder's guess may not fill or cut the piece
+        others = lambda names: [np.stack(o["masks"]) for p in names for o in [one(p, {**plain, "phrase": p})] if not o.get("missing")]
+        stack = np.max([np.stack(masks), *others(req.get("with", []))], axis=0)
+        less = np.max([np.zeros_like(stack), *others(req.get("without", []))], axis=0)
+        masks = solid(whole(stack) if req.get("opening") else stack, less)
     with open(req["out"], "wb") as f:
         for m in masks:
             f.write(m.tobytes())
-    boxes = [box_of(m) for m in masks]
     full = [fills(m, b) for m, b in zip(masks, boxes) if b]
-    return {"seed": seed, "box": box, "score": round(score, 3), "boxes": boxes, "scores": scores, "fill": round(float(np.median(full)), 3) if full else 0}
+    return {"seed": t["seed"], "box": t["box"], "score": t["score"], "boxes": boxes, "scores": t["scores"], "fill": round(min(1.0, float(np.median(full))), 3) if full else 0}
 
 
 def main():
@@ -152,13 +223,13 @@ def main():
         res = {"found": [{"frame": i, "phrase": p, **hit} for i, f in enumerate(req["frames"]) for im in [Image.open(f["file"]).convert("RGB")]
                          for p in f["phrases"] for hit in detect(proc, model, im, p)[:2]]}
     elif req["op"] == "tracks":
-        loaded = {}
+        loaded, done = {}, {}
         once = lambda k, f: loaded[k] if k in loaded else loaded.setdefault(k, f())
         res = {"tracks": []}
         for r in req["tracks"]:
             t1 = time.time()
             try:
-                res["tracks"].append(track(r, lambda: once("d", detector), lambda: once("t", tracker)))
+                res["tracks"].append(track(r, lambda: once("d", detector), lambda: once("t", tracker), done))
             except Exception as e:  # one bad shot must not lose the others
                 log("track failed:", repr(e))
                 res["tracks"].append({"error": str(e)[:200], "score": 0})

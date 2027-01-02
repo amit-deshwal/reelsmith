@@ -2,6 +2,7 @@
 // song, the things the joins need found and followed, then the timeline drawn as one undo step.
 import type { ObjectTrack, ObjectTrackRequest } from '../../../shared/reelsmith/objectTrack';
 import { BLACK, SHOT_LOOK, type ShotPlan } from '../../../shared/reelsmith/shotPlan';
+import { RATIO_SIZES, type RatioId } from '../../../shared/reelsmith/ratios';
 import type { ReelPlan } from '../../../shared/reelsmith/directorPlan';
 import type { AtomicAction, BatchAction } from '../../editor/reducerActions';
 import type { MediaAsset } from '../../editor/types';
@@ -20,6 +21,7 @@ import type { PeopleFinder } from '../director/aimMarkers';
 import type { ShotLooker } from '../captionPlace';
 import { textOffFaces, wordsInSafeArea } from './textOffFaces';
 import { readingNotes } from './wordNotes';
+import { keepBehind, resizeShotPlan } from './reshapeShots';
 import { stageClock, type StageTimes } from './stageTimes';
 import { layoutShots, type Tracks } from './layoutShots';
 import { smoothShots, slowShots, steadyShots } from './finishShots';
@@ -38,9 +40,11 @@ export interface ShotBuild {
   report: { totalFrames: number; seconds: number; musicStartSec: number; /** where the drop lands, and whether the song gets louder there */ drop?: { reelSec: number; songSec: number; rises: boolean }; /** the closing burst's shots */ burst: number[]; joins: Array<{ shot: number; type: string; asked: string }>; shots: Array<{ shot: number; clip: string; from: number; to: number; black?: boolean }>; /** words and layers, for looking at them */ over: Array<{ what: string; from: number; to: number }>; /** ms each stage took, for whoever works on the build's speed; the agent is not shown it */ ms: StageTimes };
 }
 
-export async function buildShots(api: AnalyzeApi, trackObjects: TrackObjects, o: { plan: ShotPlan; assets: MediaAsset[]; fps: number; seed?: number; replaceTimeline?: boolean; onProgress?: (text: string) => void; findPeople?: PeopleFinder; /** RS-1328: how many friends each clip shows, and where the most are together */ groups?: GroupsSeen; /** the song second to start at when the drop finds no lift to land on */ songFallback?: number; look?: ShotLooker; /** by assetId, the seconds filmed with the phone turned */ sideways?: Record<string, Array<[number, number]>>; /** what stage 1 says the reel could open on */ openers?: readonly string[] }): Promise<ShotBuild> {
+export async function buildShots(api: AnalyzeApi, trackObjects: TrackObjects, o: { plan: ShotPlan; assets: MediaAsset[]; fps: number; seed?: number; replaceTimeline?: boolean; onProgress?: (text: string) => void; findPeople?: PeopleFinder; /** RS-1328: how many friends each clip shows, and where the most are together */ groups?: GroupsSeen; /** the song second to start at when the drop finds no lift to land on */ songFallback?: number; look?: ShotLooker; /** by assetId, the seconds filmed with the phone turned */ sideways?: Record<string, Array<[number, number]>>; /** what stage 1 says the reel could open on */ openers?: readonly string[]; /** RS-1333: a built plan, laid out in another shape from the same song second; its shots and moments stay */ reshape?: { ratio: RatioId; songAt?: number } }): Promise<ShotBuild> {
   const { fps } = o, times = stageClock();
   let plan = o.plan.music ? wholeDrop(o.plan) : o.plan;
+  const first = plan;
+  if (o.reshape) plan = resizeShotPlan(plan, o.reshape.ratio);
   const seed = o.seed ?? 1;
   const base = directorRecipe({ ...plan, look: plan.look ?? SHOT_LOOK });
   const values = defaultValues(base);
@@ -54,12 +58,12 @@ export async function buildShots(api: AnalyzeApi, trackObjects: TrackObjects, o:
   // RS-1325: the song is started so its lift falls on the drop
   const lift = input.music ? dropStart(plan, input.music) : null;
   const named = plan.musicStart === 'drop' ? undefined : plan.musicStart;
-  const startSec = lift ?? (input.music ? songStart({ version: 1, ratio: plan.ratio, musicStart: named ?? o.songFallback, sections: [{ move: 'cut', beats }] } as ReelPlan, input.music) : 0);
+  const startSec = o.reshape?.songAt ?? lift ?? (input.music ? songStart({ version: 1, ratio: plan.ratio, musicStart: named ?? o.songFallback, sections: [{ move: 'cut', beats }] } as ReelPlan, input.music) : 0);
   const lands = input.music ? dropLift(plan, input.music, startSec) : null;
-  if (lands && !lands.rises) messages.push(`The drop is at ${lands.reelSec.toFixed(1)} s of the reel (${lands.songSec.toFixed(1)} s of the song), where the song does not get louder${named === undefined ? '' : ': leave musicStart out unless the user named it, and the song is started so its lift falls there'}.`);
-  const lay = () => layoutShots(withBurstHits(plan), input.clips, beatClock(input.music, startSec), fps);
+  if (lands && !lands.rises && !o.reshape) messages.push(`The drop is at ${lands.reelSec.toFixed(1)} s of the reel (${lands.songSec.toFixed(1)} s of the song), where the song does not get louder${named === undefined ? '' : ': leave musicStart out unless the user named it, and the song is started so its lift falls there'}.`);
+  const lay = (p = plan) => layoutShots(withBurstHits(p), input.clips, beatClock(input.music, startSec), fps);
   let laid = lay();
-  if (o.findPeople) {
+  if (o.findPeople && !o.reshape) {
     const opening = await times.run('opening', () => keepOpeningFace(plan, laid, fps, o.findPeople!, o.openers));
     if (opening.moved) { plan = opening.plan; laid = lay(); }
     if (opening.note) messages.unshift(opening.note);
@@ -68,11 +72,18 @@ export async function buildShots(api: AnalyzeApi, trackObjects: TrackObjects, o:
   const tracks: Tracks = new Map();
   if (laid.needs.length) {
     o.onProgress?.(`Finding ${[...new Set(laid.needs.map((n) => n.phrase))].join(', ')}`);
-    const found = await times.run('tracking', () => trackObjects(laid.needs.map((n) => ({ src: n.src, phrase: n.phrase, fromSec: n.fromSec, toSec: n.toSec, rate: fps, ...(n.box ? { box: n.box, atSec: n.atSec } : {}) }))));
+    const found = await times.run('tracking', () => trackObjects(laid.needs.map((n) => ({ src: n.src, phrase: n.phrase, fromSec: n.fromSec, toSec: n.toSec, rate: fps, ...(n.solid ? { solid: n.solid } : {}), ...(n.box ? { box: n.box, atSec: n.atSec } : {}) }))));
     found.forEach((t, i) => { if ('error' in t) messages.push(`${laid.needs[i]!.phrase}: ${t.error}`); else tracks.set(laid.needs[i]!.key, t); });
   }
+  if (o.reshape) {
+    const size = RATIO_SIZES[first.ratio], old = lay(first), f = { W: size.width, H: size.height };
+    const kept = keepBehind(plan, { laid: old, f, thingAt: compileShots(old, tracks, f, fps, seed).thingAt }, { laid, f: frame, thingAt: compileShots(laid, tracks, frame, fps, seed).thingAt });
+    plan = kept.plan; laid = lay();
+    messages.push(...kept.notes);
+  }
   const { actions, sfx, warnings, joins, lines } = compileShots(laid, tracks, frame, fps, seed);
-  messages.push(...laid.warnings, ...warnings, ...endingNotes(plan, laid, o.groups, fps), ...shapeNotes(plan));
+  // what the clips and the plan lack was said when the reel was first built
+  messages.push(...(o.reshape ? warnings : [...laid.warnings, ...warnings, ...endingNotes(plan, laid, o.groups, fps), ...shapeNotes(plan)]));
   const id = (...p: Array<string | number>) => stableId('rs-shots', seed, ...p);
   // RS-1330: laughs and splashes heard, the song down for them
   const sound = shotSound(plan, laid, sfx, fps, id);

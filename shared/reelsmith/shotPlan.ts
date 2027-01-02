@@ -11,6 +11,9 @@ export const JOINS = {
   'out-of': 'The last shot turns out to be playing inside a thing in this one (a sign, a mirror, a screen) as the camera pulls back. Needs `to`.',
   into: 'This shot is already playing inside a thing in the last one (a phone, a car screen, a window) and the camera dives into it. Needs `from`.',
   card: 'The last shot shrinks to a small card that stays, over this shot and over later ones when `beats` is longer than it, then drops away. `at`, `size` and `moves` place it.',
+  pieces: 'This shot arrives over the last one in pieces, one a half beat: its ground, then its trees, then its sky, until it is whole. Needs `parts`, in the order they land.',
+  torn: 'This shot is first a torn photo lying on the last one, then grows to fill the frame. `at`, `size` and `turn` place it.',
+  brush: 'This shot is painted over the last one in dry brush strokes from the middle out.',
   whip: 'A whip pan: the last shot is thrown off one side, blurred, and this one lands from the other.',
 } as const;
 export type JoinType = keyof typeof JOINS;
@@ -67,6 +70,7 @@ export const WORD_LOOKS = {
   yellow: 'the same in yellow',
   small: 'a small yellow caption',
   name: 'a handwritten orange name, for a place',
+  tag: 'a tiny quiet white label ("📍 Goa") low in the frame, for the whole reel',
 } as const;
 export type WordLook = keyof typeof WORD_LOOKS;
 /** Words on their own layer: they start and stop on beats of the reel, whatever shots play under them. */
@@ -124,6 +128,8 @@ export interface ShotJoin {
   from?: string;
   /** the thing in this shot, in words */
   to?: string;
+  /** pieces: the things of this shot in the order they land, in words; "all but windscreen" is everything except that thing */
+  parts?: string[];
   /** where the thing is, when words are not enough (shares of the source picture) */
   fromBox?: ObjectBox;
   toBox?: ObjectBox;
@@ -132,6 +138,8 @@ export interface ShotJoin {
   /** card: where it sits, how wide, and its later places */
   at?: Spot;
   size?: number;
+  /** torn: degrees it lies askew */
+  turn?: number;
   moves?: LayerMove[];
 }
 export interface ShotAccent {
@@ -146,6 +154,8 @@ export interface ShotAccent {
   around?: string;
 }
 export interface ShotText { text: string; style: string; params?: Record<string, string | number | boolean>; /** a thing of this shot the words go behind ("man", "tower") */ behind?: string }
+/** `beats` after the shot's end (default: to the end of the next shot). */
+export interface ShotStay { thing: string; beats?: number }
 export interface Shot {
   /** the clip and the source second it starts at: "assetId@4.5"; "black" for a title pause */
   clip: string;
@@ -161,6 +171,8 @@ export interface Shot {
   accents?: ShotAccent[];
   sound?: ShotSound;
   text?: ShotText;
+  /** RS-1334: this thing of the shot stays where it is, cut out, over the shots that follow */
+  stay?: ShotStay;
 }
 export interface ShotPlan {
   version: 2;
@@ -176,6 +188,13 @@ export interface ShotPlan {
   layers?: ClipLayer[];
 }
 
+/** Most pieces one scene arrives in. */
+export const MAX_PARTS = 6;
+/** A piece as it is looked for: "all but the windscreen" finds the windscreen and shows the rest. */
+export function partOf(said: string): { thing: string; rest: boolean } {
+  const m = /^(?:all|everything) but\s+(.+)$/i.exec(said.trim());
+  return m ? { thing: m[1]!, rest: true } : { thing: said.trim(), rest: false };
+}
 export const MAX_SHOTS = 80;
 export const MAX_LAYERS = 40;
 /** The look of a shot plan that names none: one contrast and one vignette make clips of any light one film. */
@@ -265,9 +284,12 @@ export function parseShotPlan(raw: unknown): { ok: true; plan: ShotPlan } | { ok
         for (const side of ['fromBox', 'toBox']) if (j[side] !== undefined && !isBox(j[side])) errors.push(`${at}.join.${side} must be [x, y, w, h], shares of the picture`);
         if (j.beats !== undefined && (!finite(j.beats) || j.beats <= 0 || j.beats > (j.type === 'card' ? 32 : 8))) errors.push(`${at}.join.beats must be over 0, at most ${j.type === 'card' ? 32 : 8}`);
         checkPlace(`${at}.join`, j, errors);
-        if (i > 0 && rec(shots[i - 1]) && (shots[i - 1] as Record<string, unknown>).clip === BLACK && j.type !== 'cut' && j.type !== 'pop-in') errors.push(`${at}: from black, only cut or pop-in`);
+        if (j.type === 'pieces' && !(Array.isArray(j.parts) && j.parts.length >= 1 && j.parts.length <= MAX_PARTS && j.parts.every(said))) errors.push(`${at}.join (pieces) needs \`parts\`: one to ${MAX_PARTS} things of this shot, in words, in the order they land`);
+        if (i > 0 && rec(shots[i - 1]) && (shots[i - 1] as Record<string, unknown>).clip === BLACK && !['cut', 'pop-in', 'pieces', 'torn', 'brush'].includes(j.type as string)) errors.push(`${at}: from black, only cut, pop-in, pieces, torn or brush`);
       }
     }
+    if (s.stay !== undefined && (!rec(s.stay) || !said(s.stay.thing) || (s.stay.beats !== undefined && !within(s.stay.beats, 0.25, 32)))) errors.push(`${at}.stay needs \`thing\`, one thing of this shot in words, and may have beats (0.25 to 32)`);
+    else if (s.stay !== undefined && (s.clip === BLACK || i === shots.length - 1)) errors.push(`${at}.stay needs a picture, and a shot after it`);
     if (s.accents !== undefined && !Array.isArray(s.accents)) errors.push(`${at}.accents must be a list`);
     else (s.accents as unknown[] | undefined)?.forEach((a, k) => { if (!rec(a) || !ACCENT_TYPES.includes(a.type as AccentType) || !finite(a.beat) || a.beat < 0) errors.push(`${at}.accents[${k}] needs a type (${ACCENT_TYPES.join(', ')}) and a beat from the shot's start`);
       else if (a.type === 'spin' && !said(a.on)) errors.push(`${at}.accents[${k}] (spin) needs \`on\`: the thing that turns`);

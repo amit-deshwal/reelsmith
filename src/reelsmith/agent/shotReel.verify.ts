@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { directorCritique, directorFix } from './directorRepairTools';
 import { directorReshape } from './directorReshapeTool';
-import { hasShotPlan } from './shotReel';
+import { savedShotPlan } from './shotReel';
 
 const ctx = (items: unknown[]) => ({ getProjectId: () => 'shot-reel', getState: () => ({ fps: 30, items }), getDoc: () => ({ assets: [], timelines: [] }), commands: {} }) as never;
 const shots = ctx([{ props: { rsSection: 'canvas', rsShotPlan: { shots: [] } } }]);
@@ -12,8 +12,8 @@ const said = async (r: Promise<unknown>) => (await r as { error: string }).error
 assert.match(await said(directorFix({ request: 'slower ending' }, shots, {} as never)), /reels_shots_build with no plan/);
 assert.match(await said(directorFix({}, shots, {} as never)), /Do not rebuild it with reels_director_build/);
 assert.match(await said(directorCritique(shots)), /reels_shots_build/);
-assert.match(await said(directorReshape({ ratio: '4:5' }, shots, {} as never)), /cannot lay those out/);
+assert.match(await said(directorReshape({ ratio: '4:5' }, shots, {} as never)), /New timelines cannot be made/);
 // an empty timeline still says there is no director reel
 assert.match(await said(directorFix({}, ctx([]), {} as never)), /no director reel/);
-assert.equal(hasShotPlan([{ props: {} }, {}]), false);
+assert.equal(savedShotPlan([{ props: {} }, {}]), undefined);
 console.log('shotReel: ok');

@@ -44,7 +44,8 @@ export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
           clip: { type: 'string', description: '"#5@0.5": the clip and the source second shown on the shot\'s first beat; "black" for a title pause or end card.' }, beats: { type: 'number' }, part: { type: 'string', enum: [...PARTS] }, speed: { type: 'number' }, ramp: { type: 'string', enum: [...RAMP_TYPES] }, camera: { type: 'string', enum: [...CAMERAS] },
           sound: { type: 'string', enum: Object.keys(SHOT_SOUNDS), description: `The clip's own sound: ${list(SHOT_SOUNDS)}.` },
           flip: { type: 'boolean', description: 'Mirror the shot, so two matched things face the same way (never with readable text in it).' },
-          join: { type: 'object', properties: { type: { type: 'string', enum: [...JOIN_TYPES] }, from: { type: 'string', description: 'The thing in the shot before.' }, to: { type: 'string', description: 'The thing in this shot.' }, fromBox: box, toBox: box, beats: { type: 'number', description: 'Beats it takes (defaults: match-zoom 0.85, pop-in 1, out-of and into 1.5, card 3; a card may outlast its shot).' }, at: spot, size: { type: 'number', description: 'card: its width, share of the frame.' }, moves }, required: ['type'] },
+          join: { type: 'object', properties: { type: { type: 'string', enum: [...JOIN_TYPES] }, parts: { type: 'array', items: { type: 'string' }, description: 'pieces: 1 to 6 things of this shot in the order they land; "all but car window" is everything except that thing.' }, turn: { type: 'number', description: 'torn: degrees askew.' }, from: { type: 'string', description: 'The thing in the shot before.' }, to: { type: 'string', description: 'The thing in this shot.' }, fromBox: box, toBox: box, beats: { type: 'number', description: 'Beats it takes (defaults: match-zoom 0.85, pop-in 1, out-of and into 1.5, card 3; a card may outlast its shot).' }, at: spot, size: { type: 'number', description: 'card: its width, share of the frame.' }, moves }, required: ['type'] },
+          stay: { type: 'object', description: 'One thing of this shot (usually the person) stays where it is, cut out, while the scenes behind it change.', properties: { thing: { type: 'string' }, beats: { type: 'number', description: 'Beats after this shot ends (default: to the end of the next shot).' } }, required: ['thing'] },
           accents: { type: 'array', items: { type: 'object', properties: { type: { type: 'string', enum: [...ACCENT_TYPES] }, beat: { type: 'number', description: 'From the shot\'s start.' }, beats: { type: 'number', description: 'How long it lasts.' }, on: { type: 'string', description: 'Only on this thing of the shot.' }, around: { type: 'string', description: 'On everything but this thing.' } }, required: ['type', 'beat'] } },
           text: { type: 'object', description: 'A line in one of the caption styles, tied to this shot; prefer `words`.', properties: { text: { type: 'string' }, style: { type: 'string', description: 'poster (one huge word across the frame) or a text style id: slam, punch-caps, big-title, pop-words...' }, params: { type: 'object', additionalProperties: {} }, behind: { type: 'string', description: 'A thing of this shot the words go behind.' } }, required: ['text', 'style'] },
         }, required: ['clip', 'beats'] } },
@@ -214,9 +215,9 @@ export const DIRECTOR_TOOL_SCHEMAS: AgentToolSchema[] = [
   {
     name: 'reels_director_reshape',
     description: [
-      'The directed reel in another shape (4:5 for the feed, 1:1, 16:9...), as a new timeline next to it: the same sections, clips, moments,',
+      'The directed reel in another shape (4:5 for the feed, 1:1, 16:9...), as a new timeline next to it: the same shots, moments, joins,',
       'lines and beats, laid out again for that canvas (text, graphics, crops on the subject, safe area), not a crop of the first. The first',
-      'reel is unchanged. Returns one frame per section of the new version.',
+      'reel is unchanged. Works on both kinds of reel (sections and shot plans). Returns frames of the new version.',
     ].join(' '),
     input_schema: { type: 'object', properties: { ratio: { type: 'string', enum: ['9:16', '4:5', '1:1', '16:9', '3:4', '4:3'] } }, required: ['ratio'] },
   },

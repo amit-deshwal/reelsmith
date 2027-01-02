@@ -53,6 +53,47 @@ const filled = (r: ReturnType<typeof build>) => { for (let k = 0; k < r.laid.tot
   assert.ok(Math.abs(last - first) < 0.01, 'equal things meet at equal scale');
   assert.ok(last > 1.5);
 }
+// RS-1334 pieces: each lands on its own half beat over the shot before and stays to the cut; "all but" is the thing cut away
+{
+  const r = build([{ clip: 'a@2', beats: 4 }, { clip: 'b@2', beats: 4, join: { type: 'pieces', parts: ['sand', 'all but window'] } }]);
+  filled(r);
+  const ps = r.items.filter((i) => i.track !== 'V2');
+  assert.deepEqual(ps.map((i) => [i.at, i.at + i.durationInFrames]), [[45, 60], [53, 60]]);
+  assert.deepEqual(ps.map((i) => cutOf(i).invert), [0, 1]); assert.ok(ps.every((i) => objectMatteSrcOf(i)));
+  assert.deepEqual(r.laid.needs.map((n) => n.phrase), ['sand', 'window']);
+  // the last piece and the whole scene are two landings apart, so only one of them flashes with the cut
+  const flashes = (i: any) => (i.effects ?? []).some((e: any) => e.assetId === 'builtin:fx-levels');
+  assert.deepEqual(ps.map(flashes), [true, false]); assert.ok(flashes(r.items.find((i) => i.track === 'V2' && i.at === 60)));
+  // a piece covers what landed before it and leaves room for what comes; all of them are followed over one span
+  const three = build([{ clip: 'a@2', beats: 4 }, { clip: 'b@2', beats: 4, join: { type: 'pieces', parts: ['sand', 'house', 'man'] } }]).laid.needs;
+  assert.deepEqual(three.map((n) => n.solid), [{ with: [], without: ['house', 'man'] }, { with: ['sand'], without: ['man'] }, { with: ['sand', 'house'], without: [] }]);
+  assert.equal(new Set(three.map((n) => `${n.fromSec}-${n.toSec}`)).size, 1);
+  const none = build([{ clip: 'a@2', beats: 4 }, { clip: 'b@2', beats: 4, join: { type: 'pieces', parts: ['yeti'] } }], false);
+  filled(none); assert.equal(none.joins.length, 0); assert.match(none.warnings.join(), /hard cut/);
+}
+// a tag is small, sits still and lands without a sound
+{
+  const r = build([{ clip: 'a@2', beats: 8 }], true, { words: [{ text: '📍 Goa', look: 'tag', beat: 0, beats: 8 }] }), tag = r.items.find((i) => i.kind === 'text');
+  assert.ok(tag.props.fontSize / 3 < 80); assert.ok(!r.sfx.some((x: any) => x.cue === 'thud'));
+}
+// stay: the man of the first shot is over the next scene from its first piece to its end, under later words, with footage for it
+{
+  const r = build([{ clip: 'a@2', beats: 4, stay: { thing: 'man' } }, { clip: 'b@2', beats: 4, join: { type: 'pieces', parts: ['sand'] } }, { clip: 'c@2', beats: 4 }]);
+  filled(r);
+  const man = r.items.find((i) => i.track === 'V9');
+  assert.deepEqual([man.at, man.at + man.durationInFrames], [r.laid.shots[1]!.start - r.laid.shots[1]!.joinFrames, 120]);
+  assert.equal(objectMatteSrcOf(man), `/mask/${needKey(0, 'man')}`); assert.equal(r.laid.shots[0]!.tail, 60);
+  const lost = build([{ clip: 'a@2', beats: 4, stay: { thing: 'yeti' } }, { clip: 'b@2', beats: 4 }], false);
+  assert.match(lost.warnings.join(), /does not stay/);
+}
+// torn and brush: the whole next shot masked over the end of the last, no object model; the torn photo meets the shot at the cut
+for (const [type, fx] of [['torn', 'fx-torn-photo'], ['brush', 'fx-brush-reveal']] as const) {
+  const r = build([{ clip: 'a@2', beats: 4 }, { clip: 'b@2', beats: 4, join: { type } }]), over = r.items.find((i) => i.track !== 'V2');
+  filled(r); assert.equal(r.laid.needs.length, 0);
+  assert.equal(over.effects.at(-1).assetId, `builtin:${fx}`); assert.equal(over.at + over.durationInFrames, 60);
+  const end = over.keyframes.scaleX.at(-1).value, start = r.items.find((i) => i.track === 'V2' && i.at === 60).keyframes.scaleX[0].value;
+  assert.ok(Math.abs(end / start - 1) < 0.1, `${type}: ${end} against ${start}`);
+}
 // pop-in: a silhouette then the thing, both masked, gone on the beat
 {
   const r = build([{ clip: 'a@2', beats: 2 }, { clip: 'b@2', beats: 2, join: { type: 'pop-in', to: 'man' } }]);

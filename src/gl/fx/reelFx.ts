@@ -17,6 +17,8 @@ import waterRippleFrag from './reel-water-ripple.frag.ts';
 import cinemaBarsFrag from './reel-cinema-bars.frag.ts';
 import swirlFrag from './reel-swirl.frag.ts';
 import liquidFrag from './reel-liquid.frag.ts';
+import tornPhotoFrag from './reel-torn-photo.frag.ts';
+import brushRevealFrag from './reel-brush-reveal.frag.ts';
 import { MIXED_MEDIA_EFFECTS, MIXED_MEDIA_ORDER } from './mixedMediaFx';
 import { SUBJECT_FX_EFFECTS, SUBJECT_FX_ORDER } from './subjectFx';
 import { TITLE_FX_EFFECTS, TITLE_FX_ORDER } from './titleFx';
@@ -229,6 +231,34 @@ export const REEL_FX_EFFECTS: Record<string, FxDef> = {
       { key: 'intensity', label: 'Strength', default: 0.9, min: 0, max: 1, step: 0.01 },
     ],
   },
+  'builtin:fx-torn-photo': {
+    id: 'builtin:fx-torn-photo',
+    name: 'Torn photo',
+    desc: 'The picture as a piece of paper ripped out by hand, with a ragged white edge and a shadow.',
+    frag: tornPhotoFrag,
+    props: [
+      { key: 'center_x', label: 'Centre X', default: 0.5, min: 0, max: 1, step: 0.01 },
+      { key: 'center_y', label: 'Centre Y', default: 0.5, min: 0, max: 1, step: 0.01 },
+      { key: 'wide', label: 'Width', default: 0.9, min: 0.05, max: 1, step: 0.01 },
+      { key: 'tall', label: 'Height', default: 0.9, min: 0.05, max: 1, step: 0.01 },
+      { key: 'rough', label: 'Roughness', default: 0.07, min: 0, max: 0.2, step: 0.005 },
+      { key: 'seed', label: 'Tear', default: 1, min: 0, max: 50, step: 1 },
+    ],
+  },
+  'builtin:fx-brush-reveal': {
+    id: 'builtin:fx-brush-reveal',
+    name: 'Brush reveal',
+    desc: 'The picture is painted on in dry brush strokes from the middle out, over whatever is under it.',
+    frag: brushRevealFrag,
+    props: [
+      { key: 'center_x', label: 'Centre X', default: 0.5, min: 0, max: 1, step: 0.01 },
+      { key: 'center_y', label: 'Centre Y', default: 0.5, min: 0, max: 1, step: 0.01 },
+      { key: 'wide', label: 'Width', default: 1, min: 0.05, max: 1, step: 0.01 },
+      { key: 'tall', label: 'Height', default: 1, min: 0.05, max: 1, step: 0.01 },
+      { key: 'length', label: 'Seconds', default: 1, min: 0.1, max: 8, step: 0.05 },
+      { key: 'strokes', label: 'Strokes', default: 7, min: 2, max: 16, step: 1 },
+    ],
+  },
   'builtin:fx-swirl': {
     id: 'builtin:fx-swirl',
     name: 'Swirl',
@@ -260,6 +290,8 @@ export const REEL_FX_ORDER = [
   'builtin:fx-fine-grain',
   'builtin:fx-swirl',
   'builtin:fx-liquid',
+  'builtin:fx-torn-photo',
+  'builtin:fx-brush-reveal',
   ...MIXED_MEDIA_ORDER,
   ...SUBJECT_FX_ORDER,
   ...TITLE_FX_ORDER,

@@ -19,6 +19,7 @@ Pick by what the contact sheets show (the light, the sky, the colours), not by t
 - `none` (leave it out) — The footage as shot. Bright daylight, blue skies and true colours; most reels.
 - `cinematic-travel` (travel, trips, landscapes) — Teal and orange grade, warm halation on the highlights, a soft mist glow, a gentle vignette and a touch of grain. Avoid: Only without the Photo depth model: then a bright blue midday sky turns beige and the sun blooms orange.
 - `travel-punch` (fast edits, trips, friends, city) — Deep blacks, crisp detail, full colours with a little teal in the shadows, and a strong vignette on every shot.
+- `vivid-travel` (hazy days, beaches, mountains, masking edits) — Strong clean colour and contrast for flat or hazy phone footage: bluer skies and water, warmer sand, deep blacks. Avoid: Club and neon light, and footage whose colours are strong already.
 - `golden-hour` (warm, sunset, calm, couples) — Warm sunset grade with a soft pro-mist glow, drifting light leaks and a light vignette. Avoid: Blue-sky daylight and green landscapes (they go muddy orange); suits footage already warm or at sunset.
 - `neon-night` (city nights, parties, gaming, energetic) — Cyber teal and magenta grade, blue anamorphic streaks off the lights, bloom and a darker frame.
 - `retro-vhs` (throwback, 2000s, nostalgic, funny) — Worn tape wobble and tracking band, warm faded colour, grain and a dark corner.

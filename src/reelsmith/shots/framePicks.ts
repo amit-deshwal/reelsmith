@@ -14,7 +14,7 @@ export interface PickInput {
 }
 
 /** Joins that move before the cut. */
-const EARLY = new Set(['pop-in', 'into', 'match-zoom']);
+const EARLY = new Set(['pop-in', 'pieces', 'torn', 'brush', 'into', 'match-zoom']);
 /** Joins where two things have to meet: seen before the plain shots. */
 const MEETS = new Set([...EARLY, 'out-of']);
 
